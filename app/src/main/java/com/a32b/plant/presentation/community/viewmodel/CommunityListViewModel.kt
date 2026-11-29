@@ -44,7 +44,7 @@ data class CommunityListUiState(
     val isRefreshing: Boolean = false,
     val hasLoadedOnce: Boolean = false,  // LoadableScreen(최초) ↔ InlineLoadingIndicator(필터 변경) 분기용
     val searchResults: List<Post> = emptyList(),  // 검색 전체 로드 결과
-    val isSearchLoading: Boolean = false,           // 검색 로딩 중 (검색어 입력 순간부터 — 디바운스 포함, #827)
+    val isSearchLoading: Boolean = false,           // 검색 로딩 중 (검색어 입력 순간부터 — 디바운스 포함, #827. 검색 중 필터 변경 순간부터, #834)
     val suppressLoadMore: Boolean = false           // refresh 후 ScrollToTop 완료 전까지 loadMore 차단
 ) {
     // 목록 맨 아래 로딩 표시 항목을 보여 주는지 — 목록과 하단 도달 감지(배치 반영 여부 판단)가 같은 기준을 쓰도록 한 곳에 둔다
@@ -104,6 +104,8 @@ class CommunityListViewModel @Inject constructor(
         private const val BACKGROUND_RESYNC_INTERVAL_MS = 60_000L
         // 첫 로드에서 차단 목록을 기다리는 최대 시간 — 보통 기기 캐시에서 바로 오고, 못 받아도 도착하면 그때 숨겨진다
         private const val BLOCKED_USERS_WAIT_MS = 2_000L
+        // 검색 요청 디바운스 (검색어 입력·검색 중 필터 변경)
+        private const val SEARCH_DEBOUNCE_MS = 300L
     }
 
     init {
@@ -369,31 +371,49 @@ class CommunityListViewModel @Inject constructor(
         }
         _uiState.update { it.copy(selected = tags) }
         loadInitial()
+        searchAgainIfQueryEntered()
     }
 
     // 공유글 스위치 토글 → 서버 재쿼리
     fun onSharedShownChange() {
         _uiState.update { it.copy(isSharedShown = !it.isSharedShown) }
         loadInitial()
+        searchAgainIfQueryEntered()
     }
 
     // 검색어 변경: 비어있으면 페이지네이션 모드 복귀, 있으면 300ms 디바운스 후 전체 로드
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
-        searchJob?.cancel()
 
         if (query.isBlank()) {
+            searchJob?.cancel()
             // 검색 모드 해제 → 기존 페이지네이션 목록으로 복귀
             _uiState.update { it.copy(searchResults = emptyList(), isSearchLoading = false) }
             return
         }
 
-        // 입력 즉시 이전 결과를 비우고 로딩으로 둔다 (#827). 로딩 표시에 덮개가 없어, 남겨 두면 새 결과가 올 때까지
+        startSearch()
+    }
+
+    // 필터를 바꾸면 검색 결과도 새 필터로 다시 받는다 (#834). 검색 결과는 검색을 시작할 때의 필터로 받아 두기 때문에,
+    // 다시 받지 않으면 이전 필터의 결과가 남는다
+    private fun searchAgainIfQueryEntered() {
+        if (_searchQuery.value.isNotBlank()) startSearch()
+    }
+
+    // 지금 필터(selected·isSharedShown)로 검색 전체 목록을 받는다.
+    // 검색어 입력·필터 변경 모두 디바운스 뒤에 요청해, 디바운스 안에 연달아 바꾸면 마지막 것만 요청한다 (#834).
+    // 코루틴을 취소해도 이미 보낸 Firestore 조회는 취소되지 않으므로(읽기 비용이 나감), 보내기 전에 거른다.
+    // 앞서 시작한 검색은 취소해, 늦게 도착한 이전 검색어·이전 필터의 결과가 들어오지 않게 한다
+    private fun startSearch() {
+        searchJob?.cancel()
+
+        // 시작 즉시 이전 결과를 비우고 로딩으로 둔다 (#827). 로딩 표시에 덮개가 없어, 남겨 두면 새 결과가 올 때까지
         // 예전에 받은 글을 새 검색어로 거른 목록이 보였다가 바뀌고, 첫 검색이면 디바운스 동안 "결과 없음"이 보인다
         _uiState.update { it.copy(searchResults = emptyList(), isSearchLoading = true) }
 
         searchJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(300) // 타이핑 중 불필요한 요청 방지
+            kotlinx.coroutines.delay(SEARCH_DEBOUNCE_MS) // 타이핑·필터 연타 중 불필요한 요청 방지
 
             val state = _uiState.value
             repository.getAllPosts(
