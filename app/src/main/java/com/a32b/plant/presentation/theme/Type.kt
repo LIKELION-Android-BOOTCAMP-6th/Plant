@@ -132,3 +132,8 @@ val Typography.homeItemLabel: TextStyle
 //titleMedium(Medium 15sp)에서 크기만 14sp로 줄임
 val Typography.mypageMenuLabel: TextStyle
     get() = titleMedium.copy(fontSize = 14.sp)
+
+//내 화분 카드 아래 화분 이름 (#826) - 3열 그리드라 bodyMedium(15sp)은 대부분 말줄임돼 13sp로 줄임
+//아래 공부 시간·태그(bodySmall 12sp)보다 1sp 크게 두고, 줄 높이는 bodySmall과 같은 20sp
+val Typography.potCardName: TextStyle
+    get() = bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp)
