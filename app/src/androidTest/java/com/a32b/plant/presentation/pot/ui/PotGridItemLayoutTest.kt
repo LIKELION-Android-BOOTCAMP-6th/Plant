@@ -32,7 +32,8 @@ import org.junit.runner.RunWith
  * 내 화분 카드(PotGridItem): 이름 / 공부 시간 / 태그 세 줄 배치 (#826)
  *
  * - 칸 폭은 360dp 화면의 3열 그리드 한 칸: (360 - 좌우 여백 16dp×2 - 칸 사이 12dp×2) ÷ 3 ≈ 101.3dp → 101dp
- * - 글꼴 배율은 LocalDensity의 fontScale로 바꾼다 (ReportSummaryMetricsLargeFontTest와 같은 방식, 선형 배율)
+ * - 글꼴 배율은 LocalDensity의 fontScale로 바꾼다 (ReportSummaryMetricsLargeFontTest와 같은 방식).
+ *   Density(density, fontScale)도 기기 설정과 같은 비선형 배율을 쓴다 (fontScale 1.03 이상, ui-unit FontScaling.android.kt)
  */
 @RunWith(AndroidJUnit4::class)
 class PotGridItemLayoutTest {
