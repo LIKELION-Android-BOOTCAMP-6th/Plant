@@ -12,6 +12,7 @@ import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.usecase.community.ObserveBlockedUsersUseCase
 import com.a32b.plant.fake.FakeBlockRepository
 import com.a32b.plant.fake.FakeCommunityRepository
+import com.a32b.plant.fake.FakeCommunityRepository.AllPostsRequest
 import com.a32b.plant.fake.FakeUserRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +37,9 @@ import org.junit.Test
  * 커뮤니티 검색의 상태 순서를 확인한다 (#827).
  * 로딩 표시에 덮개가 없으므로, 검색어를 바꾸는 순간부터 새 결과가 올 때까지 이전 결과가 상태에 남지 않아야 한다
  * (남으면 화면에 이전 결과가 보이고, 첫 검색이면 디바운스 동안 "결과 없음"이 보인다).
+ * 검색어가 있을 때 태그·공유글 필터를 바꾸면 새 필터로 다시 검색하는지도 확인한다 (#834).
  *
- * 첫 페이지 조회(Dispatchers.IO)는 검색 상태(searchResults·isSearchLoading)를 건드리지 않으므로 응답하지 않게 막아 둔다.
+ * 첫 페이지 조회(Dispatchers.IO, 필터 변경 시의 재조회 포함)는 검색 상태(searchResults·isSearchLoading)를 건드리지 않으므로 응답하지 않게 막아 둔다.
  * 응답하면 성공 처리에서 android.util.Log를 불러 JVM 테스트가 실패한다.
  * 같은 이유(Log.e)로 검색 실패 경로는 여기서 확인하지 않는다 — 실패 시 처리(isSearchLoading = false + 안내)는 이번에 바꾸지 않았다.
  */
@@ -136,7 +138,142 @@ class CommunityListViewModelSearchTest {
         assertTrue(viewModel.uiState.value.searchResults.isEmpty())
     }
 
+    // ---------- 검색 중 필터 변경 (#834) ----------
+
+    @Test
+    fun `검색어가 있을 때 공유글만 보기를 바꾸면 디바운스 없이 새 조건으로 다시 검색하고 이전 결과는 바로 비운다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("old", "사과")))
+
+        val gate = CompletableDeferred<Unit>()
+        repository.allPostsGate = gate
+        repository.allPostsResult = Result.Success(listOf(post("shared", "사과")))
+        viewModel.onSharedShownChange()
+
+        // 바꾸는 순간 이전 결과를 비우고 로딩으로 두며, 디바운스를 기다리지 않고 바로 요청한다
+        assertTrue(viewModel.uiState.value.searchResults.isEmpty())
+        assertTrue(viewModel.uiState.value.isSearchLoading)
+        assertEquals(AllPostsRequest(emptyList(), sharedOnly = true), repository.allPostsRequests.last())
+
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("shared"), viewModel.uiState.value.searchResults.map { it.postId })
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+
+        // 다시 끄면 공유글 조건 없이 검색한다
+        repository.allPostsGate = null
+        viewModel.onSharedShownChange()
+        assertEquals(AllPostsRequest(emptyList(), sharedOnly = false), repository.allPostsRequests.last())
+    }
+
+    @Test
+    fun `검색어가 있을 때 태그를 고르면 새 태그로, 전체 선택 해제하면 태그 없이 다시 검색한다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("old", "사과")))
+
+        repository.allPostsResult = Result.Success(listOf(post("tagged", "사과")))
+        viewModel.onSelectedChanged(listOf(tag("t1"), tag("t2")))
+        assertEquals(AllPostsRequest(listOf("t1", "t2"), sharedOnly = false), repository.allPostsRequests.last())
+        assertEquals(listOf("tagged"), viewModel.uiState.value.searchResults.map { it.postId })
+
+        repository.allPostsResult = Result.Success(listOf(post("all", "사과")))
+        viewModel.onSelectedChanged(emptyList())   // "전체 선택 해제"
+        assertEquals(AllPostsRequest(emptyList(), sharedOnly = false), repository.allPostsRequests.last())
+        assertEquals(listOf("all"), viewModel.uiState.value.searchResults.map { it.postId })
+    }
+
+    @Test
+    fun `검색 응답을 기다리는 중 필터를 바꾸면 이전 필터로 보낸 검색 결과는 반영되지 않는다`() = runSearchTest { repository, viewModel ->
+        val slowGate = CompletableDeferred<Unit>()
+        repository.allPostsGate = slowGate
+        repository.allPostsResult = Result.Success(listOf(post("old", "사과")))
+        viewModel.onSearchQueryChanged("사과")
+        advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSearchLoading)
+
+        // 응답 전에 필터를 바꾼다 — 이번 요청은 바로 응답한다
+        repository.allPostsGate = null
+        repository.allPostsResult = Result.Success(listOf(post("new", "사과")))
+        val states = mutableListOf<CommunityListUiState>()
+        val statesJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect { states += it } }
+        viewModel.onSharedShownChange()
+
+        // 그 뒤에 이전 필터 요청의 응답이 늦게 도착한다
+        slowGate.complete(Unit)
+        runCurrent()
+        statesJob.cancel()
+
+        assertTrue(states.none { state -> state.searchResults.any { it.postId == "old" } })
+        assertEquals(listOf("new"), viewModel.uiState.value.searchResults.map { it.postId })
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+    }
+
+    @Test
+    fun `필터를 연달아 바꾸면 마지막 필터의 검색 결과만 남는다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("first", "사과")))
+
+        // 첫 번째 변경의 응답은 오지 않은 채로 둔다
+        val firstGate = CompletableDeferred<Unit>()
+        repository.allPostsGate = firstGate
+        repository.allPostsResult = Result.Success(listOf(post("tagA", "사과")))
+        viewModel.onSelectedChanged(listOf(tag("a")))
+
+        // 두 번째 변경은 바로 응답한다
+        repository.allPostsGate = null
+        repository.allPostsResult = Result.Success(listOf(post("tagB", "사과")))
+        viewModel.onSelectedChanged(listOf(tag("b")))
+
+        firstGate.complete(Unit)
+        runCurrent()
+
+        assertEquals(AllPostsRequest(listOf("b"), sharedOnly = false), repository.allPostsRequests.last())
+        assertEquals(listOf("tagB"), viewModel.uiState.value.searchResults.map { it.postId })
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+    }
+
+    @Test
+    fun `검색어가 없을 때 필터를 바꾸면 검색을 요청하지 않는다`() = runSearchTest { repository, viewModel ->
+        repository.allPostsResult = Result.Success(listOf(post("p1", "사과")))
+
+        viewModel.onSharedShownChange()
+        viewModel.onSelectedChanged(listOf(tag("t1")))
+        viewModel.onSelectedChanged(emptyList())
+        advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
+        runCurrent()
+
+        assertTrue(repository.allPostsRequests.isEmpty())
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+        assertTrue(viewModel.uiState.value.searchResults.isEmpty())
+    }
+
+    @Test
+    fun `검색어가 있을 때 태그를 10개 넘게 고르면 필터와 검색 결과를 그대로 둔다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("old", "사과")))
+        val requestCount = repository.allPostsRequests.size
+
+        viewModel.onSelectedChanged((1..11).map { tag("t$it") })
+
+        assertEquals(requestCount, repository.allPostsRequests.size)
+        assertTrue(viewModel.uiState.value.selected.isEmpty())
+        assertEquals(listOf("old"), viewModel.uiState.value.searchResults.map { it.postId })
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+    }
+
     // ---------- 도우미 ----------
+
+    // "사과"로 검색해 결과가 들어올 때까지 기다린다
+    private fun TestScope.searchAndWait(
+        repository: FakeCommunityRepository,
+        viewModel: CommunityListViewModel,
+        results: List<Post>
+    ) {
+        repository.allPostsResult = Result.Success(results)
+        viewModel.onSearchQueryChanged("사과")
+        advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
+        runCurrent()
+        assertEquals(results.map { it.postId }, viewModel.uiState.value.searchResults.map { it.postId })
+    }
+
+    private fun tag(id: String) = Tag(id = id, name = id)
 
     private fun runSearchTest(
         block: suspend TestScope.(FakeCommunityRepository, CommunityListViewModel) -> Unit

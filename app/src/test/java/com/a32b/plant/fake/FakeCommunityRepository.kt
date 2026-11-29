@@ -54,6 +54,10 @@ class FakeCommunityRepository(
     val removedLikePostIds = mutableListOf<String>()
     val removedBookmarkPostIds = mutableListOf<String>()
     val deletedActivityIds = mutableListOf<String>()
+    /** 검색 전체 조회를 부른 조건 (부른 순서대로) */
+    val allPostsRequests = mutableListOf<AllPostsRequest>()
+
+    data class AllPostsRequest(val tagIds: List<String>, val sharedOnly: Boolean)
 
     override suspend fun isPostExist(postId: String): Result<Boolean> = isPostExistResult
 
@@ -84,6 +88,7 @@ class FakeCommunityRepository(
         return result
     }
     override suspend fun getAllPosts(tagIds: List<String>, sharedOnly: Boolean): Result<List<Post>> {
+        allPostsRequests += AllPostsRequest(tagIds, sharedOnly)
         val result = allPostsResult ?: unused()
         allPostsGate?.await()
         return result

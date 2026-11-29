@@ -258,7 +258,8 @@ fun CommunityListScreen(
                 ) { innerPadding ->
                     // 필터 변경(loadInitial)으로 첫 페이지를 다시 불러오는 중 — 글을 비운 채 불러온다
                     val isFilterReloading = uiState.hasLoadedOnce && uiState.isLoadingMore && uiState.posts.isEmpty()
-                    // 검색어를 입력해 결과를 기다리는 중 (디바운스 포함). 결과는 입력 즉시 비워진다 (#827)
+                    // 검색어를 입력해 결과를 기다리는 중 (디바운스 포함). 결과는 입력 즉시 비워진다 (#827).
+                    // 검색 중 필터를 바꿔 새 필터로 다시 검색하는 동안도 포함한다 — 결과는 바꾸는 즉시 비워진다 (#834)
                     val isSearchPending = searchQuery.isNotBlank() && uiState.isSearchLoading
                     Box(modifier = Modifier.fillMaxSize()) {
                         Column(
