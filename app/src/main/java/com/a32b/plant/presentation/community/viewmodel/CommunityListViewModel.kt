@@ -104,7 +104,7 @@ class CommunityListViewModel @Inject constructor(
         private const val BACKGROUND_RESYNC_INTERVAL_MS = 60_000L
         // 첫 로드에서 차단 목록을 기다리는 최대 시간 — 보통 기기 캐시에서 바로 오고, 못 받아도 도착하면 그때 숨겨진다
         private const val BLOCKED_USERS_WAIT_MS = 2_000L
-        // 검색어 입력 디바운스
+        // 검색 요청 디바운스 (검색어 입력·검색 중 필터 변경)
         private const val SEARCH_DEBOUNCE_MS = 300L
     }
 
@@ -392,18 +392,20 @@ class CommunityListViewModel @Inject constructor(
             return
         }
 
-        startSearch(debounceMillis = SEARCH_DEBOUNCE_MS)  // 타이핑 중 불필요한 요청 방지
+        startSearch()
     }
 
     // 필터를 바꾸면 검색 결과도 새 필터로 다시 받는다 (#834). 검색 결과는 검색을 시작할 때의 필터로 받아 두기 때문에,
-    // 다시 받지 않으면 이전 필터의 결과가 남는다. 타이핑이 아니므로 디바운스 없이 바로 요청한다
+    // 다시 받지 않으면 이전 필터의 결과가 남는다
     private fun searchAgainIfQueryEntered() {
-        if (_searchQuery.value.isNotBlank()) startSearch(debounceMillis = 0L)
+        if (_searchQuery.value.isNotBlank()) startSearch()
     }
 
     // 지금 필터(selected·isSharedShown)로 검색 전체 목록을 받는다.
-    // 앞서 보낸 검색은 취소해, 늦게 도착한 이전 검색어·이전 필터의 결과가 들어오지 않게 한다
-    private fun startSearch(debounceMillis: Long) {
+    // 검색어 입력·필터 변경 모두 디바운스 뒤에 요청해, 디바운스 안에 연달아 바꾸면 마지막 것만 요청한다 (#834).
+    // 코루틴을 취소해도 이미 보낸 Firestore 조회는 취소되지 않으므로(읽기 비용이 나감), 보내기 전에 거른다.
+    // 앞서 시작한 검색은 취소해, 늦게 도착한 이전 검색어·이전 필터의 결과가 들어오지 않게 한다
+    private fun startSearch() {
         searchJob?.cancel()
 
         // 시작 즉시 이전 결과를 비우고 로딩으로 둔다 (#827). 로딩 표시에 덮개가 없어, 남겨 두면 새 결과가 올 때까지
@@ -411,7 +413,7 @@ class CommunityListViewModel @Inject constructor(
         _uiState.update { it.copy(searchResults = emptyList(), isSearchLoading = true) }
 
         searchJob = viewModelScope.launch {
-            if (debounceMillis > 0L) kotlinx.coroutines.delay(debounceMillis)
+            kotlinx.coroutines.delay(SEARCH_DEBOUNCE_MS) // 타이핑·필터 연타 중 불필요한 요청 방지
 
             val state = _uiState.value
             repository.getAllPosts(

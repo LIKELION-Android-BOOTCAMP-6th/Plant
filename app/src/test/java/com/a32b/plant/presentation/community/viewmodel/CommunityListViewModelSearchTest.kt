@@ -141,17 +141,24 @@ class CommunityListViewModelSearchTest {
     // ---------- 검색 중 필터 변경 (#834) ----------
 
     @Test
-    fun `검색어가 있을 때 공유글만 보기를 바꾸면 디바운스 없이 새 조건으로 다시 검색하고 이전 결과는 바로 비운다`() = runSearchTest { repository, viewModel ->
+    fun `검색어가 있을 때 공유글만 보기를 바꾸면 이전 결과를 바로 비우고 디바운스 뒤 새 조건으로 다시 검색한다`() = runSearchTest { repository, viewModel ->
         searchAndWait(repository, viewModel, listOf(post("old", "사과")))
+        val requestCount = repository.allPostsRequests.size
 
         val gate = CompletableDeferred<Unit>()
         repository.allPostsGate = gate
         repository.allPostsResult = Result.Success(listOf(post("shared", "사과")))
         viewModel.onSharedShownChange()
 
-        // 바꾸는 순간 이전 결과를 비우고 로딩으로 두며, 디바운스를 기다리지 않고 바로 요청한다
+        // 바꾸는 순간 이전 결과를 비우고 로딩으로 두지만, 요청은 디바운스가 지나야 나간다
         assertTrue(viewModel.uiState.value.searchResults.isEmpty())
         assertTrue(viewModel.uiState.value.isSearchLoading)
+        advanceTimeBy(SEARCH_DEBOUNCE_MS - 1)
+        runCurrent()
+        assertEquals(requestCount, repository.allPostsRequests.size)
+
+        advanceTimeBy(2)
+        runCurrent()
         assertEquals(AllPostsRequest(emptyList(), sharedOnly = true), repository.allPostsRequests.last())
 
         gate.complete(Unit)
@@ -161,8 +168,12 @@ class CommunityListViewModelSearchTest {
 
         // 다시 끄면 공유글 조건 없이 검색한다
         repository.allPostsGate = null
+        repository.allPostsResult = Result.Success(listOf(post("all", "사과")))
         viewModel.onSharedShownChange()
+        waitSearchDebounce()
         assertEquals(AllPostsRequest(emptyList(), sharedOnly = false), repository.allPostsRequests.last())
+        assertEquals(listOf("all"), viewModel.uiState.value.searchResults.map { it.postId })
+        assertFalse(viewModel.uiState.value.isSearchLoading)
     }
 
     @Test
@@ -171,11 +182,16 @@ class CommunityListViewModelSearchTest {
 
         repository.allPostsResult = Result.Success(listOf(post("tagged", "사과")))
         viewModel.onSelectedChanged(listOf(tag("t1"), tag("t2")))
+        // 바꾸는 순간 이전 결과를 비우고 로딩으로 둔다
+        assertTrue(viewModel.uiState.value.searchResults.isEmpty())
+        assertTrue(viewModel.uiState.value.isSearchLoading)
+        waitSearchDebounce()
         assertEquals(AllPostsRequest(listOf("t1", "t2"), sharedOnly = false), repository.allPostsRequests.last())
         assertEquals(listOf("tagged"), viewModel.uiState.value.searchResults.map { it.postId })
 
         repository.allPostsResult = Result.Success(listOf(post("all", "사과")))
         viewModel.onSelectedChanged(emptyList())   // "전체 선택 해제"
+        waitSearchDebounce()
         assertEquals(AllPostsRequest(emptyList(), sharedOnly = false), repository.allPostsRequests.last())
         assertEquals(listOf("all"), viewModel.uiState.value.searchResults.map { it.postId })
     }
@@ -197,9 +213,10 @@ class CommunityListViewModelSearchTest {
         val statesJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect { states += it } }
         viewModel.onSharedShownChange()
 
-        // 그 뒤에 이전 필터 요청의 응답이 늦게 도착한다
+        // 새 요청의 디바운스 중에 이전 필터 요청의 응답이 늦게 도착한다
         slowGate.complete(Unit)
         runCurrent()
+        waitSearchDebounce()
         statesJob.cancel()
 
         assertTrue(states.none { state -> state.searchResults.any { it.postId == "old" } })
@@ -208,25 +225,21 @@ class CommunityListViewModelSearchTest {
     }
 
     @Test
-    fun `필터를 연달아 바꾸면 마지막 필터의 검색 결과만 남는다`() = runSearchTest { repository, viewModel ->
+    fun `디바운스 안에 필터를 연달아 바꾸면 마지막 필터로 한 번만 검색한다`() = runSearchTest { repository, viewModel ->
         searchAndWait(repository, viewModel, listOf(post("first", "사과")))
+        val requestCount = repository.allPostsRequests.size
 
-        // 첫 번째 변경의 응답은 오지 않은 채로 둔다
-        val firstGate = CompletableDeferred<Unit>()
-        repository.allPostsGate = firstGate
-        repository.allPostsResult = Result.Success(listOf(post("tagA", "사과")))
+        repository.allPostsResult = Result.Success(listOf(post("last", "사과")))
         viewModel.onSelectedChanged(listOf(tag("a")))
-
-        // 두 번째 변경은 바로 응답한다
-        repository.allPostsGate = null
-        repository.allPostsResult = Result.Success(listOf(post("tagB", "사과")))
+        advanceTimeBy(SEARCH_DEBOUNCE_MS / 2)
         viewModel.onSelectedChanged(listOf(tag("b")))
+        advanceTimeBy(SEARCH_DEBOUNCE_MS / 2)
+        viewModel.onSharedShownChange()
+        waitSearchDebounce()
 
-        firstGate.complete(Unit)
-        runCurrent()
-
-        assertEquals(AllPostsRequest(listOf("b"), sharedOnly = false), repository.allPostsRequests.last())
-        assertEquals(listOf("tagB"), viewModel.uiState.value.searchResults.map { it.postId })
+        // 앞의 두 변경은 요청을 보내지 않고, 마지막 조건(태그 b + 공유글만)으로 한 번만 요청한다
+        assertEquals(listOf(AllPostsRequest(listOf("b"), sharedOnly = true)), repository.allPostsRequests.drop(requestCount))
+        assertEquals(listOf("last"), viewModel.uiState.value.searchResults.map { it.postId })
         assertFalse(viewModel.uiState.value.isSearchLoading)
     }
 
@@ -273,12 +286,19 @@ class CommunityListViewModelSearchTest {
         assertEquals(results.map { it.postId }, viewModel.uiState.value.searchResults.map { it.postId })
     }
 
+    // 검색 디바운스가 지나 요청이 나가고, 막지 않은 응답까지 반영되게 한다
+    private fun TestScope.waitSearchDebounce() {
+        advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
+        runCurrent()
+    }
+
     private fun tag(id: String) = Tag(id = id, name = id)
 
     private fun runSearchTest(
         block: suspend TestScope.(FakeCommunityRepository, CommunityListViewModel) -> Unit
     ) = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        var viewModel: CommunityListViewModel? = null
         try {
             Dispatchers.setMain(dispatcher)
             val repository = FakeCommunityRepository(
@@ -287,14 +307,17 @@ class CommunityListViewModelSearchTest {
                 tagsResult = Result.Success(emptyList<Tag>())
             )
             val userRepository = FakeUserRepository(User.create().copy(uid = "uid-1"))
-            val viewModel = CommunityListViewModel(
+            val created = CommunityListViewModel(
                 repository = repository,
                 postUpdateObserver = NoPostUpdates,
                 observeBlockedUsersUseCase = ObserveBlockedUsersUseCase(FakeBlockRepository(), userRepository)
             )
-            block(repository, viewModel)
-            viewModel.viewModelScope.cancel()
+            viewModel = created
+            block(repository, created)
         } finally {
+            // 단언이 실패해도 ViewModel 코루틴을 먼저 정리한다. 남겨 두면 Main을 되돌린 뒤 남은 디바운스가 실행돼
+            // DispatchException이 나고, 실제 단언 실패 메시지가 가려진다
+            viewModel?.viewModelScope?.cancel()
             Dispatchers.resetMain()
         }
     }
@@ -327,7 +350,7 @@ class CommunityListViewModelSearchTest {
     )
 
     private companion object {
-        // CommunityListViewModel.onSearchQueryChanged()의 디바운스
+        // CommunityListViewModel.SEARCH_DEBOUNCE_MS (검색어 입력·필터 변경 공통)
         const val SEARCH_DEBOUNCE_MS = 300L
     }
 }
