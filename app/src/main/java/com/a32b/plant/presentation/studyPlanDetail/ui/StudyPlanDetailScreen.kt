@@ -121,7 +121,7 @@ fun StudyPlanDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     TextButton(onClick = { popBackStackSafely() }) {
-                        Text("돌아가기", style = MaterialTheme.typography.bodyMedium)
+                        Text("돌아가기", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
@@ -172,7 +172,7 @@ fun StudyPlanDetailScreen(
                         enabled = !pot.isCompleted,
                         onClick = { viewModel.setCompleteDialogShown(true) },
                     ) {
-                        Text(if (pot.isCompleted) "완료된 학습" else "학습 완료하기", style = MaterialTheme.typography.bodyMedium)
+                        Text(if (pot.isCompleted) "완료된 학습" else "학습 완료하기", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
@@ -348,7 +348,7 @@ fun StudyPlanDetailScreen(
                                                     containerColor = MaterialTheme.colorScheme.outline,
                                                 )
                                             ) {
-                                                Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.bodyMedium,
+                                                Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.titleMedium,
                                                     color = MaterialTheme.colorScheme.onSecondary)
                                             }
                                             Spacer(modifier = Modifier.width(10.dp))
@@ -363,7 +363,7 @@ fun StudyPlanDetailScreen(
                                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary
                                                 )
                                             ) {
-                                                Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.bodyMedium)
+                                                Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.titleMedium)
                                             }
                                         }
                                     }

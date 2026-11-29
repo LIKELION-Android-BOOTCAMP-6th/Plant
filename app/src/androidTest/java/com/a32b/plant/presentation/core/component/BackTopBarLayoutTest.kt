@@ -316,13 +316,13 @@ class BackTopBarLayoutTest {
                 TextButton(onClick = {}, modifier = Modifier.weight(1f, fill = false)) {
                     Text(
                         "북마크 취소", modifier = Modifier.weight(1f, fill = false),
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
-                    Text("($selectedCount)", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Text("($selectedCount)", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 }
                 TextButton(onClick = {}) {
-                    Text("취소", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Text("취소", style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 }
             } else {
                 TextButton(onClick = {}) {

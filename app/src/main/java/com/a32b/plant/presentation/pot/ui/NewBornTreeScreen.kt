@@ -113,7 +113,7 @@ fun NewBornTreeScreen(navController: NavController,
                     if(isUploading){
                         CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
                     }else{
-                        Text("완료", style = MaterialTheme.typography.titleSmall)
+                        Text("완료", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }

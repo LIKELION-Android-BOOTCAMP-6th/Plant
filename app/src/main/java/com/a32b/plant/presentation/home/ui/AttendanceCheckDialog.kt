@@ -129,7 +129,7 @@ internal fun AttendanceDialogContent(
                         // alpha는 시각 표시뿐이라 TalkBack에 상태를 따로 알림
                         .semantics { if (isOfflineLooking) stateDescription = OFFLINE_STATE_DESCRIPTION }
                 ) {
-                    Text(uiState.buttonText, style = MaterialTheme.typography.bodyMedium)
+                    Text(uiState.buttonText, style = MaterialTheme.typography.titleMedium)
                 }
 
                 TextButton(
@@ -137,7 +137,7 @@ internal fun AttendanceDialogContent(
                     enabled = !uiState.isChecking,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("나가기", style = MaterialTheme.typography.bodyMedium)
+                    Text("나가기", style = MaterialTheme.typography.titleMedium)
                 }
             }
             if (uiState.isChecking) {

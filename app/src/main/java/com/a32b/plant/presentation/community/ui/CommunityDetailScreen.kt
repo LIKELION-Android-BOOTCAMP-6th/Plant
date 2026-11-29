@@ -286,11 +286,11 @@ fun CommunityDetailScreen(
                                             onClick = { viewModel.refresh() },
                                             enabled = !uiState.isRefreshing
                                         ) {
-                                            Text(stringResource(R.string.common_retry), style = MaterialTheme.typography.bodyMedium)
+                                            Text(stringResource(R.string.common_retry), style = MaterialTheme.typography.titleMedium)
                                         }
                                     }
                                     TextButton(onClick = { popBackStackSafely() }) {
-                                        Text("돌아가기", style = MaterialTheme.typography.bodyMedium)
+                                        Text("돌아가기", style = MaterialTheme.typography.titleMedium)
                                     }
                                 }
                             }
@@ -314,7 +314,7 @@ fun CommunityDetailScreen(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             TextButton(onClick = { popBackStackSafely() }) {
-                                Text("돌아가기", style = MaterialTheme.typography.labelLarge)
+                                Text("돌아가기", style = MaterialTheme.typography.titleMedium)
                             }
                         }
                     }
@@ -1091,7 +1091,7 @@ fun ReportBottomSheet(
                 Text(
                     if (isSubmitting) "신고 중..." else "신고하기",
                     color = MaterialTheme.colorScheme.onError,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.titleMedium
                 )
             }
         }

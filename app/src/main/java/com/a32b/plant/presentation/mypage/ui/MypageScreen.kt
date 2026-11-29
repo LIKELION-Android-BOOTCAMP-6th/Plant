@@ -559,7 +559,7 @@ fun ProfileDialog(
                         ) {
                             Text(
                                 stringResource(R.string.common_cancel),
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.titleMedium
                             )
                         }
 
@@ -575,7 +575,7 @@ fun ProfileDialog(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                             )
-                        ) { Text(stringResource(R.string.common_save), style = MaterialTheme.typography.labelLarge) }
+                        ) { Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleMedium) }
                     }
                 }
             }

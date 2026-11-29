@@ -484,7 +484,7 @@ fun PotChangeDialog(
                     containerColor = MaterialTheme.colorScheme.primary
                 )
             ) {
-                Text("선택 완료", style = MaterialTheme.typography.bodyMedium)
+                Text("선택 완료", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
@@ -494,7 +494,7 @@ fun PotChangeDialog(
                     contentColor = MaterialTheme.colorScheme.onSecondary
                 )
             ) {
-                Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondary)
             }
         },
         shape = RoundedCornerShape(24.dp)
@@ -651,7 +651,7 @@ fun HomeTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
@@ -840,7 +840,7 @@ fun MainPlantCard(
                         containerColor = MaterialTheme.colorScheme.primary
                     )
                 ) {
-                    Text("화분 레벨업", style = MaterialTheme.typography.labelLarge)
+                    Text("화분 레벨업", style = MaterialTheme.typography.titleMedium)
                 }
             }
 
@@ -867,14 +867,14 @@ fun MainPlantCard(
                     onClick = onChangeOrMakeClick,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if(hasNoPot) "화분 생성" else "화분 변경", style = MaterialTheme.typography.bodyMedium)
+                    Text(if(hasNoPot) "화분 생성" else "화분 변경", style = MaterialTheme.typography.titleMedium)
                 }
                 OutlinedButton(
                     onClick = onRecordClick,
                     modifier = Modifier.weight(1f),
                     enabled = !hasNoPot
                 ) {
-                    Text("공부 기록", style = MaterialTheme.typography.bodyMedium)
+                    Text("공부 기록", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -1298,7 +1298,7 @@ fun BonusBoxResultDialog(
             },
             confirmButton = {
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.titleMedium)
                 }
             },
             shape = RoundedCornerShape(24.dp)
@@ -1381,14 +1381,14 @@ private fun RecoveryDialog(
                     onClick = onDiscard,
                     enabled = !isLoading
                 ) {
-                    Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.titleMedium)
                 }
             } else {
                 Button(
                     onClick = onRecover,
                     enabled = !isLoading
                 ) {
-                    Text(stringResource(R.string.common_save), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleMedium)
                 }
             }
         },
@@ -1398,7 +1398,7 @@ private fun RecoveryDialog(
                     onClick = onDiscard,
                     enabled = !isLoading
                 ) {
-                    Text("폐기", style = MaterialTheme.typography.bodyMedium)
+                    Text("폐기", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -1484,7 +1484,7 @@ fun BonusBoxOpenDialog(
                     onClick = { count = maxCount },
                     enabled = count < maxCount && !isOpening
                 ) {
-                    Text("전체 선택 (MAX)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
+                    Text("전체 선택 (MAX)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary)
                 }
             }
         },
@@ -1494,12 +1494,12 @@ fun BonusBoxOpenDialog(
                 enabled = !isOpening,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text(if (isOpening) "개봉 중..." else "${count}개 개봉하기", style = MaterialTheme.typography.bodyMedium)
+                Text(if (isOpening) "개봉 중..." else "${count}개 개봉하기", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isOpening) {
-                Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondary)
+                Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondary)
             }
         },
         shape = RoundedCornerShape(24.dp)

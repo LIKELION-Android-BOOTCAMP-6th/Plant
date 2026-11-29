@@ -210,7 +210,7 @@ fun SignInScreen(navController: NavController, viewModel: SignInViewModel = hilt
                         } else {
                             Text(
                                 "설정 완료",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onPrimary,
                             )
                         }

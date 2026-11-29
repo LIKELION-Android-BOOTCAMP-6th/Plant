@@ -206,7 +206,7 @@ fun StudyingGoalInputDialog(
                                 containerColor = MaterialTheme.colorScheme.outline,
                                 contentColor = MaterialTheme.colorScheme.onSurface
                             )
-                        ) { Text("추가", style = MaterialTheme.typography.bodySmall) }
+                        ) { Text("추가", style = MaterialTheme.typography.titleSmall) }
                     } else {
                         // 편집 모드는 "추가"가 없으므로 빈 칸으로 채워 버튼 너비를 4개일 때와 맞추고 오른쪽 정렬
                         Spacer(Modifier.weight(1f))
@@ -233,7 +233,7 @@ fun StudyingGoalInputDialog(
                             containerColor = MaterialTheme.colorScheme.error.copy(0.3f),
                             contentColor = MaterialTheme.colorScheme.onSurface
                         )
-                    ) { Text(stringResource(R.string.common_delete), style = MaterialTheme.typography.bodySmall) }
+                    ) { Text(stringResource(R.string.common_delete), style = MaterialTheme.typography.titleSmall) }
 
                     Button(
                         onClick = {if (isEditing) onConfirmEdit(localLogs[index]) else onConfirm(localLogs)},
@@ -244,7 +244,7 @@ fun StudyingGoalInputDialog(
                             containerColor = MaterialTheme.colorScheme.primary.copy(0.7f),
                             contentColor = MaterialTheme.colorScheme.onSurface
                         )
-                    ) { Text("완료", style = MaterialTheme.typography.bodySmall)}
+                    ) { Text("완료", style = MaterialTheme.typography.titleSmall)}
 
                     Button(
                         onClick = onDismiss,
@@ -255,7 +255,7 @@ fun StudyingGoalInputDialog(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurface
                         )
-                    ) { Text(stringResource(R.string.common_close), style = MaterialTheme.typography.bodySmall) }
+                    ) { Text(stringResource(R.string.common_close), style = MaterialTheme.typography.titleSmall) }
                 }
             }
         }

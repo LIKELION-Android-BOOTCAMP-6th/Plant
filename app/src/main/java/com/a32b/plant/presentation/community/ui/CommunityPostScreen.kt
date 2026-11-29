@@ -289,7 +289,7 @@ fun PostTopBar(
                     text = if (isSubmitting) "처리 중" else if (isEditMode) "수정" else "등록",
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     color = MaterialTheme.colorScheme.onPrimary,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.titleMedium
                 )
             }
         }

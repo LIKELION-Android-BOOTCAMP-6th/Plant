@@ -260,7 +260,7 @@ private fun ReportFailure(message: String, onRetry: () -> Unit) {
     ReportCard {
         Text(message, style = MaterialTheme.typography.bodyMedium)
         Button(onClick = onRetry, modifier = Modifier.height(48.dp)) {
-            Text(stringResource(R.string.common_retry), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
+            Text(stringResource(R.string.common_retry), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimary)
         }
     }
 }

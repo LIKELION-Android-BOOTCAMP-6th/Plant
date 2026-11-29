@@ -117,7 +117,7 @@ fun BugReportScreen(
                 enabled = uiState.canSubmit,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("제출", style = MaterialTheme.typography.labelLarge)
+                Text("제출", style = MaterialTheme.typography.titleMedium)
             }
             Spacer(modifier = Modifier.height(24.dp))
         }
