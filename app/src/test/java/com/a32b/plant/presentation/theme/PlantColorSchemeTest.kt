@@ -134,7 +134,7 @@ class PlantColorSchemeTest {
             assertEquals("$mode onSecondaryContainer", s.onSurface, s.onSecondaryContainer)
             // 공부 결과 보상 안내, 텍스트필드 placeholder, 라디오 비선택 등은 화면 배경 위
             assertContrast("$mode onSurfaceVariant", s.onSurfaceVariant, s.background, 4.5)
-            // 내 화분 공부 시간 (PotGridItem)
+            // 내 화분 공부 시간·태그 이름 (PotGridItem)
             assertContrast("$mode 서브 폰트", s.onSecondary, s.background, 4.5)
             // 신고하기 버튼
             assertContrast("$mode error 위 글자", s.onError, s.error, 4.5)
