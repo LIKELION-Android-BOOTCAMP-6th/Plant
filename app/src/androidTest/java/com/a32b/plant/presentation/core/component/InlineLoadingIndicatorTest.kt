@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -30,6 +32,7 @@ import org.junit.runner.RunWith
  * 덮개 없는 로딩 표시([InlineLoadingIndicator]) 확인 (#827)
  *
  * - 표시 지연: 테스트 시계(mainClock)를 멈추고 시간을 직접 넘겨, 느린 응답(300ms 넘게 로딩)과 빠른 응답(300ms 안에 끝남)을 재현한다
+ * - 자리: 크기를 정하지 않은 modifier에서도 표시 전·후 높이가 같은지 본다
  * - 터치: 표시를 아래 버튼 위에 겹쳐 그리고 표시 자리를 눌러, 아래 버튼까지 눌리는지 본다.
  *   대조군 [LoadingBox]는 같은 조건에서 아래 버튼이 눌리지 않아야 한다 (테스트가 막힘을 잡을 수 있는지 확인)
  */
@@ -98,6 +101,25 @@ class InlineLoadingIndicatorTest {
         }
         composeRule.mainClock.advanceTimeByFrame()
         assertProgressCount(1)
+    }
+
+    @Test
+    fun unsizedModifier_keepsSameHeightBeforeAndAfterShowing() {
+        // 크기를 정하지 않은 modifier(여백만)여도 표시 전에 같은 자리를 비워 둬, 보일 때 아래 내용이 밀리지 않는다
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PlantTheme(darkTheme = false) {
+                InlineLoadingIndicator(Modifier.padding(16.dp).testTag(OVERLAY_TAG))
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(INLINE_LOADING_SHOW_DELAY_MS - 50)
+        assertProgressCount(0)
+        composeRule.onNodeWithTag(OVERLAY_TAG).assertHeightIsEqualTo(32.dp)
+
+        composeRule.mainClock.advanceTimeBy(100)
+        assertProgressCount(1)
+        composeRule.onNodeWithTag(OVERLAY_TAG).assertHeightIsEqualTo(32.dp)
     }
 
     @Test

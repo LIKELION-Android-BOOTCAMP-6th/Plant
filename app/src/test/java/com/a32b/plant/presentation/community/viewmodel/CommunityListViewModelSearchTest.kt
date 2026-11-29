@@ -38,7 +38,7 @@ import org.junit.Test
  * (남으면 화면에 이전 결과가 보이고, 첫 검색이면 디바운스 동안 "결과 없음"이 보인다).
  *
  * 첫 페이지 조회(Dispatchers.IO)는 검색 상태(searchResults·isSearchLoading)를 건드리지 않으므로 응답하지 않게 막아 둔다.
- * 응답하면 성공 처리에서 android.util.Log를 불러 JVM 테스트가 실패하고, 테스트가 끝난 뒤 Main으로 돌아오려다 실패한다.
+ * 응답하면 성공 처리에서 android.util.Log를 불러 JVM 테스트가 실패한다.
  * 같은 이유(Log.e)로 검색 실패 경로는 여기서 확인하지 않는다 — 실패 시 처리(isSearchLoading = false + 안내)는 이번에 바꾸지 않았다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

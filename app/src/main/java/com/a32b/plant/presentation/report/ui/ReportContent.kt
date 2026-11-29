@@ -80,7 +80,7 @@ fun ReportContent(
             }
 
             when {
-                // 내용 카드 자리 높이(200dp)를 그대로 차지해, 표시 전·후로 아래 내용이 위아래로 튀지 않게 한다 (#827)
+                // LoadingBox 때와 같은 내용 카드 자리(200dp)에 표시한다 (#827)
                 state.isLoading -> InlineLoadingIndicator(Modifier.fillMaxWidth().height(200.dp))
                 state.loadError -> ReportFailure("기록을 불러오지 못했어요", onRetry)
                 state.tab == ReportTab.DAILY -> {

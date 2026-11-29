@@ -35,7 +35,7 @@ import org.junit.Test
  * 화면 이탈은 ViewModel이 정리될 때처럼 viewModelScope를 취소해 재현한다.
  * 선택 모드 해제(exitSelectionMode)가 모드를 끄기만 하는지도 확인한다 (#748).
  * 삭제 중 로딩 표시가 목록 도착·탭 로딩과 섞이지 않고 삭제가 끝날 때까지 유지되는지 확인한다 (#754).
- * 탭을 바꾸면 새 탭 목록이 오기 전까지 이전 탭 목록이 상태에 남지 않는지 확인한다 (#827).
+ * 탭을 바꾸면 새 탭 목록이 오기 전까지, 그리고 새 탭 구독이 목록 없이 끝나도 이전 탭 목록이 상태에 남지 않는지 확인한다 (#827).
  * 느린 응답(목록이 늦게 옴)에서도 응답 전까지 로딩·빈 목록이고, 그사이 탭을 다시 바꾸면 마지막 탭 목록만 남는지 확인한다 (#827).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -188,6 +188,19 @@ class CommunityActivityViewModelTest {
         assertTrue(afterSwitch.filter { it.isLoading }.all { it.activities.isEmpty() })
         assertEquals(listOf("c1"), afterSwitch.last().activities.map { it.id })
         assertFalse(afterSwitch.last().isLoading)
+    }
+
+    @Test
+    fun `새 탭 구독이 목록 없이 끝나면 로딩을 풀고 이전 탭 목록은 남기지 않는다`() = runActivityTest { repository, _, viewModel, _ ->
+        assertEquals(listOf("a1"), viewModel.uiState.value.activities.map { it.id })
+        repository.endedActivityTypes = setOf(ActivityType.COMMENT)   // 구독 실패를 삼키고 끝난 경우
+
+        viewModel.onSelectedChange(ActivityType.COMMENT)
+        runCurrent()
+
+        assertEquals(ActivityType.COMMENT, viewModel.uiState.value.selected)
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertTrue(viewModel.uiState.value.activities.isEmpty())
     }
 
     @Test
