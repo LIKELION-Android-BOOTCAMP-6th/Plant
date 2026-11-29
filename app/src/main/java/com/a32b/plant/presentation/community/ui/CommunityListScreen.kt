@@ -80,7 +80,7 @@ import com.a32b.plant.presentation.community.CommunityConstants
 import com.a32b.plant.presentation.community.viewmodel.CommunityListEvent
 import com.a32b.plant.presentation.community.viewmodel.CommunityListViewModel
 import com.a32b.plant.presentation.core.component.LoadableScreen
-import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TabTopBar
 import com.a32b.plant.presentation.core.component.TagChip
@@ -256,6 +256,10 @@ fun CommunityListScreen(
                         }
                     },
                 ) { innerPadding ->
+                    // 필터 변경(loadInitial)으로 첫 페이지를 다시 불러오는 중 — 글을 비운 채 불러온다
+                    val isFilterReloading = uiState.hasLoadedOnce && uiState.isLoadingMore && uiState.posts.isEmpty()
+                    // 검색어를 입력해 결과를 기다리는 중 (디바운스 포함). 결과는 입력 즉시 비워진다 (#827)
+                    val isSearchPending = searchQuery.isNotBlank() && uiState.isSearchLoading
                     Box(modifier = Modifier.fillMaxSize()) {
                         Column(
                             modifier = Modifier
@@ -263,10 +267,11 @@ fun CommunityListScreen(
                                 .padding(top = innerPadding.calculateTopPadding())
                                 .background(MaterialTheme.colorScheme.background)
                         ) {
-                            if (uiState.posts.isEmpty() && !uiState.isLoadingMore) {
+                            // 검색 결과를 기다리는 동안에는 빈 목록 문구를 띄우지 않는다 (#827). 필터 재조회 중은 isLoadingMore로 이미 걸러진다
+                            if (uiState.posts.isEmpty() && !uiState.isLoadingMore && !isSearchPending) {
                                 EmptyStateView()
                             } else {
-                                if (filteredPosts.isEmpty() && !uiState.isLoadingMore) {
+                                if (filteredPosts.isEmpty() && !uiState.isLoadingMore && !isSearchPending) {
                                     EmptyStateView(hasQuery = searchQuery.isNotBlank())
                                 } else {
                                     LazyColumn(
@@ -289,10 +294,14 @@ fun CommunityListScreen(
                                                 }
                                             )
                                         }
-                                        // 하단 로딩 인디케이터 (loadMore 중, 데이터 있을 때만)
+                                        // 하단 로딩 인디케이터 (loadMore 중, 데이터 있을 때만).
+                                        // 목록 아래 정해진 자리라 지연 없이 바로 보인다 — 덮개가 없어 검은 띠가 생기지 않는다 (#827)
                                         if (uiState.showsLoadingIndicator) {
                                             item(key = LOADING_INDICATOR_KEY) {
-                                                LoadingBox(modifier = Modifier.fillMaxWidth().padding(16.dp))
+                                                InlineLoadingIndicator(
+                                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                                    showDelayMillis = 0L
+                                                )
                                             }
                                         }
                                     }
@@ -300,7 +309,7 @@ fun CommunityListScreen(
                             }
                         }
 
-                        // 레이어 순서: 게시글 목록 < 바깥 클릭 레이어(1) < FAB(2) < 로딩 오버레이(3) < 태그 선택 창(4)
+                        // 레이어 순서: 게시글 목록 < 바깥 클릭 레이어(1) < FAB(2) < 로딩 표시(3) < 태그 선택 창(4)
                         // 태그 선택 창 오버레이 (게시글 목록을 밀지 않고 위에 덮음)
                         if (uiState.isTagSheetShown) {
                             // 바깥 클릭 시 닫기용 투명 레이어
@@ -333,7 +342,7 @@ fun CommunityListScreen(
                             }
                         }
 
-                        // 로딩 오버레이가 덮어 클릭을 막을 수 있도록 같은 Box 안에 배치
+                        // 레이어 순서(zIndex)를 맞추려고 같은 Box 안에 배치. 로딩 표시(3)는 터치를 받지 않아 로딩 중에도 누를 수 있다 (#827)
                         FloatingActionButton(
                             onClick = dropUnlessStarted { navController.navigate(Routes.CommunityPost()) },
                             containerColor = MaterialTheme.colorScheme.secondary,
@@ -351,13 +360,15 @@ fun CommunityListScreen(
                             )
                         }
 
-                        // 필터 변경 재쿼리 로딩 오버레이
-                        if (uiState.hasLoadedOnce && uiState.isLoadingMore && uiState.posts.isEmpty()) {
-                            LoadingBox(modifier = Modifier.fillMaxSize().zIndex(3f))
-                        }
-                        // 검색 전체 로드 중 오버레이
-                        if (uiState.isSearchLoading) {
-                            LoadingBox(modifier = Modifier.fillMaxSize().zIndex(3f))
+                        // 필터 변경 재조회·검색 결과 대기 중 로딩 표시 (#827). 덮개가 없고 터치를 받지 않아, 로딩 중에도 필터·FAB를 누를 수 있다.
+                        // 목록 자리(상단바 아래) 가운데에 그린다
+                        if (isFilterReloading || isSearchPending) {
+                            InlineLoadingIndicator(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = innerPadding.calculateTopPadding())
+                                    .zIndex(3f)
+                            )
                         }
                     }
                 }
