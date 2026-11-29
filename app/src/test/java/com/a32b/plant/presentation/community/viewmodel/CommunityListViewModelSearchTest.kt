@@ -93,6 +93,36 @@ class CommunityListViewModelSearchTest {
     }
 
     @Test
+    fun `느린 응답을 기다리는 중 검색어를 다시 바꾸면 먼저 보낸 요청의 결과는 반영되지 않는다`() = runSearchTest { repository, viewModel ->
+        // 첫 검색: 서버 응답이 오지 않은 채로 둔다 (게이트 대기)
+        val slowGate = CompletableDeferred<Unit>()
+        repository.allPostsGate = slowGate
+        repository.allPostsResult = Result.Success(listOf(post("old", "사과")))
+        viewModel.onSearchQueryChanged("사")
+        advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSearchLoading)
+
+        // 응답 전에 검색어를 바꾼다 — 이번 요청은 바로 응답한다
+        repository.allPostsGate = null
+        repository.allPostsResult = Result.Success(listOf(post("new", "사과즙")))
+        val states = mutableListOf<CommunityListUiState>()
+        val statesJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect { states += it } }
+        viewModel.onSearchQueryChanged("사과")
+        advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
+        runCurrent()
+
+        // 그 뒤에 첫 요청의 응답이 늦게 도착한다
+        slowGate.complete(Unit)
+        runCurrent()
+        statesJob.cancel()
+
+        assertTrue(states.none { state -> state.searchResults.any { it.postId == "old" } })
+        assertEquals(listOf("new"), viewModel.uiState.value.searchResults.map { it.postId })
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+    }
+
+    @Test
     fun `디바운스 중에 검색어를 지우면 로딩을 해제하고 요청하지 않는다`() = runSearchTest { repository, viewModel ->
         // 요청하면 실패하도록 결과를 넣지 않는다 (FakeCommunityRepository: 넣지 않은 조회는 호출 시 실패)
         repository.allPostsResult = null

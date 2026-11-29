@@ -20,6 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -35,6 +36,7 @@ import org.junit.Test
  * 선택 모드 해제(exitSelectionMode)가 모드를 끄기만 하는지도 확인한다 (#748).
  * 삭제 중 로딩 표시가 목록 도착·탭 로딩과 섞이지 않고 삭제가 끝날 때까지 유지되는지 확인한다 (#754).
  * 탭을 바꾸면 새 탭 목록이 오기 전까지 이전 탭 목록이 상태에 남지 않는지 확인한다 (#827).
+ * 느린 응답(목록이 늦게 옴)에서도 응답 전까지 로딩·빈 목록이고, 그사이 탭을 다시 바꾸면 마지막 탭 목록만 남는지 확인한다 (#827).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommunityActivityViewModelTest {
@@ -189,6 +191,55 @@ class CommunityActivityViewModelTest {
     }
 
     @Test
+    fun `느린 응답이면 새 탭 목록이 올 때까지 로딩이고 목록은 비어 있다`() = runActivityTest { repository, _, viewModel, _ ->
+        repository.activities.value = listOf(
+            activity("a1", "post-1"),
+            activity("c1", "post-2", ActivityType.COMMENT)
+        )
+        runCurrent()
+        repository.activityDelayMillis = SLOW_RESPONSE_MS
+
+        viewModel.onSelectedChange(ActivityType.COMMENT)
+        advanceTimeBy(SLOW_RESPONSE_MS - 1)
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isLoading)
+        assertTrue(viewModel.uiState.value.activities.isEmpty())
+
+        advanceTimeBy(2)
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertEquals(listOf("c1"), viewModel.uiState.value.activities.map { it.id })
+    }
+
+    @Test
+    fun `느린 응답 중 탭을 다시 바꾸면 마지막 탭 목록만 남는다`() = runActivityTest { repository, _, viewModel, _ ->
+        repository.activities.value = listOf(
+            activity("a1", "post-1"),
+            activity("c1", "post-2", ActivityType.COMMENT),
+            activity("l1", "post-3", ActivityType.LIKE)
+        )
+        runCurrent()
+        repository.activityDelayMillis = SLOW_RESPONSE_MS
+        val states = mutableListOf<CommunityActivityUiState>()
+        val statesJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect { states += it } }
+
+        viewModel.onSelectedChange(ActivityType.COMMENT)
+        advanceTimeBy(SLOW_RESPONSE_MS / 2)   // 댓글 탭 응답 전에
+        viewModel.onSelectedChange(ActivityType.LIKE)
+        advanceTimeBy(SLOW_RESPONSE_MS * 2)
+        runCurrent()
+        statesJob.cancel()
+
+        // 취소된 댓글 탭 구독의 목록은 한 번도 상태에 들어오지 않는다
+        assertTrue(states.none { state -> state.activities.any { it.id == "c1" } })
+        assertEquals(ActivityType.LIKE, viewModel.uiState.value.selected)
+        assertEquals(listOf("l1"), viewModel.uiState.value.activities.map { it.id })
+        assertFalse(viewModel.uiState.value.isLoading)
+    }
+
+    @Test
     fun `선택 모드에서 해제하면 모드가 꺼지고 선택이 비워진다`() = runActivityTest { _, _, viewModel, _ ->
         viewModel.toggleSelectionMode()
         viewModel.toggleItemSelection("a1")
@@ -251,6 +302,11 @@ class CommunityActivityViewModelTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+
+    private companion object {
+        // 느린 응답으로 볼 지연 — 화면 로딩 표시가 보이기 시작하는 300ms(INLINE_LOADING_SHOW_DELAY_MS)보다 충분히 길게
+        const val SLOW_RESPONSE_MS = 3_000L
     }
 
     private fun activity(id: String, targetId: String, type: String = ActivityType.POST) = CommunityActivity(
