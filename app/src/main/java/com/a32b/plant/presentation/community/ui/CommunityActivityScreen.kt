@@ -47,6 +47,7 @@ import com.a32b.plant.presentation.community.viewmodel.CommunityActivityEvent
 import com.a32b.plant.presentation.community.viewmodel.CommunityActivityViewModel
 import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
+import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
@@ -101,7 +102,6 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                 viewModel.deleteSelected()
             },
             textStyle = MaterialTheme.typography.titleMedium,
-            buttonTextStyle = MaterialTheme.typography.labelLarge,
             confirmBtnText = if (isDestructive) stringResource(R.string.common_delete) else stringResource(R.string.common_yes),
             isDestructive = isDestructive
         )
@@ -139,14 +139,14 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                                         },
                                         modifier = Modifier.weight(1f, fill = false),
                                         color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.titleMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         "(${uiState.selectedCount})",
                                         color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.titleMedium,
                                         maxLines = 1
                                     )
                                 }
@@ -156,7 +156,7 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                             ) {
                                 Text(
                                     stringResource(R.string.common_cancel),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1
                                 )
                             }
@@ -179,9 +179,10 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                             viewModel.onSelectedChange(selected.get(0))
                         }
 
-                        // 탭 목록 로딩은 목록 자리만 덮는다. 삭제 중이면 아래 화면 전체 덮개가 이미 덮으므로 겹쳐 그리지 않는다
-                        if (uiState.isLoading && !uiState.isDeleting) {
-                            LoadingBox()
+                        // 탭 목록 로딩 중에는 목록·빈 문구 대신 덮개 없는 표시를 목록 자리에 그린다 (#827).
+                        // 삭제 중이면 아래 화면 전체 덮개가 이미 로딩을 보여 주므로 겹쳐 그리지 않는다
+                        if (uiState.isLoading) {
+                            if (!uiState.isDeleting) InlineLoadingIndicator(Modifier.fillMaxSize())
                         } else if (uiState.activities.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),

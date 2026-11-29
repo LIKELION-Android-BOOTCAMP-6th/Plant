@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,7 @@ import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TabTopBar
 import com.a32b.plant.presentation.pot.viewmodel.PotListViewModel
+import com.a32b.plant.presentation.theme.potCardName
 import kotlinx.coroutines.launch
 
 @Composable
@@ -73,10 +75,9 @@ fun PotListScreen(
                     .padding(horizontal = 16.dp)
             ) {
                 // 탭 레이아웃 ("공부 중 | 기른 화분")
+                // TextButton은 최소 터치 영역(48dp)만큼 자리를 차지해 글자 위아래에 이미 여백이 있으므로 Row 세로 여백은 두지 않음 (#826)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -94,10 +95,9 @@ fun PotListScreen(
                     }
                 }
 
+                // 정렬 칩도 터치 영역(48dp)만큼 자리를 차지해, 보이는 버튼이 최소 높이(32dp)일 때 아래에 8dp가 비어 있음 (#826)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -110,7 +110,8 @@ fun PotListScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                // 칩 아래 빈 8dp + 8dp = 16dp로 그리드 줄 간격(16dp)과 맞춤 (#826)
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // 3열 그리드 (LazyVerticalGrid) 적용
                 LazyVerticalGrid(
@@ -123,6 +124,7 @@ fun PotListScreen(
                     items(currentPots) { pot ->
                         PotGridItem(
                             potName = pot.name,
+                            tagName = pot.tagName,
                             potLevel = pot.potLevel,
                             totalStudyingTime = pot.potTotalStudyingTime,
                             onClick = dropUnlessStarted {
@@ -139,6 +141,7 @@ fun PotListScreen(
 @Composable
 fun PotGridItem(
     potName: String,
+    tagName: String,
     potLevel: Int,
     totalStudyingTime: Long,
     onClick: () -> Unit
@@ -178,7 +181,8 @@ fun PotGridItem(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = potName,
-            style = MaterialTheme.typography.bodyMedium,
+            // 3열 그리드에서 더 많은 글자가 보이도록 13sp (#826)
+            style = MaterialTheme.typography.potCardName,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -188,6 +192,16 @@ fun PotGridItem(
             // outline(LightGray)은 테두리용이라 화면 배경 위 글자 대비가 약 1.5:1 → 서브 폰트 색 (#643)
             color = MaterialTheme.colorScheme.onSecondary
         )
+        // 태그 이름 (#826). 화분 생성 시 태그 선택이 필수라 보통 비지 않지만, 빈 값이면 줄을 숨김
+        if (tagName.isNotBlank()) {
+            Text(
+                text = tagName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -202,13 +216,17 @@ fun PotSortDropdown(
         modifier = Modifier.wrapContentSize(Alignment.TopEnd)
     ) {
         // 버튼 형태의 드롭다운 앵커
+        // 위 "공부 중 | 기른 화분" 탭(titleSmall)에 맞춰 글자·높이를 줄임 (#800)
+        // 버튼 기본 최소 높이(40dp)를 32dp로 낮춤. 높이를 고정하지 않고 최소값만 둬서 글자가 더 커지면 버튼도 늘어남
+        // 보이는 크기만 줄이고 터치 영역은 48dp 유지
         OutlinedButton(
             onClick = { expanded = true },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            modifier = Modifier.heightIn(min = 32.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
         ) {
             Text(
                 text = currentSort.displayName,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.width(4.dp))
@@ -216,9 +234,14 @@ fun PotSortDropdown(
                 painter = painterResource(R.drawable.ic_arrow_drop_down),
                 contentDescription = "정렬 기준 변경",
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
+
+        // 메뉴 항목 기본 최소 높이(48dp)를 bodySmall 줄 높이(lineHeight) + 16dp로 낮춤 (#800)
+        // 최대 높이를 sp 기준 줄 높이로 잡아 큰 글꼴에서는 함께 늘어남
+        val menuTextStyle = MaterialTheme.typography.bodySmall
+        val menuItemMaxHeight = with(LocalDensity.current) { menuTextStyle.lineHeight.toDp() } + 16.dp
 
         // 드롭다운 메뉴 리스트
         DropdownMenu(
@@ -228,10 +251,12 @@ fun PotSortDropdown(
             PotSortType.entries.forEach { sortType ->
                 val isSelected = sortType == currentSort
                 DropdownMenuItem(
+                    modifier = Modifier.heightIn(max = menuItemMaxHeight),
                     text = {
                         Text(
                             text = sortType.displayName,
-                            style = MaterialTheme.typography.bodyMedium,
+                            // 칩 글자(titleSmall 12sp)와 같은 크기로 줄임 (#800)
+                            style = menuTextStyle,
                             // 다크 메뉴 배경(surfaceContainer 414141) 위 primary(627347)는 대비 약 1.97:1이라 진한 초록(tertiary) (#643)
                             color = if (isSelected) MaterialTheme.colorScheme.tertiary else Color.Unspecified
                         )
@@ -242,7 +267,7 @@ fun PotSortDropdown(
                             Icon(
                                 painter = painterResource(R.drawable.ic_check),
                                 contentDescription = "선택됨",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.tertiary
                             )
                         }

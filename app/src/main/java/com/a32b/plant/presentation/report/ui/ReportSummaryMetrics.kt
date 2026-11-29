@@ -38,32 +38,29 @@ fun ReportSummaryMetrics(
     streakDays: Int,
     streakLabel: String
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // 값이 두 줄이 되는 칩이 있어도 세 칩 높이를 맞춘다 (#649)
-        Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ReportSummaryMetricChip(
-                iconRes = R.drawable.ic_report_total_time,
-                label = "총 시간",
-                value = TimeFormatter.formatToHoursMinutes(totalMillis),
-                modifier = Modifier.weight(1f).fillMaxHeight()
-            )
-            ReportSummaryMetricChip(
-                iconRes = R.drawable.ic_report_study_count,
-                label = "학습 횟수",
-                value = "${studyCount}회",
-                modifier = Modifier.weight(1f).fillMaxHeight()
-            )
-            ReportSummaryMetricChip(
-                iconRes = R.drawable.ic_report_streak,
-                label = streakLabel,
-                value = "${streakDays}일",
-                modifier = Modifier.weight(1f).fillMaxHeight()
-            )
-        }
-        Text("연속은 1분 이상 공부한 날만 집계돼요", style = MaterialTheme.typography.labelMedium)
+    // 값이 두 줄이 되는 칩이 있어도 세 칩 높이를 맞춘다 (#649)
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ReportSummaryMetricChip(
+            iconRes = R.drawable.ic_report_total_time,
+            label = "총 시간",
+            value = TimeFormatter.formatToHoursMinutes(totalMillis),
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        )
+        ReportSummaryMetricChip(
+            iconRes = R.drawable.ic_report_study_count,
+            label = "학습 횟수",
+            value = "${studyCount}회",
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        )
+        ReportSummaryMetricChip(
+            iconRes = R.drawable.ic_report_streak,
+            label = streakLabel,
+            value = "${streakDays}일",
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        )
     }
 }
 

@@ -65,7 +65,7 @@ fun plantTypography(colorScheme: ColorScheme): Typography{
             fontSize = 22.sp, // 30sp -> 22sp 2026.9.22 zickk-kth
             color = colorScheme.onSurface
         ),
-        //기본 글씨 볼드용
+        //기본 글씨 볼드용 - 버튼 글자의 기본 스타일 (홈 "공부 시작" 기준, #825)
         titleMedium = TextStyle(
             fontFamily = bold,
             fontSize = 15.sp,
@@ -73,7 +73,7 @@ fun plantTypography(colorScheme: ColorScheme): Typography{
             color = colorScheme.onSurface
         ),
 
-        //작은 글씨 강조용 - 홈의 날짜, 커뮤니티 리스트의 글제목 등 (ConfirmDialog 제목은 titleMedium 사용)
+        //작은 글씨 강조용 - 댓글 닉네임, 공부 중 사용자 카드 제목, 내 화분 탭(공부 중·기른 화분), 공부 목표 다이얼로그 작은 버튼(#825) 등 (ConfirmDialog 제목은 titleMedium 사용)
         titleSmall = TextStyle(
             fontFamily = bold,
             fontSize = 12.sp,
@@ -99,7 +99,7 @@ fun plantTypography(colorScheme: ColorScheme): Typography{
             lineHeight = 20.sp,
             color = colorScheme.onSurface
         ),
-        //버튼용 기본 텍스트
+        //17sp 기본 글씨 - 앱 코드에서 직접 쓰는 곳 없음(버튼 글자는 titleMedium, #825). M3 버튼이 스타일 없는 Text에 넣는 기본값이라 남겨 둠
         labelLarge = TextStyle(
             fontFamily = basic,
             fontSize = 17.sp,
@@ -127,3 +127,13 @@ fun plantTypography(colorScheme: ColorScheme): Typography{
 //labelSmall(11sp)보다 1sp 작게: 글꼴 2배에서 11sp는 "영양제"가 좁은 칸에 다 들어가지 않고 "영양…"으로 잘렸다
 val Typography.homeItemLabel: TextStyle
     get() = labelSmall.copy(fontSize = 10.sp)
+
+//마이페이지 메뉴 글자 (#801) - 다크모드 줄과 메뉴 버튼(ButtonTemplate)이 함께 씀
+//titleMedium(Medium 15sp)에서 크기만 14sp로 줄임
+val Typography.mypageMenuLabel: TextStyle
+    get() = titleMedium.copy(fontSize = 14.sp)
+
+//내 화분 카드 아래 화분 이름 (#826) - 3열 그리드 칸이 좁아 bodyMedium(15sp)에서 말줄임되던 이름이 더 보이도록 13sp로 줄임
+//아래 공부 시간·태그(bodySmall 12sp)보다 1sp 크게 두고, 줄 높이는 bodySmall과 같은 20sp
+val Typography.potCardName: TextStyle
+    get() = bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp)

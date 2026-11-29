@@ -38,7 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.a32b.plant.R
-import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.report.viewmodel.ReportTab
 import com.a32b.plant.presentation.report.viewmodel.ReportUiState
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
@@ -80,7 +80,8 @@ fun ReportContent(
             }
 
             when {
-                state.isLoading -> LoadingBox(Modifier.fillMaxWidth().height(200.dp))
+                // LoadingBox 때와 같은 내용 카드 자리(200dp)에 표시한다 (#827)
+                state.isLoading -> InlineLoadingIndicator(Modifier.fillMaxWidth().height(200.dp))
                 state.loadError -> ReportFailure("기록을 불러오지 못했어요", onRetry)
                 state.tab == ReportTab.DAILY -> {
                     val report = state.dailyReport
@@ -260,7 +261,7 @@ private fun ReportFailure(message: String, onRetry: () -> Unit) {
     ReportCard {
         Text(message, style = MaterialTheme.typography.bodyMedium)
         Button(onClick = onRetry, modifier = Modifier.height(48.dp)) {
-            Text(stringResource(R.string.common_retry), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
+            Text(stringResource(R.string.common_retry), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimary)
         }
     }
 }
