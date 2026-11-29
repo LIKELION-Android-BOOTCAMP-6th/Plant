@@ -101,7 +101,6 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                 viewModel.deleteSelected()
             },
             textStyle = MaterialTheme.typography.titleMedium,
-            buttonTextStyle = MaterialTheme.typography.labelLarge,
             confirmBtnText = if (isDestructive) stringResource(R.string.common_delete) else stringResource(R.string.common_yes),
             isDestructive = isDestructive
         )
@@ -139,14 +138,14 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                                         },
                                         modifier = Modifier.weight(1f, fill = false),
                                         color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.titleMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         "(${uiState.selectedCount})",
                                         color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.titleMedium,
                                         maxLines = 1
                                     )
                                 }
@@ -156,7 +155,7 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                             ) {
                                 Text(
                                     stringResource(R.string.common_cancel),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1
                                 )
                             }

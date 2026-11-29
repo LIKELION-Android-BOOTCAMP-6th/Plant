@@ -494,10 +494,10 @@ fun StudyingUserItem(user: StudyingUser){
             modifier = Modifier.weight(1f, fill = false),
             itemVerticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = user.nickname, style = MaterialTheme.typography.bodyMedium,
+            Text(text = user.nickname, style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(top = 3.dp, start = 3.dp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(text = studyingUserTimeText(user.studyingTime), style = MaterialTheme.typography.bodyMedium,)
+            Text(text = studyingUserTimeText(user.studyingTime), style = MaterialTheme.typography.titleMedium,)
         }
     }
 }

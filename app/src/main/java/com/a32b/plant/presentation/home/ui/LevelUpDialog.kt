@@ -71,12 +71,12 @@ fun LevelUpDialog(
                 enabled = !isLoading,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text(if (isLoading) "레벨업 중..." else "레벨업", style = MaterialTheme.typography.labelLarge)
+                Text(if (isLoading) "레벨업 중..." else "레벨업", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isLoading) {
-                Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondary)
+                Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondary)
             }
         },
         shape = RoundedCornerShape(24.dp)

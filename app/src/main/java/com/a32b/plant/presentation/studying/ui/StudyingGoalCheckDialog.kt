@@ -175,7 +175,7 @@ internal fun DialogSmallButton(
             shape = RoundedCornerShape(8.dp),
             modifier = modifier.heightIn(min = 33.dp),
             colors = ButtonDefaults.buttonColors(containerColor = containerColor)
-        ) { Text(text, style = MaterialTheme.typography.bodySmall) }
+        ) { Text(text, style = MaterialTheme.typography.titleSmall) }
     }
 }
 

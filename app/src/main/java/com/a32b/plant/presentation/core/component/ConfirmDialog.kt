@@ -111,7 +111,7 @@ fun ConfirmDialog(
                                 modifier = Modifier.heightIn(min = 30.dp).weight(1f),
                                 shape = RoundedCornerShape(8.dp),
                                 colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.outline)) {
-                                Text(stringResource(R.string.common_cancel), style = buttonTextStyle ?: MaterialTheme.typography.bodyMedium)
+                                Text(stringResource(R.string.common_cancel), style = buttonTextStyle ?: MaterialTheme.typography.titleMedium)
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                         }
@@ -129,7 +129,7 @@ fun ConfirmDialog(
                             }) {
                             // Type.kt 스타일에 글자색(onSurface)이 들어 있어 contentColor만으로는 바뀌지 않으므로 color로 덮어씀. 일반 버튼은 스타일 색 그대로
                             Text(confirmBtnText,
-                                style = buttonTextStyle ?: MaterialTheme.typography.bodyMedium,
+                                style = buttonTextStyle ?: MaterialTheme.typography.titleMedium,
                                 color = if (isDestructive) MaterialTheme.colorScheme.onError else Color.Unspecified)
                         }
                     }

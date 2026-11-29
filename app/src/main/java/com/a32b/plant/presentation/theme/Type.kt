@@ -65,7 +65,7 @@ fun plantTypography(colorScheme: ColorScheme): Typography{
             fontSize = 22.sp, // 30sp -> 22sp 2026.9.22 zickk-kth
             color = colorScheme.onSurface
         ),
-        //기본 글씨 볼드용
+        //기본 글씨 볼드용 - 앱 전체 버튼 글자도 이 스타일 (홈 "공부 시작" 기준, #825)
         titleMedium = TextStyle(
             fontFamily = bold,
             fontSize = 15.sp,
@@ -73,7 +73,7 @@ fun plantTypography(colorScheme: ColorScheme): Typography{
             color = colorScheme.onSurface
         ),
 
-        //작은 글씨 강조용 - 홈의 날짜, 커뮤니티 리스트의 글제목 등 (ConfirmDialog 제목은 titleMedium 사용)
+        //작은 글씨 강조용 - 댓글 닉네임, 공부 중 사용자 카드 제목, 나의 정원 탭, 공부 목표 다이얼로그 작은 버튼(#825) 등 (ConfirmDialog 제목은 titleMedium 사용)
         titleSmall = TextStyle(
             fontFamily = bold,
             fontSize = 12.sp,
@@ -99,7 +99,7 @@ fun plantTypography(colorScheme: ColorScheme): Typography{
             lineHeight = 20.sp,
             color = colorScheme.onSurface
         ),
-        //버튼용 기본 텍스트
+        //17sp 기본 글씨 - 앱 코드에서 직접 쓰는 곳 없음. 버튼 글자는 titleMedium으로 통일함 (#825)
         labelLarge = TextStyle(
             fontFamily = basic,
             fontSize = 17.sp,
