@@ -423,10 +423,9 @@ fun StudyPlanDetailScreen(
  * 화분 상세 상단바의 더보기(세로 점 3개) 버튼과 메뉴 (#808)
  *
  * - 항목 순서: 수정·공유·삭제 — 수정과 삭제를 떨어뜨려 잘못 누르기를 줄인다 (#645)
- * - 항목을 누르면 메뉴를 먼저 닫고 동작을 부른다. 메뉴가 닫히는 중에 한 번 더 눌려도
- *   세 동작 모두 다이얼로그·공유 모드를 켜기만 해서 다이얼로그가 두 개 뜨지 않는다
- * - 열림 상태는 remember: 화면이 세로 고정이라 회전으로 다시 만들어지지 않고,
- *   다른 이유로 Activity가 다시 만들어지면 메뉴는 닫힌 채로 돌아온다
+ * - 항목을 누르면 메뉴를 먼저 닫고 동작을 부른다. 닫힘 애니메이션 동안 남아 있는 메뉴에서
+ *   들어온 클릭은 버려서, 다른 항목을 이어서 눌러도 동작은 처음 누른 항목 하나만 불린다
+ * - 열림 상태는 remember: Activity가 다시 만들어지면(큰 화면 회전 등) 메뉴는 닫힌 채로 돌아온다
  */
 @Composable
 fun StudyPlanDetailMoreMenu(
@@ -480,8 +479,11 @@ fun StudyPlanDetailMoreMenu(
                     contentPadding = PaddingValues(start = MenuItemStartPadding, end = 0.dp),
                     text = { Text(text = label, style = menuTextStyle) },
                     onClick = {
-                        expanded = false
-                        action()
+                        // 닫히는 중(expanded = false)에 들어온 클릭은 무시 (#808 리뷰)
+                        if (expanded) {
+                            expanded = false
+                            action()
+                        }
                     }
                 )
             }

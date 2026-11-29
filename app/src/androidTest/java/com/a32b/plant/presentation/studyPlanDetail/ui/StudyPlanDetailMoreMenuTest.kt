@@ -39,7 +39,8 @@ import org.junit.runner.RunWith
  * 화분 상세 상단바 더보기 메뉴 [StudyPlanDetailMoreMenu]와 작아진 제목 (#808)
  *
  * - 메뉴 항목은 위에서부터 수정·공유·삭제, 누르면 메뉴가 닫히고 해당 동작이 한 번만 불림
- * - 메뉴 항목 글자가 한 줄로 다 보이고, 항목이 글자보다 낮지 않음 (큰 글꼴은 기기 설정을 바꿔 실행)
+ * - 메뉴가 닫히는 중에 다른 항목을 눌러도 처음 누른 항목의 동작만 불림
+ * - 메뉴 항목 글자가 한 줄로 다 보이고 위아래로도 잘리지 않음 (큰 글꼴은 기기 설정을 바꿔 실행)
  * - 긴 화분 이름: 바꾸기 전 구성(displayLarge + 아이콘 3개)보다 제목 글자가 더 많이 보임
  */
 @RunWith(AndroidJUnit4::class)
@@ -90,7 +91,43 @@ class StudyPlanDetailMoreMenuTest {
     }
 
     /**
-     * 메뉴 항목 글자가 한 줄로 다 보이고, 항목이 글자보다 낮지 않다.
+     * 메뉴가 닫히는 중(닫힘 애니메이션 동안 메뉴가 남아 있을 때) 다른 항목을 눌러도
+     * 처음 누른 항목의 동작만 불린다 (#808 리뷰). 애니메이션이 끝나지 않게 테스트 시계를 멈추고 누른다
+     */
+    @Test
+    fun clickOnOtherItemWhileClosingIsIgnored() {
+        val calls = mutableListOf<String>()
+        composeRule.setContent {
+            PlantTheme {
+                StudyPlanDetailMoreMenu(
+                    onEdit = { calls += "수정" },
+                    onShare = { calls += "공유" },
+                    onDelete = { calls += "삭제" }
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("더보기").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNode(hasText("수정") and hasClickAction()).performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+
+        // 메뉴가 아직 남아 있어야 아래 클릭이 "닫히는 중의 클릭"이 된다 (없으면 이 테스트는 아무것도 확인하지 못함)
+        val delete = composeRule.onNode(hasText("삭제") and hasClickAction())
+        delete.assertExists()
+        delete.performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("닫히는 중에 '삭제'를 누른 뒤 불린 동작", listOf("수정"), calls)
+
+        // 애니메이션이 끝나면 메뉴가 사라짐
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        labels.forEach { composeRule.onNodeWithText(it).assertDoesNotExist() }
+    }
+
+    /**
+     * 메뉴 항목 글자가 한 줄로 다 보이고, 위아래로도 잘리지 않는다.
      * 메뉴는 팝업이라 테스트에서 LocalDensity로 준 글꼴 배율이 닿지 않는다 (플립3에서 확인).
      * 그래서 기기 글꼴 배율 그대로 확인하고, 큰 글꼴은 기기 설정(font_scale 2.0)을 바꿔 이 테스트를 다시 돌린다
      */
@@ -109,6 +146,8 @@ class StudyPlanDetailMoreMenuTest {
             val r = textLayout(label)
             assertEquals("글꼴 $fontScale '$label' 줄 수", 1, r.lineCount)
             assertFalse("글꼴 $fontScale '$label' 말줄임됨", r.isLineEllipsized(0))
+            // 글자 노드는 항목 높이 안으로 줄어들어 아래 높이 비교로는 세로 잘림을 잡지 못하므로 따로 확인 (#808 리뷰)
+            assertFalse("글꼴 $fontScale '$label' 위아래가 잘림", r.didOverflowHeight)
             val text = composeRule.onNodeWithText(label, useUnmergedTree = true).getUnclippedBoundsInRoot()
             val item = composeRule.onNode(hasText(label) and hasClickAction()).getUnclippedBoundsInRoot()
             val textHeight = (text.bottom - text.top).value
@@ -125,7 +164,7 @@ class StudyPlanDetailMoreMenuTest {
         }
     }
 
-    /** 360dp(#673 기준 폭)·글꼴 1.0에서 긴 화분 이름이 바꾸기 전보다 더 많이 보인다 */
+    /** 360dp(#673 기준 폭)에서 긴 화분 이름이 바꾸기 전보다 더 많이 보인다 (기기 글꼴 배율 그대로 확인) */
     @Test
     fun longPotTitleShowsMoreCharactersThanBefore() {
         var useNew by mutableStateOf(false)

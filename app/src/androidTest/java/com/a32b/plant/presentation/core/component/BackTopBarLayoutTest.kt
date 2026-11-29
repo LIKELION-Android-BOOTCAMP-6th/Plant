@@ -55,6 +55,7 @@ import org.junit.runner.RunWith
 
 /**
  * BackTopBar를 쓰는 화면 9곳의 상단바가 좁은 화면·큰 글꼴에서도 겹치지 않고, TabTopBar와 같은 높이인지 확인 (#645)
+ * (제목 글자가 작은 공부 기록 상세는 TabTopBar보다 높지 않은지만 확인, #808)
  *
  * - 화면 폭은 requiredWidth로, 글꼴 배율은 LocalDensity의 fontScale로 바꾼다 (BottomBarLargeFontTest와 같은 방식)
  * - 글쓰기는 실제 PostTopBar를, 공부 기록 상세의 더보기 메뉴는 실제 StudyPlanDetailMoreMenu를 그린다.
@@ -75,8 +76,8 @@ class BackTopBarLayoutTest {
         val actionFinders: List<Finder> = emptyList(),
         // 글꼴 1.0(모든 폭)에서 제목이 말줄임 없이 다 보여야 하는지 (긴 화분 이름은 말줄임이 정상)
         val fitsAtDefault: Boolean = true,
-        // 제목이 TabTopBar(displayLarge)보다 작은 글자인지 (화분 상세 titleMedium, #808).
-        // 작은 제목은 큰 글꼴에서 앱바를 덜 늘려서, TabTopBar와 높이가 같지 않고 같거나 낮다
+        // 제목이 TabTopBar(displayLarge)보다 작은 글자인지 (공부 기록 상세 titleMedium, #808).
+        // 작은 제목은 큰 글꼴에서 앱바를 덜 늘릴 수 있어, TabTopBar와 같은 높이 대신 TabTopBar보다 높지 않은지만 확인한다
         val smallerTitle: Boolean = false,
         // 어떤 폭·글꼴에서도 말줄임 없이 다 보여야 하는 글자 (예: 선택 개수)
         val alwaysVisibleTexts: List<String> = emptyList(),
