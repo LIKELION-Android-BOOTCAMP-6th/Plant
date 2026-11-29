@@ -159,7 +159,7 @@ class CommunityListViewModelSearchTest {
 
         advanceTimeBy(2)
         runCurrent()
-        assertEquals(AllPostsRequest(emptyList(), sharedOnly = true), repository.allPostsRequests.last())
+        assertEquals(listOf(AllPostsRequest(emptyList(), sharedOnly = true)), repository.allPostsRequests.drop(requestCount))
 
         gate.complete(Unit)
         runCurrent()
@@ -171,7 +171,10 @@ class CommunityListViewModelSearchTest {
         repository.allPostsResult = Result.Success(listOf(post("all", "사과")))
         viewModel.onSharedShownChange()
         waitSearchDebounce()
-        assertEquals(AllPostsRequest(emptyList(), sharedOnly = false), repository.allPostsRequests.last())
+        assertEquals(
+            listOf(AllPostsRequest(emptyList(), sharedOnly = true), AllPostsRequest(emptyList(), sharedOnly = false)),
+            repository.allPostsRequests.drop(requestCount)
+        )
         assertEquals(listOf("all"), viewModel.uiState.value.searchResults.map { it.postId })
         assertFalse(viewModel.uiState.value.isSearchLoading)
     }
@@ -179,6 +182,7 @@ class CommunityListViewModelSearchTest {
     @Test
     fun `검색어가 있을 때 태그를 고르면 새 태그로, 전체 선택 해제하면 태그 없이 다시 검색한다`() = runSearchTest { repository, viewModel ->
         searchAndWait(repository, viewModel, listOf(post("old", "사과")))
+        val requestCount = repository.allPostsRequests.size
 
         repository.allPostsResult = Result.Success(listOf(post("tagged", "사과")))
         viewModel.onSelectedChanged(listOf(tag("t1"), tag("t2")))
@@ -186,13 +190,16 @@ class CommunityListViewModelSearchTest {
         assertTrue(viewModel.uiState.value.searchResults.isEmpty())
         assertTrue(viewModel.uiState.value.isSearchLoading)
         waitSearchDebounce()
-        assertEquals(AllPostsRequest(listOf("t1", "t2"), sharedOnly = false), repository.allPostsRequests.last())
+        assertEquals(listOf(AllPostsRequest(listOf("t1", "t2"), sharedOnly = false)), repository.allPostsRequests.drop(requestCount))
         assertEquals(listOf("tagged"), viewModel.uiState.value.searchResults.map { it.postId })
 
         repository.allPostsResult = Result.Success(listOf(post("all", "사과")))
         viewModel.onSelectedChanged(emptyList())   // "전체 선택 해제"
         waitSearchDebounce()
-        assertEquals(AllPostsRequest(emptyList(), sharedOnly = false), repository.allPostsRequests.last())
+        assertEquals(
+            listOf(AllPostsRequest(listOf("t1", "t2"), sharedOnly = false), AllPostsRequest(emptyList(), sharedOnly = false)),
+            repository.allPostsRequests.drop(requestCount)
+        )
         assertEquals(listOf("all"), viewModel.uiState.value.searchResults.map { it.postId })
     }
 
@@ -260,13 +267,17 @@ class CommunityListViewModelSearchTest {
 
     @Test
     fun `검색어가 있을 때 태그를 10개 넘게 고르면 필터와 검색 결과를 그대로 둔다`() = runSearchTest { repository, viewModel ->
+        // 먼저 태그 2개를 고른 상태에서 검색한다 — 거절 뒤 선택이 그대로인지(비우지 않는지) 구분하려고
+        val selectedBefore = listOf(tag("t1"), tag("t2"))
+        viewModel.onSelectedChanged(selectedBefore)
         searchAndWait(repository, viewModel, listOf(post("old", "사과")))
         val requestCount = repository.allPostsRequests.size
 
         viewModel.onSelectedChanged((1..11).map { tag("t$it") })
+        waitSearchDebounce()
 
         assertEquals(requestCount, repository.allPostsRequests.size)
-        assertTrue(viewModel.uiState.value.selected.isEmpty())
+        assertEquals(selectedBefore, viewModel.uiState.value.selected)
         assertEquals(listOf("old"), viewModel.uiState.value.searchResults.map { it.postId })
         assertFalse(viewModel.uiState.value.isSearchLoading)
     }
@@ -315,8 +326,8 @@ class CommunityListViewModelSearchTest {
             viewModel = created
             block(repository, created)
         } finally {
-            // 단언이 실패해도 ViewModel 코루틴을 먼저 정리한다. 남겨 두면 Main을 되돌린 뒤 남은 디바운스가 실행돼
-            // DispatchException이 나고, 실제 단언 실패 메시지가 가려진다
+            // 단언이 실패해도 ViewModel 코루틴을 먼저 정리한다. 남겨 두면 Main을 되돌린 뒤 ViewModel에 남은 코루틴을
+            // Main으로 보내다 DispatchException이 나고, 실제 단언 실패 메시지가 가려진다
             viewModel?.viewModelScope?.cancel()
             Dispatchers.resetMain()
         }
