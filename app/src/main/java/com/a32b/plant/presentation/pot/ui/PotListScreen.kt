@@ -95,7 +95,7 @@ fun PotListScreen(
                     }
                 }
 
-                // 정렬 칩도 터치 영역(48dp)만큼 자리를 차지하고 보이는 버튼(32dp) 아래에 8dp가 비어 있음 (#826)
+                // 정렬 칩도 터치 영역(48dp)만큼 자리를 차지해, 보이는 버튼이 최소 높이(32dp)일 때 아래에 8dp가 비어 있음 (#826)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
