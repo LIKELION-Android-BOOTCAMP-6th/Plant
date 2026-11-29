@@ -241,7 +241,7 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                         Box(modifier = Modifier.padding(vertical = 13.dp, horizontal = 13.dp).width(250.dp)) {
                             Text(
                                 "오늘의 학습 목표",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center,
                                 // 아이콘 너비 + 여백(8)을 양쪽에 똑같이 줘서 가운데 정렬 유지 + 큰 글꼴에서 아이콘과 겹침 방지
                                 modifier = Modifier.align(Alignment.Center).padding(horizontal = goalIconSize + 8.dp)
@@ -459,7 +459,7 @@ fun StateChangeButton(text: String, backColor: Color, function: () -> Unit){
         // 높이는 최소 50dp(바깥 여백 포함 70dp) — 글자가 줄바꿈되는 등 더 높아지면 늘어남 (#673)
         Box(modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(8.dp),
             contentAlignment = Alignment.Center){
-            Text("$text", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            Text("$text", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         }
     }
 }
