@@ -34,6 +34,7 @@ import org.junit.Test
  * 화면 이탈은 ViewModel이 정리될 때처럼 viewModelScope를 취소해 재현한다.
  * 선택 모드 해제(exitSelectionMode)가 모드를 끄기만 하는지도 확인한다 (#748).
  * 삭제 중 로딩 표시가 목록 도착·탭 로딩과 섞이지 않고 삭제가 끝날 때까지 유지되는지 확인한다 (#754).
+ * 탭을 바꾸면 새 탭 목록이 오기 전까지 이전 탭 목록이 상태에 남지 않는지 확인한다 (#827).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommunityActivityViewModelTest {
@@ -151,6 +152,43 @@ class CommunityActivityViewModelTest {
     }
 
     @Test
+    fun `탭을 바꾸면 새 탭 목록이 오기 전에 이전 탭 목록을 비운다`() = runActivityTest { repository, _, viewModel, _ ->
+        assertEquals(listOf("a1"), viewModel.uiState.value.activities.map { it.id })
+        repository.pendingActivityTypes = setOf(ActivityType.COMMENT)
+
+        viewModel.onSelectedChange(ActivityType.COMMENT)
+        runCurrent()
+
+        assertEquals(ActivityType.COMMENT, viewModel.uiState.value.selected)
+        assertTrue(viewModel.uiState.value.isLoading)
+        assertTrue(viewModel.uiState.value.activities.isEmpty())
+    }
+
+    @Test
+    fun `탭 전환 중 상태에 이전 탭 목록이 새 탭과 함께 나타나지 않는다`() = runActivityTest { repository, _, viewModel, _ ->
+        repository.activities.value = listOf(
+            activity("a1", "post-1"),
+            activity("c1", "post-2", ActivityType.COMMENT)
+        )
+        runCurrent()
+        val states = mutableListOf<CommunityActivityUiState>()
+        val statesJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect { states += it } }
+
+        viewModel.onSelectedChange(ActivityType.COMMENT)
+        runCurrent()
+        statesJob.cancel()
+
+        // 처음 받은 값(전환 전 상태)을 뺀 나머지: 댓글 탭이 된 뒤에는 게시물 탭 항목이 한 번도 없어야 한다
+        val afterSwitch = states.drop(1)
+        assertTrue(afterSwitch.isNotEmpty())
+        assertTrue(afterSwitch.all { state -> state.activities.none { it.type == ActivityType.POST } })
+        // 로딩 중인 상태는 목록이 비어 있고, 마지막은 댓글 탭 목록으로 로딩이 끝난다
+        assertTrue(afterSwitch.filter { it.isLoading }.all { it.activities.isEmpty() })
+        assertEquals(listOf("c1"), afterSwitch.last().activities.map { it.id })
+        assertFalse(afterSwitch.last().isLoading)
+    }
+
+    @Test
     fun `선택 모드에서 해제하면 모드가 꺼지고 선택이 비워진다`() = runActivityTest { _, _, viewModel, _ ->
         viewModel.toggleSelectionMode()
         viewModel.toggleItemSelection("a1")
@@ -215,10 +253,10 @@ class CommunityActivityViewModelTest {
         }
     }
 
-    private fun activity(id: String, targetId: String) = CommunityActivity(
+    private fun activity(id: String, targetId: String, type: String = ActivityType.POST) = CommunityActivity(
         id = id,
         uid = "uid-1",
-        type = ActivityType.POST,
+        type = type,
         title = "제목",
         targetId = targetId,
         comment = null,

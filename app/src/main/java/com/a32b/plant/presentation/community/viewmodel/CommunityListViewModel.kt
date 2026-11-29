@@ -42,9 +42,9 @@ data class CommunityListUiState(
     val hasMore: Boolean = true,
     val isLoadingMore: Boolean = false,
     val isRefreshing: Boolean = false,
-    val hasLoadedOnce: Boolean = false,  // LoadableScreen(최초) ↔ LoadingBox(필터 변경) 분기용
+    val hasLoadedOnce: Boolean = false,  // LoadableScreen(최초) ↔ InlineLoadingIndicator(필터 변경) 분기용
     val searchResults: List<Post> = emptyList(),  // 검색 전체 로드 결과
-    val isSearchLoading: Boolean = false,           // 검색 로딩 중
+    val isSearchLoading: Boolean = false,           // 검색 로딩 중 (검색어 입력 순간부터 — 디바운스 포함, #827)
     val suppressLoadMore: Boolean = false           // refresh 후 ScrollToTop 완료 전까지 loadMore 차단
 ) {
     // 목록 맨 아래 로딩 표시 항목을 보여 주는지 — 목록과 하단 도달 감지(배치 반영 여부 판단)가 같은 기준을 쓰도록 한 곳에 둔다
@@ -388,9 +388,12 @@ class CommunityListViewModel @Inject constructor(
             return
         }
 
+        // 입력 즉시 이전 결과를 비우고 로딩으로 둔다 (#827). 로딩 표시에 덮개가 없어, 남겨 두면 새 결과가 올 때까지
+        // 예전에 받은 글을 새 검색어로 거른 목록이 보였다가 바뀌고, 첫 검색이면 디바운스 동안 "결과 없음"이 보인다
+        _uiState.update { it.copy(searchResults = emptyList(), isSearchLoading = true) }
+
         searchJob = viewModelScope.launch {
             kotlinx.coroutines.delay(300) // 타이핑 중 불필요한 요청 방지
-            _uiState.update { it.copy(isSearchLoading = true) }
 
             val state = _uiState.value
             repository.getAllPosts(

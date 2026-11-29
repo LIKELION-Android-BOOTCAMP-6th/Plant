@@ -59,18 +59,22 @@ class CommunityActivityViewModel @Inject constructor(
         loadActivity(_uiState.value.selected)
     }
     fun onSelectedChange(type: String) {
-        _uiState.update { it.copy(selected = type, isSelectionMode = false, selectedIds = emptySet()) }
+        // 탭 변경과 목록 비우기·로딩 시작을 한 번에 바꾼다 (#827). 나눠 바꾸면 그 사이에 "새 탭 + 이전 탭 목록(로딩 아님)" 상태가 한 번 나온다
+        _uiState.update {
+            it.copy(selected = type, isSelectionMode = false, selectedIds = emptySet(), isLoading = true, activities = emptyList())
+        }
         loadActivity(type)
     }
 
     fun loadActivity(selected: String) {
         collectJob?.cancel()
+        // 이전 탭 목록을 비운다 (#827). 탭 로딩 표시는 덮개가 없어서, 남겨 두면 새 탭 목록이 오기 전까지 이전 탭 목록이 보인다
+        _uiState.update { it.copy(isLoading = true, activities = emptyList()) }
         collectJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
             repository.observeActivity(selected)
                 .collect { list ->
                     _uiState.update { it.copy(isLoading = false, activities = list) }
-                    loaded() // BaseViewModel: 최초 방출 시 LoadableScreen 해제 (탭 전환 로딩은 LoadingBox)
+                    loaded() // BaseViewModel: 최초 방출 시 LoadableScreen 해제 (탭 전환 로딩은 InlineLoadingIndicator)
                 }
             // 구독 실패로 방출 없이 Flow가 끝난 경우에도 로딩 해제 → 빈 상태 UI 표시
             _uiState.update { it.copy(isLoading = false) }

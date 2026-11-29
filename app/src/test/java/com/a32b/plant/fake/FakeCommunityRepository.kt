@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.map
  * 게시글 상세·댓글 조회는 [postDetailResult]·[commentsResult]를 넣었을 때만 쓸 수 있다 (넣지 않으면 호출 시 실패).
  * [deletePostGate]를 넣으면 게시글 삭제는 게이트가 완료될 때까지 끝나지 않는다 (응답 대기 재현).
  * [pendingActivityTypes]에 넣은 유형은 내 활동 목록을 구독해도 목록이 오지 않는다 (탭 로딩 대기 재현).
+ * 커뮤니티 목록의 페이지·태그·검색 전체 조회는 [postPageResult]·[tagsResult]·[allPostsResult]를 넣었을 때만 쓸 수 있다.
+ * [allPostsGate]·[postPageGate]를 넣으면 검색 전체 조회·페이지 조회는 게이트가 완료될 때까지 끝나지 않는다 (응답 대기 재현).
  */
 class FakeCommunityRepository(
     var isPostExistResult: Result<Boolean> = Result.Success(true),
@@ -33,7 +35,12 @@ class FakeCommunityRepository(
     var postDetailResult: Result<Post?>? = null,
     var commentsResult: Result<List<Comment>>? = null,
     val activities: MutableStateFlow<List<CommunityActivity>> = MutableStateFlow(emptyList()),
-    var pendingActivityTypes: Set<String> = emptySet()
+    var pendingActivityTypes: Set<String> = emptySet(),
+    var postPageResult: Result<PostPage>? = null,
+    var tagsResult: Result<List<Tag>>? = null,
+    var allPostsResult: Result<List<Post>>? = null,
+    var allPostsGate: CompletableDeferred<Unit>? = null,
+    var postPageGate: CompletableDeferred<Unit>? = null
 ) : CommunityRepository {
 
     val deletedPostIds = mutableListOf<String>()
@@ -64,11 +71,19 @@ class FakeCommunityRepository(
         return deleteActivityResult
     }
 
-    override suspend fun loadPostPage(cursor: Long?, pageSize: Int, tagIds: List<String>, sharedOnly: Boolean): Result<PostPage> = unused()
-    override suspend fun getAllPosts(tagIds: List<String>, sharedOnly: Boolean): Result<List<Post>> = unused()
+    override suspend fun loadPostPage(cursor: Long?, pageSize: Int, tagIds: List<String>, sharedOnly: Boolean): Result<PostPage> {
+        val result = postPageResult ?: unused()
+        postPageGate?.await()
+        return result
+    }
+    override suspend fun getAllPosts(tagIds: List<String>, sharedOnly: Boolean): Result<List<Post>> {
+        val result = allPostsResult ?: unused()
+        allPostsGate?.await()
+        return result
+    }
     override suspend fun getPostDetail(postId: String): Result<Post?> = postDetailResult ?: unused()
     override suspend fun getComments(postId: String): Result<List<Comment>> = commentsResult ?: unused()
-    override suspend fun getTags(): Result<List<Tag>> = unused()
+    override suspend fun getTags(): Result<List<Tag>> = tagsResult ?: unused()
     override suspend fun savePost(post: Post, activity: CommunityActivity): Result<PostCreateResult> = unused()
     override suspend fun updatePost(isShared: Boolean, postId: String, title: String, content: String?, tag: Tag?): Result<SaveResult> = unused()
     override suspend fun toggleLike(postId: String, uid: String, title: String): Result<Boolean> = unused()
