@@ -44,7 +44,9 @@ fun InlineLoadingIndicator(
         if (isShown) {
             CircularProgressIndicator(
                 modifier = Modifier.size(32.dp),
-                color = MaterialTheme.colorScheme.primary,
+                // 배경(background) 위 그래픽 대비 3:1 이상이 되는 색 (#827). primary는 라이트 약 2.17:1·다크 약 2.66:1이라
+                // tertiary(진한 초록색: 라이트 3F9661 약 3.65:1, 다크 EBF7E4 약 12.43:1)를 쓴다. 대비는 Theme.kt 값으로 WCAG 식 계산
+                color = MaterialTheme.colorScheme.tertiary,
                 strokeWidth = 3.dp
             )
         }
