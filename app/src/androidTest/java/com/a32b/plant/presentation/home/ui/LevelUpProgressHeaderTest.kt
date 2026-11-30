@@ -40,7 +40,8 @@ import org.junit.runner.RunWith
  * 홈 카드 "업그레이드 진행도" 줄 (#843)
  *
  * - 화면 폭은 Box 폭으로, 글꼴 배율은 LocalDensity의 fontScale로 바꿔 확인한다
- * - 줄 폭 = 화면 폭 - 본문 좌우 여백 16dp×2 - 카드 안 좌우 여백 20dp×2 (HomeScreen.kt MainPlantCard)
+ * - 줄 폭 = 화면 폭(480dp 이하) - 본문 좌우 여백 16dp×2(HomeBodyLayout) - 카드 안 좌우 여백 20dp×2(MainPlantCard)
+ *   (본문은 widthIn(max = 480.dp) 안에 여백을 두므로 480dp보다 넓은 화면에서는 줄 폭이 408dp로 고정)
  * - 줄을 IntrinsicSize.Min 높이 안에 넣어, 카드 최소 높이 계산(minIntrinsicHeight, #376)이 실제 배치 높이보다 모자라지 않은지도 확인한다
  * - 같은 검사를 RTL 배치 방향에서도 돌린다 (끝 = LTR 오른쪽, RTL 왼쪽)
  */
