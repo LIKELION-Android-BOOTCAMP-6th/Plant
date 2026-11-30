@@ -158,7 +158,7 @@ Google 계정 이름·사진 주소: 앱 코드는 읽지 않음(코드: `displa
 |------|----------|----------|
 | 개인정보처리방침 URL | https://plant-82b09.web.app/privacy-policy.html | `LegalUrls.PRIVACY_POLICY` |
 | 광고 포함 | 아니오 | 광고 SDK 없음 (코드: `app/build.gradle.kts`) |
-| 광고 ID | 사용 안 함 | #785 결정 (#707의 "사용함, 분석"을 바꿈). 타겟층에 13~15세·16~17세를 넣으면 Play 가족 정책(어린이·나이를 모르는 사용자의 광고 ID 전송 금지)이 적용될 수 있어 수집을 끔. `AndroidManifest.xml`에서 `google_analytics_adid_collection_enabled`를 `false`로 두고, `firebase-analytics`가 넣는 `com.google.android.gms.permission.AD_ID`·`android.permission.ACCESS_ADSERVICES_AD_ID`·`android.permission.ACCESS_ADSERVICES_ATTRIBUTION`을 `tools:node="remove"`로 뺌. 수집을 끈 AAB를 올린 뒤에 선언을 바꾼다 |
+| 광고 ID | 사용 안 함 | #785 결정 (#707의 "사용함, 분석"을 바꿈). 타겟층에 13~15세·16~17세를 넣으면 Play 가족 정책(어린이·나이를 모르는 사용자의 광고 ID 전송 금지)이 적용될 수 있어 수집을 끔. `AndroidManifest.xml`에서 `google_analytics_adid_collection_enabled`를 `false`로 두고, `firebase-analytics`가 넣는 `com.google.android.gms.permission.AD_ID`·`android.permission.ACCESS_ADSERVICES_AD_ID`·`android.permission.ACCESS_ADSERVICES_ATTRIBUTION`을 `tools:node="remove"`로 뺌. 수집을 끈 AAB를 올린 뒤에 선언을 바꾼다 (2026-11-30 콘솔에 "아니요"로 저장함, 6절 확인 목록) |
 | 앱 액세스 권한 | 로그인 필요. 심사용 Google 계정을 제공 (계정 준비됨. 이메일·비밀번호는 콘솔에만 적고 레포·이슈에 남기지 않음) | 첫 로그인 때 만 14세 이상 확인·약관 동의·닉네임 설정이 필요하고, 다른 기기에서 같은 계정으로 로그인하면 이전 기기는 로그아웃된다는 점을 함께 적기 |
 | 타겟층 | 13~15세, 16~17세, 18세 이상 | 약관상 만 14세 이상만 가입 (`docs/legal/terms.md` 제4조 2항). 13~15세·16~17세 구간은 Play 가족 정책 요구사항이 적용될 수 있어 광고 ID 수집을 끔 (위 "광고 ID" 행, #785) |
 | 콘텐츠 등급 설문 | 사용자 간 소통(게시글·댓글) 있음, 사용자 제작 콘텐츠 있음, 실제 돈으로 사는 상품 없음(골드는 앱 안 보상으로만 얻음) | 결제 SDK 없음 (코드) |
@@ -181,10 +181,10 @@ Google 계정 이름·사진 주소: 앱 코드는 읽지 않음(코드: `displa
 - [ ] 2절의 "(분류 미확인)"·"(목적 미확인)"·"미확인" 줄(IP 주소, 앱 무결성 확인 정보, Firebase 인스턴스 ID 토큰, Firebase 사용 환경 정보, Google 계정 프로필 사진 주소, Google 계정 이름의 목적 등)을 콘솔 도움말로 확인해 정했다 (괄호 안 항목은 #781에서 정하지 못하고 넘긴 것)
 - [x] 최신 처리방침(#779·#785 반영본, 2026년 11월 27일 시행)이 배포되어 있다 (2026-11-27 Hosting 배포. 2026-11-30 운영 `privacy-policy.html`이 develop 빌드와 같음)
 - [ ] 배포된 처리방침과 데이터 보안 답변의 항목이 같다 (데이터 보안 양식 입력 때 대조)
-- [ ] 광고 ID 선언을 "사용 안 함"으로 바꾸고 데이터 보안 양식에서 광고 ID를 빼기 전에, 광고 ID 수집을 끈 AAB(#785)를 올렸다 (4절 "광고 ID" 행)
+- [x] 광고 ID 선언을 "사용 안 함"으로 바꾸기 전에, 광고 ID 수집을 끈 AAB(#785)를 올렸다 (4절 "광고 ID" 행) (2026-11-30: Play에 올린 versionCode 2(#777, main `3d6c6e9e`, PR #795 포함)를 Play 스토어로 설치한 플립3(Android 15)에서 요청 권한에 `AD_ID`·`ACCESS_ADSERVICES_*`가 없고, Analytics 업로드 묶음 1개의 `resettable_device_id`가 빈 값(`app_instance_id`는 있음)임을 FA 로그로 확인. 같은 날 콘솔 광고 ID 선언을 "아니요"로 저장. 데이터 보안 양식은 아직 입력 전이라 광고 ID를 뺄 것이 없고, 입력할 때 2절대로 광고 ID를 넣지 않는다)
 - [x] 포그라운드 서비스 영상 링크가 로그인 없이 열린다 (2026-11-27, 1절 "녹화 기록")
 - [x] #781(IP 주소·App Check 토큰의 처리방침 반영)이 끝났다 (데이터 보안 양식 입력 전에) (2026-11-26 닫힘, PR #790. 반영한 문장이 운영 처리방침(11월 27일 시행본)에 들어 있음을 2026-11-30 확인)
 - [x] #778(메일로 받은 삭제 요청 처리 도구)이 준비되어 있다 (처리방침 9절이 2026년 11월 21일 시행본부터 가입을 마치지 않은 계정의 메일 삭제 요청을 안내하고, 11월 26일 시행본은 4절·6절에서 앱 없이 삭제하려는 경우까지 넓히며, 계정 삭제 URL을 등록하면 더 늘어남) (2026-11-26 닫힘, PR #789: `functions/scripts/deleteAccountByEmail.js`, 절차 `docs/ACCOUNT_DELETION_REQUEST.md`. 운영 서버에서 실행한 기록은 없음 (`docs/ACCOUNT_DELETION_REQUEST.md` 1절, 2026-11-30 기준))
 - [x] 계정 삭제 안내 페이지에 스토어 등록 정보의 앱 이름 또는 개발자 이름이 나온다 (Play 계정 삭제 요구사항 도움말(answer 13327111)은 웹 링크가 스토어 등록정보에 보이는 앱 이름이나 개발자 이름 중 하나를 언급하면 된다고 함, 2026-11-30 원문 확인) (2026-11-30: 앱 이름은 둘 다 `Plant`(#786, `docs/PLAY_STORE_LISTING.md` "앱 이름"). 개발자 이름은 안내 페이지 4절이 "김태환 (taehwan-dev)"이고, 스토어에 보이는 개발자 이름은 미확인(Play Console 첫 화면 머리글의 계정 이름은 "zickk"))
 - [x] #779(탈퇴 시 다른 이용자의 차단 목록에 있는 내 기록 삭제)의 함수·색인·규칙이 운영에 배포되어 있다 (처리방침·계정 삭제 안내 11월 27일 시행본이 "탈퇴 시 삭제"로 안내함) (함수·규칙은 2026-11-27 배포, 색인은 배포 시각을 조회하지 않음. 2026-11-30 확인: 운영 `deleteAccount` 갱신 시각이 PR #794 머지 뒤(2026-11-27 01:22 KST)이고 그 뒤 `functions/accountDeletion.js`와 `functions/index.js`의 `deleteAccount` 변경 없음(배포된 소스와 직접 비교하지는 않음), `blocks`의 `blockedUid` 컬렉션 그룹 색인 READY, 운영 규칙이 develop과 같음)
-- [ ] #779의 앱 변경(차단할 때 `blockedUid`를 함께 저장)이 Play에 올라가 있다 (#777에서 main으로 만드는 AAB부터. 지금 main에는 차단 기능(#660)부터 없음)
+- [x] #779의 앱 변경(차단할 때 `blockedUid`를 함께 저장)이 Play에 올라가 있다 (#777에서 main으로 만드는 AAB부터) (2026-11-30: Play에 올린 versionCode 2는 main `3d6c6e9e`로 만든 것이고(`docs/API_KEY_OAUTH.md` "다시 볼 때"), main에 차단 기능(#660, `da04dacc`)과 `BlockedUserDto`에 `blockedUid`를 넣은 #779 커밋 `5ad95508`이 들어 있음을 git으로 확인. Play 설치본에서 차단을 실행해 저장된 문서를 보지는 않음)
