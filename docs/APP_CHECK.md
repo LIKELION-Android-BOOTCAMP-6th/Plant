@@ -44,7 +44,7 @@
 | Play Integrity API를 Firebase 프로젝트에 연결 | Play Console → 앱 선택 → Release → **App integrity** → Play Integrity API → Link Cloud project (연결할 프로젝트의 **Owner** 권한 필요. 그룹에 준 Owner 권한은 안 됨) |
 | 앱 등록 + 서명 인증서 SHA-256 | Firebase 콘솔 → Security → App Check → Apps 탭 → Android 앱에 Play Integrity를 고르고 SHA-256 입력 |
 
-- 어떤 키의 SHA-256을 넣을지: **Play 앱 서명 키 모두** (2026-11-30 기준 3개, #859). Play Console 앱 서명 화면에 나오는 키가 3개이고(2026-11-26 확인, [API_KEY_OAUTH.md](API_KEY_OAUTH.md#android-oauth-클라이언트-정리-782)), Play App Signing 도움말(<https://support.google.com/googleplay/android-developer/answer/9842756>)의 "Register with API providers" 절은 양자 내성 하이브리드 서명이면 세 키(새 기기용 클래식·PQC 키, 이전 기기용 클래식 키)의 지문을 모두 API 제공업체에 등록하라고 한다. 업로드 키의 SHA-256은 등록하지 않았다 (2026-11-30 등록값에 없음, 아래 표). 같은 절은 업로드 키만 등록해서는 부족하다는 뜻이고("not just your local upload key"), 업로드 키를 넣지 말라는 내용은 없다. 업로드 키 SHA-256을 넣으면 로컬 release 빌드가 통과하는지는 확인하지 않았다 (미확인, 아래 release 빌드 문단)
+- 어떤 키의 SHA-256을 넣을지: **Play 앱 서명 키 모두** (2026-11-30 기준 3개, #859). Play Console 앱 서명 화면에 나오는 앱 서명 키가 3개이고(업로드 키 제외, 2026-11-26 확인, [API_KEY_OAUTH.md](API_KEY_OAUTH.md#android-oauth-클라이언트-정리-782)), Play App Signing 도움말(<https://support.google.com/googleplay/android-developer/answer/9842756>)의 "Register with API providers" 절은 양자 내성 하이브리드 서명이면 세 키(새 기기용 클래식·PQC 키, 이전 기기용 클래식 키)의 지문을 모두 API 제공업체에 등록하라고 한다. 업로드 키의 SHA-256은 등록하지 않았다 (2026-11-30 등록값에 없음, 아래 표). 같은 절은 업로드 키만 등록해서는 부족하다는 뜻이고("not just your local upload key"), 업로드 키를 넣지 말라는 내용은 없다. 업로드 키 SHA-256을 넣으면 로컬 release 빌드가 통과하는지는 확인하지 않았다 (미확인, 아래 release 빌드 문단)
   - Firebase App Check 문서(<https://firebase.google.com/docs/app-check/android/play-integrity-provider>)는 "앱 서명 인증서"의 SHA-256이라고만 적고, 어느 키인지와 몇 개를 넣는지는 적지 않는다
   - App Check가 등록한 SHA-256과 Play Integrity 판정의 인증서 값(`appIntegrity.certificateSha256Digest`, 판정 문서 기준 목록 형식)을 어떻게 맞춰 보는지는 공식 문서에 없다 (미확인)
 - Play에서 설치하지 않은 release 빌드(로컬에서 서명해 adb로 설치한 APK 등)는 #608 기준으로 Play Integrity 검증을 통과하지 못하는 것으로 보고, 강제 후에는 서버 요청이 거부될 것으로 보인다 (검증 실패(`App attestation failed`)는 2026-11-25 로컬 릴리스에서 관찰했다([API_KEY_OAUTH.md](API_KEY_OAUTH.md#로컬-릴리스-설치본-만들기)). 원인이 Play에서 설치하지 않아서인지, 등록한 SHA-256과 서명 키가 달라서인지는 확인하지 않음. 이 설치본의 서명 키인 업로드 키의 SHA-256은 App Check에 없다(아래 표). 강제 후 거부도 확인하지 않음). release 빌드를 직접 설치해 확인하는 일은 강제 전에 한다
@@ -52,7 +52,7 @@
 
 ### 등록된 SHA-256 (2026-11-30 확인)
 
-Firebase 콘솔 → Security → App Check → Apps 탭 → Android 앱 → Play Integrity의 "SHA-256 인증서 디지털 지문" 칸 3개를 읽어, Play 설치본(versionCode 2) `base.apk`의 서명 블록에서 계산한 값(이슈 #859 본문 표. #857 작업 때 계산했다. 서명 블록을 읽은 방법은 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#다시-볼-때))과 32바이트 전체를 비교했다. 세 칸이 세 키와 하나씩 같았다. 저장은 누르지 않았다.
+Firebase 콘솔 → Security → App Check → Apps 탭 → Android 앱 → Play Integrity의 "SHA-256 인증서 디지털 지문" 칸 3개를 읽어, Play 설치본(versionCode 2) `base.apk`의 서명 블록에서 계산한 값(이슈 #859 본문 표. 그 표는 versionCode 2 `base.apk` 서명 블록의 인증서로 계산했다고 적고 있다. 서명 블록을 읽은 방법은 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#다시-볼-때))과 32바이트 전체를 비교했다. 세 칸이 세 키와 하나씩 같았다. 저장은 누르지 않았다.
 
 | 키 (Play Console 표시) | SHA-1 앞 4바이트 | SHA-256 | App Check | Firebase 프로젝트 설정 |
 |---|---|---|:---:|:---:|
@@ -77,7 +77,7 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
 | 확인되지 않음: 잘못된 요청 | 29% | 1.4만 중 4천 |
 
 - 이 지표는 앱·빌드·versionCode별로 나뉘지 않는다. 그래서 versionCode 2 Play 설치본의 요청이 "확인됨"으로 집계됐는지는 이 화면으로 알 수 없다 (미확인)
-- "잘못된 요청" 29%가 어디서 나왔는지는 확인하지 않았다 (미확인). 후보는 디버그 토큰을 등록하지 않은 디버그 빌드, Play에서 설치하지 않은 release 빌드(위 "콘솔·Play Console 설정" 문단)다
+- "잘못된 요청" 29%가 어디서 나왔는지는 확인하지 않았다 (미확인). 후보는 디버그 토큰을 등록하지 않은 디버그 빌드, Play에서 설치하지 않은 release 빌드(위 "콘솔·Play Console 설정" 문단), 확인하지 않은 Play 설치본(Android 16·17 기기와 다른 기종. 아래 "Play 설치본 확인"에서 확인하지 않은 범위), 무결성 판정을 통과하지 못한 기기의 Play 설치본 등이다
 - 등록값은 이번에 바꾸지 않았으므로 반영 시간을 기다리지 않았다
 - 그래서 Play 설치본은 Logcat으로 따로 봤다 (아래)
 
@@ -85,10 +85,10 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
 
 - 기기: SM-F711N(Android 15, API 35) 1대. #857에서 Play 스토어로 설치한 versionCode 2가 그대로 있었다 (`dumpsys package`에 `versionCode=2`, `installerPackageName=com.android.vending`, `lastUpdateTime=2026-11-30 19:41:07`). 다시 설치하지 않았다
 - 설치(19:41) 뒤 약 1시간이 지난 20:49에 `logcat -c` → 앱 강제 종료 → 실행으로 확인했다 (마지막으로 토큰을 받은 시각은 보지 않았다. 토큰을 새로 요청한 것은 아래 Play Integrity 토큰 요청 로그로 확인했다. 콘솔의 토큰 TTL 값은 2026-11-30 기준 1시간). 로그인된 상태였고(`FirebaseAuth: Notifying id token listeners about user`), 실행 뒤 맨 앞 화면은 `MainActivity`였다 (`topResumedActivity`. 화면 내용은 캡처하지 않았다)
-- Logcat 결과
+- Logcat 결과 (수집 범위: 20:49:37.375 ~ 20:50:08.129. Play Integrity 응답 콜백 뒤 약 28초까지의 로그를 한 번에 받았다)
   - 앱 프로세스에서 Play Integrity 토큰 요청(`IntegrityService : requestIntegrityToken(...)`, 20:49:39.006)이 나갔고, Play 스토어 쪽 `requestIntegrityToken() finished for com.a32b.plant.`와 앱 쪽 `onRequestIntegrityToken` 콜백(20:49:40.022)이 이어졌다
   - 로그 전체에 `Error getting App Check token`, `App attestation failed`, `placeholder token`이 0건이었다. 앱 프로세스 줄에는 `403`, `PERMISSION_DENIED`, `UNAUTHENTICATED`도 없었다
-  - 2026-11-25 로컬 릴리스 설치본에서는 Logcat에 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다 ([API_KEY_OAUTH.md](API_KEY_OAUTH.md#로컬-릴리스-설치본-만들기)). 그래서 이번 설치본은 App Check 토큰 교환이 성공한 것으로 본다 (이번 Logcat에는 App Check 토큰을 받았다는 줄이 없었다(`appcheck`로 검색, 대소문자 무시). 그래서 성공은 오류가 없는 것으로 추정함)
+  - 2026-11-25 로컬 릴리스 설치본(기기 SM-N986N, 이번과 다른 기기)에서는 Logcat에 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다 ([API_KEY_OAUTH.md](API_KEY_OAUTH.md#로컬-릴리스-설치본-만들기)). 그래서 이번 설치본은 App Check 토큰 교환이 성공한 것으로 본다 (이번 Logcat에는 App Check 토큰을 받았다는 줄이 없었다(`appcheck`로 검색, 대소문자 무시). 그래서 성공은 오류가 없는 것으로 추정함)
 - 이 기기의 요청이 콘솔 지표에서 "확인됨"으로 집계됐는지는 지표가 나뉘지 않아 보지 못했다 (미확인)
 - Android 16·17 기기, 다른 기종은 확인하지 않았다 (미확인). Android 17 이상은 `AC:16…`·`C7:8D…` 쪽으로 검증할 것으로 보이며(미확인), 두 키의 SHA-256도 위 표대로 등록돼 있다
 
