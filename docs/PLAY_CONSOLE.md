@@ -13,6 +13,7 @@
 | 수집 항목·SDK 추가/설정 변경 | 처리방침(`docs/legal/privacy.md`), 이 문서 2절(데이터 보안), 4절(광고 ID) |
 | SDK 추가·Firebase BoM 버전 변경 (광고 ID를 다시 수집하게 될 수 있음) | release 병합 매니페스트(`./gradlew :app:processReleaseMainManifest`, 결과 `app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml`)에 `AD_ID`·`ACCESS_ADSERVICES_*` 권한이 새로 생기지 않았는지, `AndroidManifest.xml`의 광고 ID 설정(#785)이 그대로인지 확인. 새 권한이 생기면 `tools:node="remove"`를 추가하고 4절 "광고 ID" 행 확인 |
 | Firebase BoM·Firebase SDK 버전 변경 | Firebase [Play 데이터 공개 안내](https://firebase.google.com/docs/android/play-data-disclosure)와 release 의존성을 다시 대조해 2절 "#781 확인 내용" 표 갱신 (예: `firebase-functions`가 끌어오는 `firebase-iid`가 빠지거나 바뀌면 처리방침 1절 사의 인스턴스 ID 토큰 문장 확인) |
+| 의존성 추가·버전 변경 (네이티브 라이브러리 `.so`가 새로 들어오거나 바뀔 수 있음), AGP 버전 변경 (번들 설정이 바뀔 수 있음) | 5절 "16KB 페이지 크기 지원"의 "다시 확인할 때" 절차대로 다시 확인 (#611) |
 | 탈퇴 처리(`functions/accountDeletion.js`의 `deleteUserData`), 계정 삭제 안내 1절이 인용하는 탈퇴 경로 문구(`BottomBar.kt` "마이페이지", `MypageScreen.kt` "계정 관리", `AccountManageScreen.kt` 회원탈퇴·확인 창 문구·버튼, `DeleteAccountViewModel.kt` 완료 안내) | 계정 삭제 안내(`docs/legal/account-deletion.md`), 처리방침 3절, 이 문서 3절 |
 | `StudyingTimerService`의 서비스 유형·서브타입, 서비스 동작(`onStartCommand`, `START_NOT_STICKY`, 알림 갱신·주기 저장 간격) | `AndroidManifest.xml`, 이 문서 1절 (1절 "녹화 기록"의 영상을 다시 찍을지 포함) |
 | 학습 타이머 서비스를 시작·중지하는 곳(`StudyingViewModel`의 `sendServiceIntent` 호출, `StudyingTimerServiceController.stop()` 호출, 알림을 눌렀을 때 여는 화면) | 이 문서 1절 실제 동작 표와 영어 설명, 1절 "녹화 기록"의 영상을 다시 찍을지 |
@@ -172,6 +173,30 @@ Google 계정 이름·사진 주소: 앱 코드는 읽지 않음(코드: `displa
 - 개발자 계정 종류: 개인 (2026-11-28 콘솔 "내 정보"에서 확인). 2023-11-13 이후 만든 개인 계정이라 프로덕션 신청 전에 비공개 테스트 12명·14일 조건이 붙음 (근거는 `docs/CLOSED_TEST_TESTER_GUIDE.md` 2부 "개발자 계정 종류 확인")
 - 올릴 파일: #621 서명 AAB
 
+### 16KB 페이지 크기 지원 (#611)
+
+Google Play는 targetSdk 35 이상인 앱에 64비트 기기에서의 16KB 메모리 페이지 크기 지원을 요구하고, 지원하지 않는 업데이트는 2027-02-01부터 출시할 수 없다 (Android 개발자 문서 [Support 16 KB page sizes](https://developer.android.com/guide/practices/page-sizes)의 "Google Play compatibility requirement" 절, 2026-11-30 확인). 이 앱은 직접 만든 네이티브 코드가 없어(`ndk`·`jniLibs` 설정 없음) 의존성이 넣는 `.so`를 확인했다. 같은 문서가 함께 보라고 하는 "페이지 크기를 가정하는 코드"는 `app/src`의 `.kt`·`.java`에서 `4096`·`PAGE_SIZE`·`_SC_PAGESIZE`·`sysconf`·`mmap`·`loadLibrary`·`pageSize`를 찾아 없음을 확인했다 (2026-11-30. 걸린 줄은 모두 커뮤니티 글 목록에서 한 번에 불러올 글 개수(`pageSize` 매개변수, `POST_PAGE_SIZE`, `CommunityListViewModel`의 `PAGE_SIZE`)라 메모리 페이지와 관계없음).
+
+**2026-11-30 로컬 확인 (vc2 AAB, main `3d6c6e9e`에서 만든 `bundleRelease` 결과. develop `8a774649`와의 차이는 `docs/API_KEY_OAUTH.md`뿐)**
+
+| 확인 항목 | 결과 | 방법 |
+|-----------|------|------|
+| AAB에 들어 있는 `.so` | 8개: `libandroidx.graphics.path.so`, `libdatastore_shared_counter.so` × ABI 4개(arm64-v8a, armeabi-v7a, x86, x86_64) | `unzip -l <AAB> \| grep '\.so$'` |
+| `.so`를 넣는 라이브러리 | `androidx.graphics:graphics-path:1.0.1`(`androidx.compose.ui:ui-graphics:1.11.2`가 끌어옴), `androidx.datastore:datastore-core:1.2.1` | `./gradlew :app:dependencies --configuration releaseRuntimeClasspath`, Gradle 캐시의 두 AAR 안에 `.so` 4개씩 있음 |
+| ELF `LOAD` 세그먼트 정렬 | 8개 파일의 모든 `LOAD` 세그먼트가 `0x4000`(16KB) | NDK `llvm-readelf -lW <파일>.so` (NDK 28.2.13676358) |
+| 번들 설정의 네이티브 라이브러리 처리 | 압축 안 함 + 16KB 정렬 (`BundleConfig.pb`의 `optimizations.uncompress_native_libraries`가 `enabled = 1`, `alignment = 2`. bundletool 1.18.3 클래스에서 2가 `PAGE_ALIGNMENT_16K_VALUE`) | AAB의 `BundleConfig.pb`를 protobuf로 읽고, `javap -constants`로 bundletool의 `Config$UncompressNativeLibraries$PageAlignment` 값 확인 |
+
+- 결론: 로컬 기준으로는 16KB 미지원 `.so`가 없다. 라이브러리 버전을 올릴 필요 없음
+- Play Console 확인 (2026-11-30): 내부 테스트에 올린 versionCode 2 번들의 **메모리 페이지 크기**가 "16KB 지원"으로 표시됨. 위치: "최신 버전 및 번들" 화면의 최신 App Bundle 표에서 해당 버전 코드 줄의 화살표(→)를 눌러 연 번들 세부정보
+  - 콘솔 안내 문구: Google이 감지할 수 없는 라이브러리를 쓰거나 코드가 특정 페이지 크기를 가정하면 여전히 오류가 날 수 있음. 이 앱은 위 표의 `.so` 2종 외에 네이티브 코드가 없다
+- 하지 않은 검사: bundletool로 APK를 직접 만들어 `zipalign -c -P 16`으로 보는 검사 (Gradle 캐시의 bundletool 1.18.3 jar는 `Main-Class`가 없어 단독 실행이 안 됨). 콘솔 표시로 대신함
+- 다시 확인할 때 (0절의 의존성·AGP 버전 변경 때)
+  1. `./gradlew :app:bundleRelease`로 AAB를 다시 만든다 (결과 `app/build/outputs/bundle/release/app-release.aab`. 서명 값이 없으면 서명 없이 만들어지지만 정렬 확인에는 상관없음)
+  2. `unzip -q <AAB> -d <임시 폴더>`로 전부 푼다 (`unzip <AAB> 'base/lib/*'`처럼 경로 패턴을 주면 Git Bash의 unzip에서 `filename not matched`로 아무것도 꺼내지 못한 적이 있음)
+  3. 그 안의 **모든** `.so`(새로 생긴 것만이 아니라 이름이 같은 것도. 버전이 바뀌면 내용만 바뀔 수 있음)를 `llvm-readelf -lW`로 열어 `LOAD` 정렬이 `0x4000` 이상인지 확인한다. 같은 출력에 `GNU_RELRO`가 있으면 위 개발자 문서의 "Check the RELRO security flag" 절 조건도 확인한다
+  4. AGP를 바꿨으면 위 표 "번들 설정의 네이티브 라이브러리 처리" 행의 방법으로 `BundleConfig.pb`의 정렬 값도 확인한다. 단독 실행되는 bundletool이 있으면 `bundletool dump config --bundle=<AAB>` 결과에 `PAGE_ALIGNMENT_16K`가 있는지 보면 된다 (위 개발자 문서 기준, 이 명령은 직접 실행하지 않음). 콘솔 표시가 이 값까지 보는지는 미확인
+  5. 새 AAB를 올리면 6절의 콘솔 표시도 그 버전으로 다시 확인한다
+
 ## 6. 입력 전 확인 목록
 
 체크한 줄은 괄호 안 확인 날짜 기준이다. 처리방침·계정 삭제 안내를 다시 배포하거나, 탈퇴 처리(`functions/accountDeletion.js`, `functions/index.js`의 `deleteAccount`)·`firestore.rules`·색인·스토어 등록정보의 앱 이름이나 개발자 이름·`docs/ACCOUNT_DELETION_REQUEST.md`를 바꾸면, 콘솔 입력 전에 해당 줄을 다시 확인한다.
@@ -187,4 +212,5 @@ Google 계정 이름·사진 주소: 앱 코드는 읽지 않음(코드: `displa
 - [x] #778(메일로 받은 삭제 요청 처리 도구)이 준비되어 있다 (처리방침 9절이 2026년 11월 21일 시행본부터 가입을 마치지 않은 계정의 메일 삭제 요청을 안내하고, 11월 26일 시행본은 4절·6절에서 앱 없이 삭제하려는 경우까지 넓히며, 계정 삭제 URL을 등록하면 더 늘어남) (2026-11-26 닫힘, PR #789: `functions/scripts/deleteAccountByEmail.js`, 절차 `docs/ACCOUNT_DELETION_REQUEST.md`. 운영 서버에서 실행한 기록은 없음 (`docs/ACCOUNT_DELETION_REQUEST.md` 1절, 2026-11-30 기준))
 - [x] 계정 삭제 안내 페이지에 스토어 등록 정보의 앱 이름 또는 개발자 이름이 나온다 (Play 계정 삭제 요구사항 도움말(answer 13327111)은 웹 링크가 스토어 등록정보에 보이는 앱 이름이나 개발자 이름 중 하나를 언급하면 된다고 함, 2026-11-30 원문 확인) (2026-11-30: 앱 이름은 둘 다 `Plant`(#786, `docs/PLAY_STORE_LISTING.md` "앱 이름"). 개발자 이름은 안내 페이지 4절이 "김태환 (taehwan-dev)"이고, 스토어에 보이는 개발자 이름은 미확인(Play Console 첫 화면 머리글의 계정 이름은 "zickk"))
 - [x] #779(탈퇴 시 다른 이용자의 차단 목록에 있는 내 기록 삭제)의 함수·색인·규칙이 운영에 배포되어 있다 (처리방침·계정 삭제 안내 11월 27일 시행본이 "탈퇴 시 삭제"로 안내함) (함수·규칙은 2026-11-27 배포, 색인은 배포 시각을 조회하지 않음. 2026-11-30 확인: 운영 `deleteAccount` 갱신 시각이 PR #794 머지 뒤(2026-11-27 01:22 KST)이고 그 뒤 `functions/accountDeletion.js`와 `functions/index.js`의 `deleteAccount` 변경 없음(배포된 소스와 직접 비교하지는 않음), `blocks`의 `blockedUid` 컬렉션 그룹 색인 READY, 운영 규칙이 develop과 같음)
+- [x] 올린 AAB의 번들 세부정보("최신 버전 및 번들" 화면에서 해당 버전 코드 줄의 화살표)에 16KB 페이지 크기 경고 없이 "16KB 지원"으로 표시된다 (#611. 2026-11-30 versionCode 2 번들 "16KB 지원" 확인, 5절 "16KB 페이지 크기 지원". AAB를 새로 올리면 그 버전으로 다시 확인)
 - [x] #779의 앱 변경(차단할 때 `blockedUid`를 함께 저장)이 Play에 올라가 있다 (#777에서 main으로 만드는 AAB부터) (2026-11-30: Play에 올린 versionCode 2는 main `3d6c6e9e`로 만든 것이고(`docs/API_KEY_OAUTH.md` "다시 볼 때"), main에 차단 기능(#660, `da04dacc`)과 `BlockedUserDto`에 `blockedUid`를 넣은 #779 커밋 `5ad95508`이 들어 있음을 git으로 확인. Play 설치본에서 차단을 실행해 저장된 문서를 보지는 않음)
