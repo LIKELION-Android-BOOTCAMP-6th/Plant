@@ -796,21 +796,11 @@ fun MainPlantCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "업그레이드 진행도",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondary
-                        )
-                        Text(
-                            text = levelUpProgressText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondary,
-                        )
-                    }
+                    // 한 줄에 안 들어가면 진행 값을 통째로 다음 줄로 내린다 (#843)
+                    LevelUpProgressHeader(
+                        progressText = levelUpProgressText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Spacer(modifier = Modifier.height(4.dp.compactIf(compact)))
                     LinearProgressIndicator(
                         progress = { levelUpProgress },
@@ -1523,7 +1513,8 @@ fun BonusBoxOpenDialog(
  *    → 모드가 바뀌면 다른 slot이라 내용이 새로 만들어진다 ("열기" 문구 애니메이션·아이템 줄 가로 스크롤 위치가 처음부터 다시 시작)
  *      기준 높이·카드·아이템박스 높이가 바뀔 때만 생겨 허용한다 (#579)
  *      - 대표 화분이나 그 정보가 바뀌어 화분 유무·태그 유무·이름 줄 수가 달라질 때
- *      - 레벨업 등으로 진행률 문구(예: "40% (2시간/5시간)")의 줄 수가 달라질 때 (maxLines가 없어 좁은 화면·큰 글꼴에서 줄이 바뀔 수 있음)
+ *      - 진행률 문구(예: "40% (2시간/5시간)")가 바뀌어 진행 값이 제목과 한 줄에 들어가는지가 달라질 때
+ *        (안 들어가면 다음 줄로 내려감. 혼자서도 한 줄보다 길어 줄여 그릴 때는 문구 폭에 따라 높이가 조금씩 달라짐 — LevelUpProgressHeader, #843)
  *      - 글꼴·화면 크기가 바뀔 때
  *      막으려고 두 상태를 slot 밖으로 올리면 간격 모드에서 두 slot이 같은 상태를 함께 쓰게 되므로 올리지 않는다
  *      (같은 Animatable을 두 LaunchedEffect가 animateTo하면 나중 호출이 앞의 애니메이션을 취소하고, ScrollState 하나가 두 horizontalScroll에 붙는다)
