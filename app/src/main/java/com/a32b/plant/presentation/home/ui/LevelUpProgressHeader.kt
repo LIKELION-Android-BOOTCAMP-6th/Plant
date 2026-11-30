@@ -13,6 +13,7 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 
@@ -21,7 +22,7 @@ import kotlin.math.ceil
  *
  * 작은 화면·큰 글꼴에서 두 글자가 붙고 진행 값이 글자 중간에서 두 줄로 쪼개졌다 (#843)
  * - 제목 + 최소 간격([MIN_GAP]) + 값이 한 줄에 들어가면 예전 Row(SpaceBetween)처럼 양 끝에 둔다
- * - 안 들어가면 값을 통째로 다음 줄 오른쪽으로 내린다 (진행 바 오른쪽 끝 위에 그대로 오도록)
+ * - 안 들어가면 값을 통째로 다음 줄 끝(LTR 오른쪽, RTL 왼쪽)으로 내린다 (진행 바 끝 위에 그대로 오도록)
  * - 값 혼자서도 한 줄보다 길면 한 줄로 둔 채 폭에 맞게 비율로 줄여 그린다 (쪼개지 않음)
  *
  * FlowRow를 쓰지 않는 이유: 카드 최소 높이는 intrinsic(minIntrinsicHeight)으로 계산되는데 (#376),
@@ -98,8 +99,10 @@ private object ProgressHeaderMeasurePolicy : MeasurePolicy {
             layout(width, height) {
                 label.placeRelative(0, 0)
                 if (line.valueScale < 1f) {
-                    // 왼쪽 위를 기준으로 줄여 오른쪽 끝을 줄 끝에 맞춘다
-                    value.placeRelativeWithLayer(width - scaledValueWidth, label.height) {
+                    // 왼쪽 위를 기준으로 줄여 줄 끝(LTR 오른쪽, RTL 왼쪽)에 맞춘다
+                    // placeRelative는 RTL에서 줄이기 전 폭으로 위치를 뒤집어 값이 줄 밖으로 밀리므로 방향별 위치를 직접 정한다
+                    val x = if (layoutDirection == LayoutDirection.Ltr) width - scaledValueWidth else 0
+                    value.placeWithLayer(x, label.height) {
                         scaleX = line.valueScale
                         scaleY = line.valueScale
                         transformOrigin = TransformOrigin(0f, 0f)

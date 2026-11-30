@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.a32b.plant.presentation.theme.PlantTheme
@@ -39,7 +41,8 @@ import org.junit.runner.RunWith
  *
  * - 화면 폭은 Box 폭으로, 글꼴 배율은 LocalDensity의 fontScale로 바꿔 확인한다
  * - 줄 폭 = 화면 폭 - 본문 좌우 여백 16dp×2 - 카드 안 좌우 여백 20dp×2 (HomeScreen.kt MainPlantCard)
- * - 줄을 IntrinsicSize.Min 높이 안에 넣어, 카드 최소 높이 계산(minIntrinsicHeight, #376)이 실제 배치 높이와 같은지도 확인한다
+ * - 줄을 IntrinsicSize.Min 높이 안에 넣어, 카드 최소 높이 계산(minIntrinsicHeight, #376)이 실제 배치 높이보다 모자라지 않은지도 확인한다
+ * - 같은 검사를 RTL 배치 방향에서도 돌린다 (끝 = LTR 오른쪽, RTL 왼쪽)
  */
 @RunWith(AndroidJUnit4::class)
 class LevelUpProgressHeaderTest {
@@ -48,9 +51,12 @@ class LevelUpProgressHeaderTest {
     val composeRule = createComposeRule()
 
     @Composable
-    private fun Frame(screenWidth: Dp, fontScale: Float, text: String) {
+    private fun Frame(screenWidth: Dp, fontScale: Float, text: String, direction: LayoutDirection) {
         val density = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, fontScale),
+            LocalLayoutDirection provides direction
+        ) {
             PlantTheme(darkTheme = false) {
                 Box(
                     modifier = Modifier
@@ -64,13 +70,18 @@ class LevelUpProgressHeaderTest {
         }
     }
 
-    private data class Combo(val screenWidth: Dp, val fontScale: Float, val text: String)
+    private data class Combo(
+        val screenWidth: Dp,
+        val fontScale: Float,
+        val text: String,
+        val direction: LayoutDirection = LayoutDirection.Ltr
+    )
 
     /** 조합마다 새로 그려(key) [check]를 부른다 */
     private fun forEachCombo(combos: List<Combo>, check: (Combo) -> Unit) {
         var current by mutableStateOf(combos.first())
         composeRule.setContent {
-            key(current) { Frame(current.screenWidth, current.fontScale, current.text) }
+            key(current) { Frame(current.screenWidth, current.fontScale, current.text, current.direction) }
         }
         for (combo in combos) {
             composeRule.runOnIdle { current = combo }
@@ -79,14 +90,13 @@ class LevelUpProgressHeaderTest {
         }
     }
 
-    private fun allCombos(): List<Combo> =
-        SCREEN_WIDTHS.flatMap { w -> FONT_SCALES.flatMap { f -> TEXTS.map { t -> Combo(w, f, t) } } }
+    private fun allCombos(direction: LayoutDirection = LayoutDirection.Ltr): List<Combo> =
+        SCREEN_WIDTHS.flatMap { w -> FONT_SCALES.flatMap { f -> TEXTS.map { t -> Combo(w, f, t, direction) } } }
 
     /**
      * 화면에 그려진 위치 (dp)
      * - getUnclippedBoundsInRoot는 위치 + 원래 크기라 긴 값을 줄여 그린 비율(graphicsLayer scale)이 빠진다
-     * - boundsInRoot는 변환은 반영하지만 부모 밖으로 나간 부분을 잘라내 "줄 밖으로 넘침"을 못 잡는다
-     *   → 변환을 반영하고 잘라내지 않는 localBoundingBoxOf(clipBounds = false)를 쓴다
+     * - 줄 밖으로 넘친 것도 잡으려고, 변환을 반영하고 잘라내지 않는 localBoundingBoxOf(clipBounds = false)를 쓴다
      */
     private fun bounds(text: String): DpRect {
         val coordinates = composeRule.onNodeWithText(text).fetchSemanticsNode().layoutInfo.coordinates
@@ -105,35 +115,48 @@ class LevelUpProgressHeaderTest {
 
     /**
      * 모든 조합 공통
-     * - 진행 값은 한 줄 (글자 중간에서 쪼개지지 않음)·줄 안에 들어감·오른쪽 끝에 붙음
+     * - 진행 값은 한 줄 (글자 중간에서 쪼개지지 않음)·줄 안에 들어감·줄 끝에 붙음, 제목은 줄 시작에 붙음
      * - 같은 줄이면 제목과 최소 8dp 떨어짐, 다음 줄이면 제목 아래
      * - 최소 높이(IntrinsicSize.Min)로 잡은 칸 안에 두 글자가 다 들어감
      */
+    private fun assertLaidOut(c: Combo) {
+        val name = "${c.direction}, 화면 ${c.screenWidth}, 글꼴 ${c.fontScale}, \"${c.text}\""
+        val ltr = c.direction == LayoutDirection.Ltr
+        val frame = composeRule.onNodeWithTag(FRAME_TAG).getUnclippedBoundsInRoot()
+        val label = bounds(LEVEL_UP_PROGRESS_LABEL)
+        val value = bounds(c.text)
+
+        val r = layoutOf(c.text)
+        assertEquals("$name: 진행 값 줄 수", 1, r.lineCount)
+        assertFalse("$name: 진행 값 잘림", r.multiParagraph.didExceedMaxLines)
+
+        assertTrue(
+            "$name: 진행 값이 줄 밖 [${value.left}, ${value.right}]",
+            value.left.value >= frame.left.value - TOLERANCE_DP && value.right.value <= frame.right.value + TOLERANCE_DP
+        )
+        assertEquals("$name: 진행 값 끝", if (ltr) frame.right.value else frame.left.value, if (ltr) value.right.value else value.left.value, TOLERANCE_DP)
+        assertEquals("$name: 제목 시작", if (ltr) frame.left.value else frame.right.value, if (ltr) label.left.value else label.right.value, TOLERANCE_DP)
+
+        if (isOneLine(label, value)) {
+            val gap = if (ltr) value.left.value - label.right.value else label.left.value - value.right.value
+            assertTrue("$name: 간격 $gap dp", gap >= MIN_GAP_DP - TOLERANCE_DP)
+        } else {
+            assertTrue("$name: 진행 값이 제목과 겹침", value.top.value >= label.bottom.value - TOLERANCE_DP)
+        }
+
+        assertTrue("$name: 최소 높이 칸 밖으로 나감 ${value.bottom}/${frame.bottom}", value.bottom.value <= frame.bottom.value + TOLERANCE_DP)
+        assertTrue("$name: 제목이 최소 높이 칸 밖으로 나감", label.bottom.value <= frame.bottom.value + TOLERANCE_DP)
+    }
+
     @Test
     fun progressText_neverSplit_keepsGap_fitsIntrinsicHeight() {
-        forEachCombo(allCombos()) { c ->
-            val name = "화면 ${c.screenWidth}, 글꼴 ${c.fontScale}, \"${c.text}\""
-            val frame = composeRule.onNodeWithTag(FRAME_TAG).getUnclippedBoundsInRoot()
-            val label = bounds(LEVEL_UP_PROGRESS_LABEL)
-            val value = bounds(c.text)
+        forEachCombo(allCombos(), ::assertLaidOut)
+    }
 
-            val r = layoutOf(c.text)
-            assertEquals("$name: 진행 값 줄 수", 1, r.lineCount)
-            assertFalse("$name: 진행 값 잘림", r.multiParagraph.didExceedMaxLines)
-
-            assertTrue("$name: 진행 값 왼쪽이 줄 밖 ${value.left}", value.left.value >= frame.left.value - TOLERANCE_DP)
-            assertEquals("$name: 진행 값 오른쪽 끝", frame.right.value, value.right.value, TOLERANCE_DP)
-
-            if (isOneLine(label, value)) {
-                val gap = value.left.value - label.right.value
-                assertTrue("$name: 간격 $gap dp", gap >= MIN_GAP_DP - TOLERANCE_DP)
-            } else {
-                assertTrue("$name: 진행 값이 제목과 겹침", value.top.value >= label.bottom.value - TOLERANCE_DP)
-            }
-
-            assertTrue("$name: 최소 높이 칸 밖으로 나감 ${value.bottom}/${frame.bottom}", value.bottom.value <= frame.bottom.value + TOLERANCE_DP)
-            assertTrue("$name: 제목이 최소 높이 칸 밖으로 나감", label.bottom.value <= frame.bottom.value + TOLERANCE_DP)
-        }
+    /** RTL: 줄여 그린 값이 줄 밖(왼쪽)으로 밀리던 문제 (PR #850 리뷰) 포함, 같은 검사를 끝 방향만 바꿔 확인 */
+    @Test
+    fun rtl_progressText_neverSplit_keepsGap_fitsIntrinsicHeight() {
+        forEachCombo(allCombos(LayoutDirection.Rtl), ::assertLaidOut)
     }
 
     /** 회귀 방지: 411dp·글꼴 1.0은 모든 문구가 지금처럼 한 줄 양 끝 */
