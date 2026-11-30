@@ -52,7 +52,7 @@
 
 ### 등록된 SHA-256 (2026-11-30 확인)
 
-Firebase 콘솔 → Security → App Check → Apps 탭 → Android 앱 → Play Integrity의 "SHA-256 인증서 디지털 지문" 칸 3개를 읽어, Play 설치본(versionCode 2) `base.apk`의 서명 블록에서 계산한 값(#857, [API_KEY_OAUTH.md](API_KEY_OAUTH.md#다시-볼-때))과 32바이트 전체를 비교했다. 세 칸이 세 키와 하나씩 같았다. 저장은 누르지 않았다.
+Firebase 콘솔 → Security → App Check → Apps 탭 → Android 앱 → Play Integrity의 "SHA-256 인증서 디지털 지문" 칸 3개를 읽어, Play 설치본(versionCode 2) `base.apk`의 서명 블록에서 계산한 값(이슈 #859 본문 표. #857 작업 때 계산했다. 서명 블록을 읽은 방법은 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#다시-볼-때))과 32바이트 전체를 비교했다. 세 칸이 세 키와 하나씩 같았다. 저장은 누르지 않았다.
 
 | 키 (Play Console 표시) | SHA-1 앞 4바이트 | SHA-256 | App Check | Firebase 프로젝트 설정 |
 |---|---|---|:---:|:---:|
@@ -88,7 +88,7 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
 - Logcat 결과
   - 앱 프로세스에서 Play Integrity 토큰 요청(`IntegrityService : requestIntegrityToken(...)`, 20:49:39.006)이 나갔고, Play 스토어 쪽 `requestIntegrityToken() finished for com.a32b.plant.`와 앱 쪽 `onRequestIntegrityToken` 콜백(20:49:40.022)이 이어졌다
   - 로그 전체에 `Error getting App Check token`, `App attestation failed`, `placeholder token`이 0건이었다. 앱 프로세스 줄에는 `403`, `PERMISSION_DENIED`, `UNAUTHENTICATED`도 없었다
-  - 2026-11-25 로컬 릴리스 설치본에서는 같은 확인으로 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다 ([API_KEY_OAUTH.md](API_KEY_OAUTH.md#로컬-릴리스-설치본-만들기)). 그래서 이번 설치본은 App Check 토큰 교환이 성공한 것으로 본다 (SDK가 성공 로그를 남기지 않아, 성공 자체는 오류가 없는 것으로 추정함)
+  - 2026-11-25 로컬 릴리스 설치본에서는 Logcat에 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다 ([API_KEY_OAUTH.md](API_KEY_OAUTH.md#로컬-릴리스-설치본-만들기)). 그래서 이번 설치본은 App Check 토큰 교환이 성공한 것으로 본다 (SDK가 성공 로그를 남기지 않아, 성공 자체는 오류가 없는 것으로 추정함)
 - 이 기기의 요청이 콘솔 지표에서 "확인됨"으로 집계됐는지는 지표가 나뉘지 않아 보지 못했다 (미확인)
 - Android 16·17 기기, 다른 기종은 확인하지 않았다 (미확인). Android 17 이상은 `AC:16…`·`C7:8D…` 쪽으로 검증할 것으로 보이며(미확인), 두 키의 SHA-256도 위 표대로 등록돼 있다
 
