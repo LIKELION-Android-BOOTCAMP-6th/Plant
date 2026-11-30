@@ -88,7 +88,7 @@ import com.a32b.plant.presentation.studying.viewmodel.StudyingEvent
 import com.a32b.plant.presentation.studying.viewmodel.StudyingViewModel
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 
-// 스크롤 영역 위 끝과 상태바 사이 틈 — 스크롤한 내용이 상태바 아이콘에서 이만큼 떨어져 잘림 (#847)
+// 스크롤 영역 위 끝과 상태바 사이 틈 — 스크롤한 내용이 상태바 아래 경계보다 이만큼 아래에서 잘림 (#847)
 private val SCROLL_TOP_GAP = 8.dp
 
 @Composable
