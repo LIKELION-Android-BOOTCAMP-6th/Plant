@@ -25,8 +25,9 @@ import kotlin.math.ceil
  * - 값 혼자서도 한 줄보다 길면 한 줄로 둔 채 폭에 맞게 비율로 줄여 그린다 (쪼개지 않음)
  *
  * FlowRow를 쓰지 않는 이유: 카드 최소 높이는 intrinsic(minIntrinsicHeight)으로 계산되는데 (#376),
- * FlowRow는 이때 자식의 minIntrinsicWidth(글자는 가장 긴 낱말 폭)로 줄바꿈을 판단해 (foundation-layout 1.11.2 FlowLayout.kt)
- * 실제로는 두 줄인데 한 줄 높이로 계산할 수 있다 → 여기서는 배치와 intrinsic 높이를 같은 판단([ProgressHeaderLine])으로 계산한다
+ * FlowRow는 배치할 때는 자식을 재서 줄을 나누고, intrinsic 높이를 낼 때는 자식의 minIntrinsicWidth로 줄을 나눠
+ * (foundation-layout 1.11.2 FlowLayout.kt) 두 결과가 같다는 보장이 없다
+ * → 여기서는 배치와 intrinsic 높이를 같은 판단([ProgressHeaderLine])으로 계산한다
  */
 @Composable
 internal fun LevelUpProgressHeader(

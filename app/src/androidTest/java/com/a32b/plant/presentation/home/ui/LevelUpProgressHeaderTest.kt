@@ -38,7 +38,6 @@ import org.junit.runner.RunWith
  * 홈 카드 "업그레이드 진행도" 줄 (#843)
  *
  * - 화면 폭은 Box 폭으로, 글꼴 배율은 LocalDensity의 fontScale로 바꿔 확인한다
- *   (fontScale 덮어쓰기는 선형 배율이라 Android 14+ 기기 설정의 비선형 배율과 글자 크기가 조금 다를 수 있음)
  * - 줄 폭 = 화면 폭 - 본문 좌우 여백 16dp×2 - 카드 안 좌우 여백 20dp×2 (HomeScreen.kt MainPlantCard)
  * - 줄을 IntrinsicSize.Min 높이 안에 넣어, 카드 최소 높이 계산(minIntrinsicHeight, #376)이 실제 배치 높이와 같은지도 확인한다
  */
@@ -169,7 +168,8 @@ class LevelUpProgressHeaderTest {
         val SCREEN_WIDTHS = listOf(411.dp, 360.dp, 320.dp)
         val FONT_SCALES = listOf(1.0f, 1.3f, 1.5f, 2.0f)
         const val ISSUE_TEXT = "1% (1분/1시간)"
-        // 문구 종류 (LevelUpProgress.kt): 퍼센트 + 시간("1분 미만"·"n시간 n분" 포함), 최고 레벨(최고 레벨·완료 화분)
+        // 문구 종류 (LevelUpProgress.kt): 퍼센트 + 시간("1분 미만"·"n시간 n분" 포함), "최고 레벨"
+        // (완료 화분도 레벨로만 정해져 이 둘 중 하나)
         // 가장 긴 문구: Lv.5 구간(70시간 → 150시간)의 "99% (79시간 59분/80시간)"
         val TEXTS = listOf(ISSUE_TEXT, "0% (1분 미만/80시간)", "99% (79시간 59분/80시간)", "100% (80시간/80시간)", "최고 레벨")
         const val MIN_GAP_DP = 8f
