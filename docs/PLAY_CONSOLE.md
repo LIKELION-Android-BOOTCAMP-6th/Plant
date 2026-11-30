@@ -187,7 +187,7 @@ targetSdk 35 이상인 앱은 16KB 메모리 페이지 크기를 지원해야 �
 | 번들 설정의 네이티브 라이브러리 처리 | 압축 안 함 + 16KB 정렬 (`BundleConfig.pb`의 `optimizations.uncompress_native_libraries`가 `enabled = 1`, `alignment = 2`. bundletool 1.18.3 클래스에서 2가 `PAGE_ALIGNMENT_16K_VALUE`) | AAB의 `BundleConfig.pb`를 protobuf로 읽고, `javap -constants`로 bundletool의 `Config$UncompressNativeLibraries$PageAlignment` 값 확인 |
 
 - 결론: 로컬 기준으로는 16KB 미지원 `.so`가 없다. 라이브러리 버전을 올릴 필요 없음
-- Play Console 확인 (2026-11-30): 내부 테스트에 올린 versionCode 2 번들의 **메모리 페이지 크기**가 "16KB 지원"으로 표시됨. 위치: 테스트 및 출시 > 최신 버전 및 번들 > 최신 App Bundle 표에서 버전 코드 줄의 화살표(→) > 세부정보
+- Play Console 확인 (2026-11-30): 내부 테스트에 올린 versionCode 2 번들의 **메모리 페이지 크기**가 "16KB 지원"으로 표시됨. 위치: "최신 버전 및 번들" 화면의 최신 App Bundle 표에서 해당 버전 코드 줄의 화살표(→)를 눌러 연 번들 세부정보
   - 콘솔 안내 문구: Google이 감지할 수 없는 라이브러리를 쓰거나 코드가 특정 페이지 크기를 가정하면 여전히 오류가 날 수 있음. 이 앱은 위 표의 `.so` 2종 외에 네이티브 코드가 없다
 - 하지 않은 검사: bundletool로 APK를 직접 만들어 `zipalign -c -P 16`으로 보는 검사 (이 PC의 bundletool이 실행용 jar가 아님). 콘솔 표시로 대신함
 - 다시 확인할 때: 의존성을 추가하거나 버전을 올리면 위 표의 `unzip -l`로 `.so` 목록을 다시 보고, 새로 생긴 `.so`가 있으면 `llvm-readelf -lW`로 `LOAD` 정렬이 `0x4000` 이상인지 확인한다
