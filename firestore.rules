@@ -1,0 +1,864 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isUid(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // 예전 문서에는 집계 필드가 없을 수 있어 기본값으로 비교한다
+    function oldValue(field, defaultValue) {
+      return resource.data.get(field, defaultValue);
+    }
+
+    function newValue(field, defaultValue) {
+      return request.resource.data.get(field, defaultValue);
+    }
+
+    // 카운트 필드 하나만 delta만큼 바뀌는 쓰기 (FieldValue.increment)
+    function onlyCountChangedBy(field, delta) {
+      return changedKeys().hasOnly([field]) &&
+        newValue(field, 0) == oldValue(field, 0) + delta;
+    }
+
+    // 배열에 본인 uid 1개 추가 + 카운트 +1, 또는 본인 uid 제거 + 카운트 -1 (arrayUnion/arrayRemove + increment)
+    function selfToggled(arrayField, countField) {
+      let uid = request.auth.uid;
+      let before = oldValue(arrayField, []);
+      let after = newValue(arrayField, []);
+      let added = !(uid in before) &&
+        after.size() == before.size() + 1 &&
+        after.toSet() == before.toSet().union([uid].toSet()) &&
+        newValue(countField, 0) == oldValue(countField, 0) + 1;
+      let removed = (uid in before) &&
+        !(uid in after) &&
+        after.toSet() == before.toSet().difference([uid].toSet()) &&
+        newValue(countField, 0) == oldValue(countField, 0) - 1;
+      return changedKeys().hasOnly([arrayField, countField]) && (added || removed);
+    }
+
+    function selfRemoved(arrayField) {
+      return !(request.auth.uid in newValue(arrayField, []));
+    }
+
+    // 신고 1건당 reportCount +1: 같은 쓰기(batch)에서 reports/{내uid_대상id} 문서가 새로 생겨야 한다
+    // (신고 문서 없이 +1만 반복해 블라인드시키는 것을 막음)
+    function reportCreatedInSameWrite(targetId) {
+      let reportPath = /databases/$(database)/documents/reports/$(request.auth.uid + '_' + targetId);
+      return !exists(reportPath) && existsAfter(reportPath);
+    }
+
+    // 생성 시 신고/숨김 상태는 초기값이어야 한다
+    function hasInitialModeration() {
+      return newValue('reportCount', 0) == 0 && newValue('isHidden', false) == false;
+    }
+
+    // 닉네임 형식 검사 (#535) — 앱의 NicknameRule.normalize·isUsable과 같은 기준 중 정규식으로 막을 수 있는 범위
+    // 앱이 허용하는 닉네임을 규칙이 거부하면 안 되므로, 앱보다 엄격하게 만들지 않는다.
+    // - 앞뒤 공백: 앱은 normalize에서 trim하므로 공백이 남아 있으면 앱을 거치지 않은 값
+    // - 연속 공백: "새  싹"이 "새 싹"처럼 보임
+    // - 일반 공백(U+0020) 외 공백 문자(\p{Z}: U+00A0, U+3000 등), 제어 문자(\p{Cc}), 서식 문자(\p{Cf}), 사용자 정의 영역 문자(\p{Co})
+    //   (서로게이트는 Firestore 문자열(UTF-8)에 들어올 수 없어 따로 검사하지 않음)
+    // - 점자 공백(U+2800), 기본적으로 화면에 표시하지 않는 문자(Default_Ignorable_Code_Point: 한글 채움 문자 등)
+    // - 분리형 한글 자모(U+1100–11FF, U+A960–A97F, U+D7B0–D7FF): 규칙은 NFC 정규화를 할 수 없어 범위로 막는다
+    //   (앱은 NFC로 완성형으로 합친 뒤 저장하므로 정상 입력은 영향 없음. 키보드 자모 U+3131–318E는 막지 않음)
+    // 이모지에 쓰이는 결합 문자(ZWJ, U+200D)·모양 선택 문자(U+FE00–FE0F, U+E0100–E01EF)는 막지 않는다.
+    // 이모지 사이에 있는지 같은 위치 판단은 앱(NicknameRule.hasLookAlikeChar)에 맡긴다.
+    // (ZWJ는 서식 문자(\p{Cf})라서 검사 전에 지우고, 일반 공백도 \p{Z}에 걸리지 않게 지운 뒤 검사한다)
+    function isValidNickname(nickname) {
+      let rest = nickname.replace('[ \\x{200D}]', '');
+      return nickname is string &&
+        nickname.size() > 0 &&
+        nickname.trim() == nickname &&
+        !nickname.matches('(?s).*  .*') &&
+        !rest.matches('(?s).*[' +
+          '\\p{Z}\\p{Cc}\\p{Cf}\\p{Co}\\x{2800}' +
+          '\\x{00AD}\\x{034F}\\x{061C}\\x{115F}-\\x{1160}\\x{17B4}-\\x{17B5}' +
+          '\\x{180B}-\\x{180F}\\x{200B}-\\x{200C}\\x{200E}-\\x{200F}\\x{202A}-\\x{202E}\\x{2060}-\\x{206F}\\x{3164}' +
+          '\\x{FEFF}\\x{FFA0}\\x{FFF0}-\\x{FFF8}\\x{1BCA0}-\\x{1BCA3}' +
+          '\\x{1D173}-\\x{1D17A}\\x{E0000}-\\x{E00FF}\\x{E01F0}-\\x{E0FFF}' +
+          '\\x{1100}-\\x{11FF}\\x{A960}-\\x{A97F}\\x{D7B0}-\\x{D7FF}' +
+          '].*');
+    }
+
+    // 닉네임 필드를 바꾸는 쓰기는 그 닉네임의 nicknames 문서를 본인이 가지고 있어야 한다 (#535)
+    // getAfter: 첫 로그인(completeFirstLogin)은 nicknames 생성과 users 수정을 한 트랜잭션에서 하므로
+    //           쓰기 전 상태(get)로는 아직 문서가 없어 거부된다
+    // 문서가 없거나 경로로 쓸 수 없는 값('/' 포함, 빈 문자열 등)이면 오류 → 거부
+    function ownsNicknameAfterWrite(nickname) {
+      return nickname is string &&
+        nickname.size() > 0 &&
+        getAfter(/databases/$(database)/documents/nicknames/$(nickname)).data.get('uid', '') == request.auth.uid;
+    }
+
+    // 닉네임 문서를 지운 뒤에도 내 users.nickname이 그 닉네임이면 다른 사람이 같은 닉네임을 등록할 수 있다 (#549)
+    // 그래서 쓰기 후 내 users 문서가 없거나, users.nickname이 그 닉네임이 아닐 때만 지울 수 있다
+    // getAfter: 닉네임 변경(updateProfile)은 이전 닉네임 삭제와 users.nickname 변경을 한 트랜잭션에서 하므로
+    //           쓰기 전 상태(get)로는 아직 이전 닉네임이라 거부된다
+    // existsAfter와 getAfter는 같은 문서라 읽기 비용은 1회
+    function nicknameReleasedAfterWrite(nickname) {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return !existsAfter(userPath) || getAfter(userPath).data.get('nickname', '') != nickname;
+    }
+
+    // ---------------------------------------------------------------------
+    // 학습 기록 저장 검증 (#453)
+    // ---------------------------------------------------------------------
+    // 학습 종료(또는 복구) 시 앱은 아래 3개를 batch 하나로 쓴다. 오프라인이면 기기 캐시에 먼저 반영되고 연결되면 전송된다.
+    //   1. users/{uid}/pots/{potId}/logs/{sessionId} 생성 (rewardStatus: 'pending', rewardSeen: false)
+    //   2. pots/{potId}: potTotalStudyingTime += 학습 시간, lastStudiedAt = 서버 시각, lastStudySessionId = sessionId
+    //   3. users/{uid}: totalStudyTime += 학습 시간, lastStudyEndedAt = startedAt + 학습 시간,
+    //                   lastStudyPotId = potId, lastStudySessionId = sessionId
+    // 세 문서의 규칙이 서로를 확인하므로 하나라도 빠지거나 값이 맞지 않으면 batch 전체가 거부된다.
+    // - 같은 세션이 두 번 오면(대기열의 batch + 복구 재전송) 기록이 이미 있어 거부 → 학습 시간이 한 번만 늘어난다
+    // - 보상(item.*, reward)은 쓰지 않는다. 기록이 서버에 생기면 grantStudyReward 트리거가 지급한다
+    // - "시작 24시간 이내" 검증은 두지 않는다: 오프라인으로 며칠 지나 동기화한 정상 기록이 거부되기 때문
+    //   대신 시작 시각은 서버 시각 기준 maxOfflineSyncDays() 이내여야 한다 (#633)
+    //   하한이 없으면 1970년부터 1시간짜리 기록을 차례로 만들어 기록마다 보상을 받을 수 있다
+    // 학습 시간을 줄이는 쓰기(기록 삭제, 화분 삭제)는 아래 #455 검증으로만 허용한다
+
+    // 세션 하나의 최대 학습 시간 (24시간, ms)
+    function maxStudyingTimeMs() {
+      return 24 * 60 * 60 * 1000;
+    }
+
+    // 기기 시계가 서버보다 빠를 때 허용하는 오차: 종료 시각(startedAt + 학습 시간)이 서버 시각보다 이만큼까지 늦어도 통과
+    // 오프라인 쓰기는 늦게 도착할 뿐 미래가 되지 않으므로 정상 사용자는 오차 없이도 통과한다
+    function clockSkewTolerance() {
+      return duration.value(5, 'm');
+    }
+
+    // 오프라인 동기화를 허용하는 기간: 시작 시각(startedAt)이 서버 시각보다 이 기간 넘게 과거면 거부 (#633)
+    // 앱의 StudyLog.MAX_OFFLINE_SYNC_DAYS와 같은 값 — 바꾸면 함께 바꾼다
+    function maxOfflineSyncDays() {
+      return 7;
+    }
+
+    // 앱의 학습 목표 최대 개수(StudyingConstants.MAX_STUDY_LOG_SIZE)와 목표 한 개 최대 길이(StudyingGoalInputDialog maxLength)
+    function maxStudyGoalCount() {
+      return 10;
+    }
+
+    function maxStudyGoalLength() {
+      return 100;
+    }
+
+    function studyLogPath(userId, potId, logId) {
+      return /databases/$(database)/documents/users/$(userId)/pots/$(potId)/logs/$(logId);
+    }
+
+    // 이 쓰기에서 처음 생기는 학습 기록인지 (이미 있으면 같은 세션의 재전송)
+    function studyLogCreatedInThisWrite(userId, potId, logId) {
+      let path = studyLogPath(userId, potId, logId);
+      return !exists(path) && existsAfter(path);
+    }
+
+    // 규칙은 반복문이 없어 목표 개수(최대 10개)만큼 칸을 하나씩 확인한다
+    function goalFits(contents, completed, i) {
+      return contents.size() <= i ||
+        (contents[i] is string && contents[i].size() <= maxStudyGoalLength() && completed[i] is bool);
+    }
+
+    function goalsFit(contents, completed) {
+      return contents is list &&
+        completed is list &&
+        contents.size() <= maxStudyGoalCount() &&
+        completed.size() == contents.size() &&
+        goalFits(contents, completed, 0) && goalFits(contents, completed, 1) &&
+        goalFits(contents, completed, 2) && goalFits(contents, completed, 3) &&
+        goalFits(contents, completed, 4) && goalFits(contents, completed, 5) &&
+        goalFits(contents, completed, 6) && goalFits(contents, completed, 7) &&
+        goalFits(contents, completed, 8) && goalFits(contents, completed, 9);
+    }
+
+    // logs/{logId} 생성: 기록 내용 검증 + 같은 쓰기에서 화분·유저가 이 기록으로 갱신되는지 확인
+    // (화분·유저 쪽 시간 누적량은 각 문서의 규칙(potStudySaved, userStudySaved)이 검증한다)
+    function isValidNewStudyLog(userId, potId, logId) {
+      let data = request.resource.data;
+      let userPath = /databases/$(database)/documents/users/$(userId);
+      let potPath = /databases/$(database)/documents/users/$(userId)/pots/$(potId);
+      let fields = ['uid', 'title', 'contents', 'completedContents', 'studyingTime', 'createAt', 'startedAt', 'rewardStatus', 'rewardSeen'];
+      return data.keys().hasOnly(fields) &&
+        data.keys().hasAll(fields) &&
+        data.uid == userId &&
+        data.title is string &&
+        data.title.size() <= 100 &&
+        goalsFit(data.contents, data.completedContents) &&
+        data.studyingTime is int &&
+        data.studyingTime > 0 &&
+        data.studyingTime <= maxStudyingTimeMs() &&
+        data.createAt is timestamp &&
+        data.startedAt is timestamp &&
+        data.startedAt + duration.value(data.studyingTime, 'ms') <= request.time + clockSkewTolerance() &&
+        data.startedAt >= request.time - duration.value(maxOfflineSyncDays(), 'd') &&
+        // 보상은 트리거만 쓴다: 앱은 대기 상태로만 만든다 ('reward' 필드는 위 hasOnly에서 막힘)
+        data.rewardStatus == 'pending' &&
+        data.rewardSeen == false &&
+        // 화분이 없으면 get이 실패해 거부된다 (없는 화분)
+        get(potPath).data.get('lastStudySessionId', '') != logId &&
+        getAfter(potPath).data.get('lastStudySessionId', '') == logId &&
+        getAfter(userPath).data.get('lastStudySessionId', '') == logId &&
+        getAfter(userPath).data.get('lastStudyPotId', '') == potId;
+    }
+
+    // logs/{logId} 수정: 앱은 보상 확인 표시(rewardSeen = true)만 바꿀 수 있다
+    function onlyRewardSeenMarked() {
+      return changedKeys().hasOnly(['rewardSeen']) && request.resource.data.rewardSeen == true;
+    }
+
+    // pots/{potId} 수정 중 학습 저장: 같은 쓰기에서 생긴 기록의 학습 시간만큼만 늘어나고, 완료된 화분이 아니어야 한다
+    function potStudySaved(userId, potId) {
+      let sessionId = request.resource.data.get('lastStudySessionId', '');
+      return changedKeys().hasOnly(['potTotalStudyingTime', 'lastStudiedAt', 'lastStudySessionId']) &&
+        sessionId is string &&
+        sessionId != '' &&
+        oldValue('isCompleted', false) == false &&
+        studyLogCreatedInThisWrite(userId, potId, sessionId) &&
+        newValue('potTotalStudyingTime', 0) == oldValue('potTotalStudyingTime', 0) +
+          getAfter(studyLogPath(userId, potId, sessionId)).data.studyingTime &&
+        request.resource.data.lastStudiedAt == request.time;
+    }
+
+
+    // users/{uid} 수정 중 학습 저장: 같은 쓰기에서 생긴 기록의 학습 시간만큼만 늘어나고, 이전 세션과 겹치지 않아야 한다
+    // 겹침 판단은 startedAt + 학습 시간(일시정지 시간 제외) 기준이라 실제 종료보다 이르므로 다음 세션에 불리하지 않다
+    function userStudySaved(userId) {
+      let data = request.resource.data;
+      let sessionId = data.get('lastStudySessionId', '');
+      let potId = data.get('lastStudyPotId', '');
+      let log = getAfter(studyLogPath(userId, potId, sessionId)).data;
+      return changedKeys().hasOnly(['totalStudyTime', 'lastStudyEndedAt', 'lastStudyPotId', 'lastStudySessionId']) &&
+        sessionId is string &&
+        sessionId != '' &&
+        potId is string &&
+        potId != '' &&
+        studyLogCreatedInThisWrite(userId, potId, sessionId) &&
+        newValue('totalStudyTime', 0) == oldValue('totalStudyTime', 0) + log.studyingTime &&
+        log.startedAt >= oldValue('lastStudyEndedAt', timestamp.value(0)) &&
+        data.lastStudyEndedAt == log.startedAt + duration.value(log.studyingTime, 'ms');
+    }
+
+    // ---------------------------------------------------------------------
+    // 화분 완료, 학습 기록 삭제, 화분 삭제 검증 (#455)
+    // ---------------------------------------------------------------------
+    // 세 작업 모두 앱이 batch 하나로 쓰고, 오프라인이면 기기 캐시에 먼저 반영된 뒤 연결되면 전송된다.
+    // 바뀌는 값(완료 수 +1, 학습 시간 차감량)은 앱이 정한 값이 아니라 쓰기 전 저장된 값(get)과 같을 때만 허용한다.
+    // 규칙은 같은 batch의 다른 쓰기를 직접 볼 수 없으므로, 어떤 화분·기록을 처리했는지 표시 필드에 함께 적는다
+    // (#453의 lastStudySessionId와 같은 방식)
+    //   - 화분 완료:   pots.isCompleted = true, pots.completedAt = 서버 시각
+    //                  users.completedPotsCount += 1, users.lastCompletedPotId = potId
+    //   - 기록 삭제:   logs/{logId} 삭제
+    //                  pots.potTotalStudyingTime -= 기록의 studyingTime, pots.lastDeletedLogId = logId
+    //                  users.totalStudyTime -= 기록의 studyingTime, users.lastDeletedPotId = potId, users.lastDeletedLogId = logId
+    //   - 화분 삭제:   pots/{potId} 삭제
+    //                  users.totalStudyTime -= 화분의 potTotalStudyingTime, users.lastDeletedPotId = potId, users.lastDeletedLogId = ''
+    //                  (완료된 화분이면 users.completedPotsCount -= 1 도 함께)
+    //                  하위 logs는 onPotDeleted 트리거(functions/index.js)가 지운다
+    // 같은 작업이 두 번 도착하면(연타, 재전송) 두 번째는 이미 완료·삭제된 상태라 거부된다 → 카운트·시간은 1번만 바뀐다
+    // 차감 결과가 0 이상인지는 확인하지 않는다: 예전 데이터가 어긋나 음수가 되더라도 삭제는 되게 한다
+    // 이미 받은 보상은 회수하지 않는다 (item.* 는 건드리지 않음)
+
+    function userPath(userId) {
+      return /databases/$(database)/documents/users/$(userId);
+    }
+
+    function potPath(userId, potId) {
+      return /databases/$(database)/documents/users/$(userId)/pots/$(potId);
+    }
+
+    // 이 쓰기에서 지워지는 문서인지 (이미 없으면 같은 삭제의 재전송)
+    function deletedInThisWrite(path) {
+      return exists(path) && !existsAfter(path);
+    }
+
+    function isNonEmptyString(value) {
+      return value is string && value != '';
+    }
+
+    // pots/{potId} 수정 중 기록 삭제: 같은 쓰기에서 지워지는 기록의 저장된 학습 시간만큼만 줄어든다
+    function potStudyLogDeleted(userId, potId) {
+      let logId = newValue('lastDeletedLogId', '');
+      let path = studyLogPath(userId, potId, logId);
+      return changedKeys().hasOnly(['potTotalStudyingTime', 'lastDeletedLogId']) &&
+        isNonEmptyString(logId) &&
+        deletedInThisWrite(path) &&
+        newValue('potTotalStudyingTime', 0) == oldValue('potTotalStudyingTime', 0) - get(path).data.get('studyingTime', 0);
+    }
+
+    // pots/{potId} 수정 중 완료: 미완료 → 완료로만 바뀌고, 같은 쓰기에서 users의 완료 수가 이 화분으로 올라가야 한다
+    // (완료 수 +1 검증은 users 규칙(userPotCompleted)이 한다)
+    function potCompleted(userId, potId) {
+      return changedKeys().hasOnly(['isCompleted', 'completedAt']) &&
+        oldValue('isCompleted', false) == false &&
+        request.resource.data.isCompleted == true &&
+        request.resource.data.completedAt == request.time &&
+        get(userPath(userId)).data.get('lastCompletedPotId', '') != potId &&
+        getAfter(userPath(userId)).data.get('lastCompletedPotId', '') == potId;
+    }
+
+    // 화분 이름 검사 (#561) — 앱의 PotNameRule(MAX_LENGTH = 15, normalize = trim)과 화면의 줄바꿈 차단('\n')과 같은 기준
+    // 앱이 저장하는 이름을 규칙이 거부하면 안 되므로 앱보다 엄격하게 만들지 않는다
+    // - 1~15자: 규칙의 size()는 앱의 String.length처럼 UTF-16 단위로 센다 (이모지 🌱 = 2)
+    //   (rules-test/test/potName.test.js에서 에뮬레이터로 확인)
+    // - 앞뒤 공백 없음: 앱은 저장 전에 Kotlin trim()으로 지운다 (#563)
+    //   규칙의 trim()은 지우는 문자가 Kotlin과 달라서(에뮬레이터 확인: \u0001은 지우고 U+3000·U+00A0은 지우지 않음)
+    //   쓰지 않고, Kotlin Char.isWhitespace와 같은 문자(\p{Z}, \t \n \x0B \f \r, \x1C–\x1F)를 정규식으로 확인한다
+    // - 줄바꿈('\n') 없음: 앱은 붙여넣은 줄바꿈을 화면에서만 막고, trim은 가운데 줄바꿈을 지우지 않는다
+    function isValidPotName(name) {
+      let space = '[\\p{Z}\\t\\n\\x{0B}\\f\\r\\x{1C}-\\x{1F}]';
+      return name is string &&
+        name.size() >= 1 &&
+        name.size() <= 15 &&
+        !name.matches('(?s)' + space + '.*') &&
+        !name.matches('(?s).*' + space) &&
+        !name.matches('(?s).*\\n.*');
+    }
+
+    // pots/{potId} 수정 중 위 검증이 없는 쓰기: 앱은 이름 변경(updatePotName)만 한다 (#532)
+    // 학습 시간·학습 저장·완료·삭제 표시 필드와 레벨, 태그 등 그 외 필드는 바꿀 수 없다
+    // 이름은 바꿀 때만 검사한다 — 바뀌는 것이 없는 쓰기(레벨업 재전송 등)는 이름 때문에 거부되지 않는다
+    function potRenamedOnly() {
+      return changedKeys().hasOnly(['name']) &&
+        (!changedKeys().hasAny(['name']) || isValidPotName(request.resource.data.name));
+    }
+
+    // users/{uid} 수정 중 기록 삭제: 같은 쓰기에서 지워지는 기록의 저장된 학습 시간만큼만 줄어든다
+    function userStudyLogDeleted(userId) {
+      let potId = newValue('lastDeletedPotId', '');
+      let logId = newValue('lastDeletedLogId', '');
+      let path = studyLogPath(userId, potId, logId);
+      return changedKeys().hasOnly(['totalStudyTime', 'lastDeletedPotId', 'lastDeletedLogId']) &&
+        isNonEmptyString(potId) &&
+        isNonEmptyString(logId) &&
+        deletedInThisWrite(path) &&
+        newValue('totalStudyTime', 0) == oldValue('totalStudyTime', 0) - get(path).data.get('studyingTime', 0);
+    }
+
+    // users/{uid} 수정 중 화분 삭제: 같은 쓰기에서 지워지는 화분의 저장된 학습 시간만큼 줄어들고,
+    // 완료된 화분이면 완료 수도 1 줄어든다 (미완료 화분이면 완료 수는 그대로)
+    function userPotDeleted(userId) {
+      let potId = newValue('lastDeletedPotId', '');
+      let path = potPath(userId, potId);
+      let pot = get(path).data;
+      let completedDelta = pot.get('isCompleted', false) == true ? 1 : 0;
+      return changedKeys().hasOnly(['totalStudyTime', 'lastDeletedPotId', 'lastDeletedLogId', 'completedPotsCount']) &&
+        isNonEmptyString(potId) &&
+        newValue('lastDeletedLogId', '') == '' &&
+        deletedInThisWrite(path) &&
+        newValue('totalStudyTime', 0) == oldValue('totalStudyTime', 0) - pot.get('potTotalStudyingTime', 0) &&
+        newValue('completedPotsCount', 0) == oldValue('completedPotsCount', 0) - completedDelta;
+    }
+
+    // users/{uid} 수정 중 화분 완료: 같은 쓰기에서 미완료 → 완료로 바뀌는 화분이 있을 때만 완료 수 +1 (정확히 1)
+    function userPotCompleted(userId) {
+      let potId = newValue('lastCompletedPotId', '');
+      let path = potPath(userId, potId);
+      return changedKeys().hasOnly(['completedPotsCount', 'lastCompletedPotId']) &&
+        isNonEmptyString(potId) &&
+        get(path).data.get('isCompleted', false) == false &&
+        getAfter(path).data.get('isCompleted', false) == true &&
+        newValue('completedPotsCount', 0) == oldValue('completedPotsCount', 0) + 1;
+    }
+
+    // users/{uid} 수정 중 위 검증이 없는 쓰기: 앱이 직접 바꾸는 프로필 필드만 허용한다 (#532)
+    //   nickname·isFirstLogin·consentedAt: completeFirstLogin (isFirstLogin·consentedAt 값은 firstLoginConsentValid가 검사, #661),
+    //   nickname·profileImg: updateProfile,
+    //   lastSelectedPotId: updateLastSelectedPot, activeSessionToken: updateSessionToken
+    // 그 외 필드는 모두 거부한다 (목록에 없는 새 필드도 거부)
+    //   - gold, item.*, dailyCheckThisMonth, unlockedProfileLevel: 서버(Cloud Functions, Admin SDK라 규칙 무관)만 쓴다
+    //     학습 보상(grantStudyReward), 출석(checkAttendance), 보너스 박스(openBonusBoxes), 해금 레벨(unlockProfileLevelOnPotLevelUp)
+    //   - 학습 시간·완료 수·학습 저장/완료/삭제/레벨업 표시 필드: 아래 batch 검증으로만 바꿀 수 있다
+    function userProfileFieldsOnly() {
+      return changedKeys().hasOnly(['nickname', 'profileImg', 'lastSelectedPotId', 'isFirstLogin', 'consentedAt', 'activeSessionToken']);
+    }
+
+    // 첫 로그인 완료와 필수 동의 (#661)
+    // 앱은 만 14세 이상·이용약관·개인정보처리방침 세 항목에 모두 동의해야 completeFirstLogin을 호출하고,
+    // 그 트랜잭션에서 isFirstLogin을 false로 바꾸면서 consentedAt에 서버 시각을 함께 쓴다
+    // - isFirstLogin은 true → false로만 바꿀 수 있고, 그 쓰기에서 consentedAt이 처음 생겨야 한다 (서버 시각)
+    // - consentedAt은 이 쓰기에서만 생기므로 첫 로그인 뒤에는 바꾸거나 지울 수 없다
+    // - isFirstLogin을 지우거나 다시 true로 바꾸는 쓰기도 거부한다 (앱에 그런 쓰기는 없다)
+    // isFirstLogin·consentedAt을 건드리지 않는 쓰기는 검사하지 않는다
+    function firstLoginConsentValid() {
+      return !changedKeys().hasAny(['isFirstLogin', 'consentedAt']) ||
+        (oldValue('isFirstLogin', null) == true &&
+          newValue('isFirstLogin', null) == false &&
+          !('consentedAt' in resource.data) &&
+          newValue('consentedAt', null) == request.time);
+    }
+
+    // 프로필 이미지 값 검사 (#602) — 해금한 레벨(unlockedProfileLevel) 이하의 이미지만 쓸 수 있다
+    // 앱은 프로필 편집 후보를 0..unlockedProfileLevel로만 보여주고(GetProfileImageLevelListUseCase),
+    // 고른 레벨을 숫자 문자열 "0"~"6"으로 저장한다 (MypageScreen의 level.toString())
+    // - 형식: 한 자리 "0"~"6"만 (정규식을 먼저 확인해 int() 변환 오류가 나지 않게 한다)
+    //   회원가입 값 ""과 예전 형식 "lv.N"은 새로 저장할 수 없다
+    // - unlockedProfileLevel은 서버(unlockProfileLevelOnPotLevelUp)만 올리고 내려가지 않는다
+    function isValidProfileImg(value, unlockedLevel) {
+      return value is string &&
+        value.matches('[0-6]') &&
+        int(value) <= unlockedLevel;
+    }
+
+    // users/{uid} 수정: profileImg를 바꿀 때만 검사한다 (#602)
+    // 바꾸지 않는 쓰기(닉네임만 변경, 세션 토큰, 화분 선택, batch 등)는 저장된 값이 ""·"lv.N"이어도 거부하지 않는다
+    // 필드를 지우는 쓰기는 값이 null이라 형식 검사에서 거부된다
+    // 해금 레벨 필드가 없는 예전 문서는 0으로 본다 (앱의 UserMapper도 null을 0으로 읽음)
+    function profileImgUnlockedIfChanged() {
+      return !changedKeys().hasAny(['profileImg']) ||
+        isValidProfileImg(newValue('profileImg', null), oldValue('unlockedProfileLevel', 0));
+    }
+
+    // users/{uid} 생성 (createUser): 앱의 User.create() 값만 허용한다 (#532)
+    // 재화·아이템·학습 시간·해금 레벨은 0, 출석은 기록 없음으로 시작하고, 그 외 필드(완료 수, 각 batch의 표시 필드 등)는 넣을 수 없다
+    // 값이 없는 필드는 0·없음으로 읽으므로 생략해도 된다
+    // 앱 UserDto·ItemDto·DailyCheckThisMonthDto에 필드를 추가하면 아래 hasOnly 목록에 없어서 회원가입(createUser)이 거부된다
+    // → DTO에 필드를 추가할 때 이 목록과 rules-test/test/rewardLock.test.js의 appNewUser()도 함께 수정한다
+    function isInitialUser() {
+      let data = request.resource.data;
+      let item = newValue('item', {});
+      let monthCheck = newValue('dailyCheckThisMonth', {});
+      return data.keys().hasOnly([
+          'nickname', 'profileImg', 'lastSelectedPotId', 'isFirstLogin', 'activeSessionToken',
+          'totalStudyTime', 'gold', 'item', 'dailyCheckThisMonth', 'unlockedProfileLevel'
+        ]) &&
+        // 첫 로그인(닉네임 설정·필수 동의) 전 상태로만 시작한다 (#661). 값이 없으면 앱이 첫 로그인 완료로 읽으므로 생략도 거부한다
+        newValue('isFirstLogin', null) == true &&
+        newValue('totalStudyTime', 0) == 0 &&
+        newValue('gold', 0) == 0 &&
+        newValue('unlockedProfileLevel', 0) == 0 &&
+        // 프로필 이미지는 선택 전 상태("")로만 시작한다 (#602). 이미지는 프로필 편집에서 해금 레벨 이하로 고른다
+        newValue('profileImg', '') == '' &&
+        item is map &&
+        item.keys().hasOnly(['heart', 'sun', 'water', 'fertilizer', 'nutrient', 'box']) &&
+        item.get('heart', 0) == 0 &&
+        item.get('sun', 0) == 0 &&
+        item.get('water', 0) == 0 &&
+        item.get('fertilizer', 0) == 0 &&
+        item.get('nutrient', 0) == 0 &&
+        item.get('box', 0) == 0 &&
+        monthCheck is map &&
+        monthCheck.keys().hasOnly(['count', 'lastCheckedAt', 'lastCheckedDate']) &&
+        monthCheck.get('count', 0) == 0 &&
+        monthCheck.get('lastCheckedAt', null) == null &&
+        monthCheck.get('lastCheckedDate', null) == null;
+    }
+
+    // users의 삭제 표시가 이 쓰기에서 (potId, logId)로 바뀌는지 — 쓰기 전에도 같은 값이면 users를 쓰지 않은 것
+    // (화분 삭제는 logId = '')
+    function userDeletionMarkedInThisWrite(userId, potId, logId) {
+      let before = get(userPath(userId)).data;
+      let after = getAfter(userPath(userId)).data;
+      return !(before.get('lastDeletedPotId', '') == potId && before.get('lastDeletedLogId', '') == logId) &&
+        after.get('lastDeletedPotId', '') == potId &&
+        after.get('lastDeletedLogId', '') == logId;
+    }
+
+    // logs/{logId} 삭제: 같은 쓰기에서 화분·유저의 학습 시간이 이 기록으로 줄어들어야 한다
+    // (차감량 검증은 potStudyLogDeleted, userStudyLogDeleted가 한다)
+    // 화분이 없으면 get이 실패해 거부된다 → 화분 삭제 후 남은 기록은 트리거가 지운다
+    function studyLogDeletedWithTotals(userId, potId, logId) {
+      return get(potPath(userId, potId)).data.get('lastDeletedLogId', '') != logId &&
+        getAfter(potPath(userId, potId)).data.get('lastDeletedLogId', '') == logId &&
+        userDeletionMarkedInThisWrite(userId, potId, logId);
+    }
+
+    // pots/{potId} 삭제: 같은 쓰기에서 유저의 학습 시간이 이 화분으로 줄어들어야 한다 (차감량 검증은 userPotDeleted)
+    // 이 화분의 기록을 지운 직후라 users 표시가 (potId, logId)여도, 화분 삭제는 logId = ''로 바꾸므로 구분된다
+    function potDeletedWithTotals(userId, potId) {
+      return userDeletionMarkedInThisWrite(userId, potId, '');
+    }
+
+    // ---------------------------------------------------------------------
+    // 화분 레벨업 검증 (#456)
+    // ---------------------------------------------------------------------
+    // 앱은 아래 2개를 batch 하나로 쓴다. 오프라인이면 기기 캐시에 먼저 반영되고 연결되면 전송된다.
+    //   - pots/{potId}: potLevel = 현재 레벨 + 1 (증가값이 아닌 정해진 값)
+    //   - users/{uid}:  item.* -= 레벨업 조건 표의 필요 개수 (FieldValue.increment), lastLevelUpPotId = potId
+    // 두 문서의 규칙이 서로를 확인한다.
+    //   - 화분 규칙(potLeveledUp): 같은 쓰기에서 유저의 레벨업 표시가 이 화분인지, 유저 아이템 변화(get → getAfter)가 조건 표와 같은지
+    //     (표시를 확인하지 않으면 같은 레벨 화분 여러 개가 같은 아이템 변화 하나로 함께 통과한다)
+    //   - 유저 규칙(userLeveledUpPot): 성장 아이템이 줄어드는 쓰기면, 같은 쓰기에서 표시한 화분의 레벨이 1 올라가는지
+    // 같은 레벨업이 두 번 도착하면(연타, 재전송) 두 번째의 화분 쓰기는 서버 레벨과 같은 값이라 바뀌는 것이 없다.
+    // 화분 쓰기 자체는 통과하지만 유저 규칙이 "레벨이 오르지 않았는데 아이템이 줄어듦"으로 거부한다
+    // → 두 단계 연속 상승·이중 차감이 생기지 않는다.
+    // 학습 시간 조건은 레벨업 시점에만 확인한다: 나중에 기록을 지워 시간이 조건 아래로 내려가도 오른 레벨은 유지한다
+    // 완료된 화분은 레벨업할 수 없다 (홈은 진행 중인 화분만 보여주고, 학습 저장(potStudySaved)도 완료 화분을 거부함)
+
+    // 최고 레벨 — 앱의 PotLevelConditions.table에 조건이 있는 마지막 레벨(5) + 1
+    function maxPotLevel() {
+      return 6;
+    }
+
+    // 레벨업 조건 표: 아래 두 함수의 [현재 레벨] 값이 다음 레벨로 올리는 조건이다
+    // 앱 domain/model/LevelUpCondition.kt의 PotLevelConditions.table(minHoursForLevelUp, requiredItems)과 같아야 한다.
+    // 값을 바꾸면 두 곳을 함께 수정한다 — rules-test/test/potLevelUp.test.js가 앱 파일을 읽어 레벨마다 경계값을 확인한다
+    function levelUpMinStudyMs(level) {
+      return [1, 5, 15, 30, 70, 150][level] * 60 * 60 * 1000;
+    }
+
+    function levelUpRequiredItems(level) {
+      return [
+        {'heart': 1},
+        {'sun': 3, 'water': 1, 'heart': 5},
+        {'water': 5, 'sun': 15, 'heart': 22},
+        {'fertilizer': 3, 'sun': 13, 'water': 4},
+        {'nutrient': 1, 'fertilizer': 10, 'sun': 17, 'heart': 30},
+        {'nutrient': 5, 'fertilizer': 10, 'water': 35, 'sun': 30, 'heart': 50}
+      ][level];
+    }
+
+    // 아이템 하나가 필요 개수만큼 정확히 줄었는지 (필요 없는 아이템은 그대로여야 함). 줄인 아이템은 0 이상으로 남아야 한다
+    function itemDeductedBy(before, after, required, key) {
+      let need = required.get(key, 0);
+      return after.get(key, 0) == before.get(key, 0) - need &&
+        (need == 0 || after.get(key, 0) >= 0);
+    }
+
+    // 성장 아이템 5종이 모두 조건 표대로 줄었는지 (box·gold는 레벨업과 무관해 확인하지 않음)
+    function itemsDeductedForLevelUp(userId, required) {
+      let before = get(userPath(userId)).data.get('item', {});
+      let after = getAfter(userPath(userId)).data.get('item', {});
+      return itemDeductedBy(before, after, required, 'heart') &&
+        itemDeductedBy(before, after, required, 'sun') &&
+        itemDeductedBy(before, after, required, 'water') &&
+        itemDeductedBy(before, after, required, 'fertilizer') &&
+        itemDeductedBy(before, after, required, 'nutrient');
+    }
+
+    // pots/{potId} 수정 중 레벨업: 레벨만 1 오르고, 학습 시간이 조건 이상이며, 같은 쓰기에서 아이템이 조건 표대로 줄어야 한다
+    // 아이템 변화는 batch 안의 모든 화분이 같은 유저 문서에서 보므로, 유저의 레벨업 표시가 이 화분일 때만 허용한다
+    // → batch 하나에서 레벨업할 수 있는 화분은 표시한 1개뿐 (같은 레벨 화분 여러 개를 아이템 한 번 차감으로 올리지 못함)
+    // 화분이 없으면 update 자체가 실패한다 (없는 화분)
+    function potLeveledUp(userId, potId) {
+      let level = oldValue('potLevel', 0);
+      return changedKeys().hasOnly(['potLevel']) &&
+        getAfter(userPath(userId)).data.get('lastLevelUpPotId', '') == potId &&
+        level is int &&
+        level >= 0 &&
+        level < maxPotLevel() &&
+        request.resource.data.potLevel == level + 1 &&
+        oldValue('isCompleted', false) == false &&
+        oldValue('potTotalStudyingTime', 0) >= levelUpMinStudyMs(level) &&
+        itemsDeductedForLevelUp(userId, levelUpRequiredItems(level));
+    }
+
+    // users/{uid} 수정 중 레벨업: 같은 쓰기에서 표시한 화분의 레벨이 1 올라가야 한다 (차감량 검증은 potLeveledUp)
+    // 표시 값이 이전과 같아도(같은 화분을 연속 레벨업) 화분 레벨 변화로 구분된다. 화분이 없으면 get이 실패해 거부된다
+    // item 안에서는 성장 아이템 5종만 바뀔 수 있다 — box와 목록에 없는 키는 그대로여야 한다 (#532)
+    // (potLeveledUp은 성장 아이템 5종만 확인하므로, 여기서 막지 않으면 레벨업 batch에 box 증가를 끼워 넣을 수 있다)
+    function userLeveledUpPot(userId) {
+      let potId = newValue('lastLevelUpPotId', '');
+      return changedKeys().hasOnly(['item', 'lastLevelUpPotId']) &&
+        newValue('item', {}).diff(oldValue('item', {})).affectedKeys()
+          .hasOnly(['heart', 'sun', 'water', 'fertilizer', 'nutrient']) &&
+        isNonEmptyString(potId) &&
+        getAfter(potPath(userId, potId)).data.get('potLevel', 0) ==
+          get(potPath(userId, potId)).data.get('potLevel', 0) + 1;
+    }
+
+    // 사용자 차단 문서 users/{userId}/blocks/{blockedUid} (#660) — BlockRemoteDataSourceImpl.blockUser
+    // - 자기 자신은 차단할 수 없다
+    // - 필드는 blockedUid(문서 ID와 같은 값)·nickname·profileImg(차단 목록 표시용, 차단 시점 값)·createdAt(서버 시각)만
+    //   blockedUid: 탈퇴할 때 deleteUserData가 collectionGroup('blocks')를 이 값으로 찾아 남의 차단 목록에서 지운다 (#779)
+    // - 표시용 값이라 실제 닉네임과 같은지는 검사하지 않는다. 길이는 예전 형식 값(profileImg "lv.N" 등)도 받도록 넉넉하게만 제한한다
+    // - 차단 대상의 users 문서가 있어야 한다 (#779): deleteUserData는 users/{uid}를 지운 뒤 차단 문서를 찾으므로,
+    //   그 전에 반영된 차단 문서는 그 조회에 잡히고, users 문서가 지워진 뒤 도착한 쓰기(오프라인 차단 동기화 등)는 여기서 거부된다
+    //   (규칙 평가와 쓰기 반영 사이에 그 조회가 끼는 경우는 미확인, #794)
+    function isValidBlock(userId, blockedUid) {
+      let data = request.resource.data;
+      return blockedUid != userId &&
+        data.keys().hasOnly(['blockedUid', 'nickname', 'profileImg', 'createdAt']) &&
+        data.keys().hasAll(['blockedUid', 'nickname', 'profileImg', 'createdAt']) &&
+        data.blockedUid == blockedUid &&
+        data.nickname is string && data.nickname.size() <= 50 &&
+        data.profileImg is string && data.profileImg.size() <= 10 &&
+        data.createdAt == request.time &&
+        exists(userPath(blockedUid));
+    }
+
+    match /users/{userId} {
+      allow read: if isUid(userId);
+      // 삭제 규칙 없음 = 거부: 회원탈퇴는 deleteAccount 함수(Admin SDK, 규칙 무관)가 처리한다 (#457)
+
+      // 생성: 앱은 빈 닉네임, isFirstLogin = true로 만든다 (createUser). 다른 사람 닉네임으로 만드는 것을 막는다
+      // 재화·아이템·학습 시간 등은 초기값만 (isInitialUser). 학습 저장(#453)·완료/삭제 표시(#455)·레벨업 표시(#456) 필드는 해당 batch로만 생긴다
+      allow create: if isUid(userId) &&
+        (newValue('nickname', '') == '' || ownsNicknameAfterWrite(request.resource.data.nickname)) &&
+        isInitialUser();
+
+      // 수정: nickname을 바꾸지 않는 쓰기(이미지, 세션 토큰, 화분 선택 등)는 닉네임 검사를 하지 않는다
+      // 일반 쓰기는 프로필 필드만 (userProfileFieldsOnly). gold·item·출석·해금 레벨은 서버만 쓴다 (#532)
+      // 학습 시간·완료 수는 학습 기록 저장(#453), 화분 완료·기록 삭제·화분 삭제(#455) batch에서만 바꿀 수 있다
+      // 성장 아이템(heart·sun·water·fertilizer·nutrient)을 줄이는 것은 화분 레벨업(#456) batch에서만 할 수 있다
+      // profileImg는 바꿀 때만 해금 레벨 이하인지 검사한다 (#602, profileImgUnlockedIfChanged)
+      // 첫 로그인 완료(isFirstLogin true → false)는 필수 동의 시각(consentedAt)과 함께만 할 수 있다 (#661, firstLoginConsentValid)
+      allow update: if isUid(userId) &&
+        (!changedKeys().hasAny(['nickname']) || ownsNicknameAfterWrite(request.resource.data.get('nickname', null))) &&
+        profileImgUnlockedIfChanged() &&
+        firstLoginConsentValid() &&
+        (userProfileFieldsOnly() ||
+          userStudySaved(userId) ||
+          userPotCompleted(userId) ||
+          userStudyLogDeleted(userId) ||
+          userPotDeleted(userId) ||
+          userLeveledUpPot(userId));
+
+      match /pots/{potsId} {
+        allow read: if isUid(userId);
+
+        // 삭제는 유저 학습 시간 차감과 같은 batch에서만 (#455). 하위 logs는 onPotDeleted 트리거가 지운다
+        allow delete: if isUid(userId) && potDeletedWithTotals(userId, potsId);
+
+        // 새 화분은 학습 시간 0, 레벨 0, 미완료로 시작한다 (앱의 PotDto는 lastStudiedAt·completedAt을 null로 함께 보낸다)
+        // 이름은 isValidPotName 기준 (#561)
+        allow create: if isUid(userId) &&
+          isValidPotName(newValue('name', null)) &&
+          newValue('potTotalStudyingTime', 0) == 0 &&
+          newValue('potLevel', 0) == 0 &&
+          newValue('lastStudiedAt', null) == null &&
+          newValue('isCompleted', false) == false &&
+          newValue('completedAt', null) == null &&
+          !request.resource.data.keys().hasAny(['lastStudySessionId', 'lastDeletedLogId']);
+
+        allow update: if isUid(userId) &&
+          (potRenamedOnly() ||
+            potStudySaved(userId, potsId) ||
+            potCompleted(userId, potsId) ||
+            potStudyLogDeleted(userId, potsId) ||
+            potLeveledUp(userId, potsId));
+
+        match /logs/{logsId} {
+          allow read: if isUid(userId);
+          // 기록 삭제는 화분·유저 학습 시간 차감과 같은 batch에서만 (#455). 보상 대기 중에 지워지면 트리거가 지급하지 않는다
+          allow delete: if isUid(userId) && studyLogDeletedWithTotals(userId, potsId, logsId);
+          allow create: if isUid(userId) && isValidNewStudyLog(userId, potsId, logsId);
+          allow update: if isUid(userId) && onlyRewardSeenMarked();
+        }
+      }
+
+      // 사용자 차단 (#660) — 본인만 읽고 쓴다. 다시 차단하면 같은 문서에 덮어쓴다(update)
+      // 회원탈퇴 시 deleteUserData의 recursiveDelete(users/{uid})가 함께 지운다
+      // 남이 탈퇴하면 남의 차단 목록에 있는 그 사용자의 문서도 deleteUserData가 blockedUid로 찾아 지운다 (#779)
+      match /blocks/{blockedUid} {
+        allow read, delete: if isUid(userId);
+        allow create, update: if isUid(userId) && isValidBlock(userId, blockedUid);
+      }
+    }
+
+    // 홈의 "쌓인 보상" 조회: collectionGroup('logs')를 uid로 걸러 읽는다 (#453)
+    // 읽기만 허용하고, 쓰기 규칙은 위 users/{userId}/pots/{potsId}/logs/{logsId} 한 곳에서만 관리한다
+    // (규칙은 하나라도 허용하면 허용되므로 여기에 쓰기를 두면 위 검증이 우회됨)
+    match /{path=**}/logs/{logId} {
+      allow read: if signedIn() && resource.data.get('uid', '') == request.auth.uid;
+    }
+
+    match /posts/{postId} {
+      function isPostAuthor() {
+        return isUid(resource.data.author.id);
+      }
+
+      allow read: if signedIn();
+
+      allow create: if signedIn() &&
+        request.resource.data.author.id == request.auth.uid &&
+        hasInitialModeration() &&
+        newValue('likeCount', 0) == 0 &&
+        newValue('commentCount', 0) == 0 &&
+        newValue('bookmarkCount', 0) == 0 &&
+        newValue('likedBy', []).size() == 0 &&
+        newValue('bookmarkedBy', []).size() == 0;
+
+      allow update: if signedIn() && (
+        // 작성자 수정: 본문 관련 필드만 (공유 게시글은 tag 없이 title/content/updatedAt만 보냄)
+        (isPostAuthor() && changedKeys().hasOnly(['title', 'content', 'tag', 'updatedAt'])) ||
+        // 좋아요: 본인 게시글에는 추가 불가, 해제는 허용 (예전 데이터 정리용)
+        (selfToggled('likedBy', 'likeCount') && (!isPostAuthor() || selfRemoved('likedBy'))) ||
+        selfToggled('bookmarkedBy', 'bookmarkCount') ||
+        // commentCount는 앱이 쓰지 않는다 — 댓글 생성·삭제 트리거(functions/index.js, Admin SDK라 규칙 무관)가 세어 저장 (#528)
+        // 신고: 작성자가 아닌 사용자가 신고 문서 생성과 함께 +1만 (#430 완료 후 클라이언트 쓰기 제거 예정)
+        (!isPostAuthor() && onlyCountChangedBy('reportCount', 1) && reportCreatedInSameWrite(postId))
+      );
+
+      allow delete: if signedIn() && isPostAuthor();
+
+      match /comments/{commentId} {
+        function isCommentAuthor() {
+          return isUid(resource.data.user.uid);
+        }
+
+        allow read: if signedIn();
+
+        // 게시글이 있어야 한다 (#528): 예전에는 같은 batch의 commentCount +1이 없는 게시글에서 실패해
+        // 삭제된 게시글에 댓글이 생기지 않았는데, 그 쓰기를 없애면서 규칙으로 막는다
+        allow create: if signedIn() &&
+          request.resource.data.user.uid == request.auth.uid &&
+          hasInitialModeration() &&
+          exists(/databases/$(database)/documents/posts/$(postId));
+
+        // 회원탈퇴 시 댓글 익명화(content·user 변경)는 deleteAccount 함수가 처리한다 (#457)
+        allow update: if signedIn() && (
+          (isCommentAuthor() && changedKeys().hasOnly(['content'])) ||
+          (!isCommentAuthor() && onlyCountChangedBy('reportCount', 1) && reportCreatedInSameWrite(commentId))
+        );
+
+        allow delete: if signedIn() && (
+          isCommentAuthor() ||
+          request.auth.uid == get(/databases/$(database)/documents/posts/$(postId)).data.author.id
+        );
+      }
+
+      // likes 하위 컬렉션(예전 좋아요 방식)은 규칙 없음 = 읽기·쓰기 모두 거부 (#457)
+      // 좋아요는 likedBy 배열을 쓴다. 앱은 이 컬렉션을 읽지도 쓰지도 않으며, 탈퇴 시 남은 예전 문서는 deleteAccount 함수가 지운다
+    }
+
+    // collectionGroup("comments") 쿼리 허용
+    // /{path=**} 와일드카드는 이 위치(최상위)에 있어야 동작함
+    // 쓰기 규칙은 /posts/{postId}/comments/{commentId} 한 곳에서만 관리한다
+    // (규칙은 하나라도 허용하면 허용되므로 여기에 쓰기를 두면 위 제한이 우회됨)
+    match /{path=**}/comments/{commentId} {
+      allow read: if signedIn();
+    }
+
+    match /activities/{activityId} {
+      allow read: if request.auth != null && (
+        request.auth.uid == resource.data.uid ||
+        (resource.data.targetId != '' &&
+         request.auth.uid == get(/databases/$(database)/documents/posts/$(resource.data.targetId)).data.author.id)
+      );
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.uid;
+      allow update: if request.auth != null && request.auth.uid == resource.data.uid;
+      allow delete: if request.auth != null && (
+        request.auth.uid == resource.data.uid ||
+        (resource.data.targetId != '' &&
+         request.auth.uid == get(/databases/$(database)/documents/posts/$(resource.data.targetId)).data.author.id)
+      );
+    }
+
+    match /Tags/{document=**} {
+      allow read: if request.auth != null;
+    }
+
+    // 앱 설정: 최소 지원 버전(minVersionCode)·업데이트 안내 문구(message) (#662)
+    // 스플래시에서 로그인 확인 전에 읽으므로 로그인하지 않아도 읽을 수 있다
+    // 공개해도 되는 값만 두는 문서라 config/app 하나만 연다 (다른 config 문서는 규칙 없음 = 거부)
+    // 쓰기 규칙 없음 = 거부 (값은 Firebase 콘솔에서만 바꾼다. 순서는 docs/FORCE_UPDATE.md)
+    match /config/app {
+      allow read: if true;
+    }
+
+    // "공부 중" 표시 (#525) — 앱은 문서 전체를 set으로 쓰고(StudyingRemoteDataSourceImpl.saveStudyingUser)
+    // updatedAt = serverTimestamp()를 함께 보낸다. 예약 함수(cleanUpStaleStudying)가 updatedAt이 오래된 문서를 지운다
+    function validStudyingUser() {
+      let data = request.resource.data;
+      let fields = ['nickname', 'profileImg', 'tag', 'studyingTime', 'updatedAt'];
+      return data.keys().hasAll(fields) &&
+        data.keys().hasOnly(fields) &&
+        data.nickname is string &&
+        data.profileImg is string &&
+        data.tag is string &&
+        data.studyingTime is int &&
+        data.studyingTime >= 0 &&
+        data.updatedAt == request.time;
+    }
+
+    match /studying/{studyingId} {
+      allow read: if signedIn();
+      allow create, update: if isUid(studyingId) && validStudyingUser();
+      allow delete: if isUid(studyingId);
+    }
+
+    // 신고·제보 입력값 상한 (#634) — 앱 입력 제한과 같은 값. 앱 상수를 바꾸면 여기도 함께 바꾼다
+    // size()는 앱의 String.length처럼 UTF-16 단위로 센다 (isValidPotName 주석, potName.test.js 참고)
+    // 신고 상세: CommunityDetailScreen의 limitLength(it, 200, ...)
+    function maxReportDetailLength() {
+      return 200;
+    }
+
+    // 제보 설명·재현 경로: DESCRIPTION_MAX_LENGTH(BugReportScreen·ImprovementSuggestionScreen),
+    // REPRODUCTION_STEPS_MAX_LENGTH(BugReportScreen)
+    function maxFeedbackTextLength() {
+      return 1000;
+    }
+
+    // 자동 수집 정보(deviceModel = Build.MODEL, androidVersion = SDK_INT, appVersion = versionName)는 앱 상수가 없어
+    // 정상 값보다 넉넉한 상한만 둔다
+    function maxFeedbackMetaLength() {
+      return 100;
+    }
+
+    // 선택 필드: 없거나 null이면 통과, 있으면 maxLength 이하 문자열
+    function isOptionalStringWithin(data, field, maxLength) {
+      let value = data.get(field, null);
+      return value == null || (value is string && value.size() <= maxLength);
+    }
+
+    // 문서 ID는 {신고자uid}_{대상id}로 고정 → 같은 대상 중복 신고는 같은 문서라 생성 불가
+    // 수정/삭제 규칙 없음 = 거부 (운영진은 콘솔에서 처리)
+    match /reports/{reportId} {
+      // 중복 신고 확인은 아직 없는 문서를 조회하므로 resource == null 허용
+      allow read: if signedIn() && (resource == null || resource.data.reporterId == request.auth.uid);
+      // reason은 앱의 ReportReason.firestoreKey 값만 허용 (사유를 추가하면 여기도 함께 추가)
+      // detail은 앱이 null(입력 없음)이나 문자열로 보낸다
+      allow create: if signedIn() &&
+        reportId == request.auth.uid + '_' + request.resource.data.targetId &&
+        request.resource.data.keys().hasOnly(['targetType', 'targetId', 'parentPostId', 'reporterId', 'reason', 'detail', 'createdAt', 'status']) &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.targetType in ['post', 'comment'] &&
+        request.resource.data.get('reason', null) in ['abuse', 'spam', 'inappropriate', 'copyright', 'other'] &&
+        isOptionalStringWithin(request.resource.data, 'detail', maxReportDetailLength()) &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.createdAt == request.time;
+    }
+
+    // 버그 제보·개선사항 제안: 본인 명의 생성만 허용
+    // 읽기/수정/삭제 규칙 없음 = 거부 (운영진은 콘솔에서 처리)
+    // 선택 필드(reproductionSteps, deviceModel, androidVersion)는 앱이 값이 없으면 키를 넣지 않는다 (Feedback.toFirestoreMap)
+    match /feedbacks/{feedbackId} {
+      allow create: if signedIn() &&
+        request.resource.data.keys().hasOnly(['type', 'reporterId', 'category', 'description', 'reproductionSteps', 'deviceModel', 'androidVersion', 'appVersion', 'createdAt', 'status']) &&
+        request.resource.data.keys().hasAll(['type', 'reporterId', 'category', 'description', 'appVersion', 'createdAt', 'status']) &&
+        request.resource.data.reporterId == request.auth.uid &&
+        (
+          (request.resource.data.type == 'bug' && request.resource.data.category in ['ui_bug', 'feature_error', 'other']) ||
+          (request.resource.data.type == 'improvement' && request.resource.data.category in ['ui_improvement', 'new_feature', 'convenience', 'other'])
+        ) &&
+        request.resource.data.description is string &&
+        request.resource.data.description.size() > 0 &&
+        request.resource.data.description.size() <= maxFeedbackTextLength() &&
+        isOptionalStringWithin(request.resource.data, 'reproductionSteps', maxFeedbackTextLength()) &&
+        isOptionalStringWithin(request.resource.data, 'deviceModel', maxFeedbackMetaLength()) &&
+        isOptionalStringWithin(request.resource.data, 'androidVersion', maxFeedbackMetaLength()) &&
+        request.resource.data.appVersion is string &&
+        request.resource.data.appVersion.size() <= maxFeedbackMetaLength() &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.createdAt == request.time;
+    }
+
+    // 닉네임 선점 문서: 소유자 uid를 함께 저장하고, 소유자만 삭제 가능
+    // 삭제는 소유자이면서, 쓰기 후 내 users 문서가 없거나 users.nickname이 그 닉네임이 아닐 때만 허용 (nicknameReleasedAfterWrite, #549)
+    // 이미 있는 문서에 set()하면 update로 평가되어 거부됨 (덮어쓰기 방지)
+    // 없는 문서 삭제는 허용 (users와 nicknames가 어긋나도 닉네임 변경이 막히지 않게)
+    // 회원탈퇴 시 닉네임 문서 삭제는 deleteAccount 함수가 처리한다 (#457)
+    // 형식 검사(isValidNickname)는 생성에만 적용 — 규칙 이전에 만들어진 형식 위반 문서도 삭제는 같은 조건으로 허용
+    match /nicknames/{nickname} {
+      allow read: if signedIn();
+      allow create: if signedIn() &&
+        request.resource.data.keys().hasOnly(['nickname', 'uid']) &&
+        request.resource.data.nickname == nickname &&
+        isValidNickname(nickname) &&
+        request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && (
+        resource == null ||
+        (resource.data.get('uid', '') == request.auth.uid && nicknameReleasedAfterWrite(nickname))
+      );
+    }
+  }
+}

@@ -16,3 +16,26 @@ local.properties
 # 파이어베이스
 app/google-services.json
 /.idea
+
+# 릴리스 서명 키 (#621) — 비밀번호는 local.properties에만 둔다
+*.jks
+*.keystore
+
+# 로그 파일
+*.log
+crash_real.txt
+logcat.txt
+
+# Kotlin 컴파일러 로그·캐시 (#651)
+.kotlin/
+
+# 웹사이트 법률 문서 HTML: 배포 직전에 docs/legal/*.md로 만든다 (#607, hosting/build-legal.mjs)
+hosting/public/privacy-policy.html
+hosting/public/terms.html
+hosting/public/account-deletion.html
+
+# Firebase CLI 배포 캐시: 배포한 PC에서만 쓰는 파일 해시 캐시라 레포에 올리지 않는다 (#715)
+.firebase/
+
+# Android Studio가 만드는 Gradle 데몬 JDK 설정: CI JDK와 맞추기 전까지 올리지 않는다 (#722)
+/gradle/gradle-daemon-jvm.properties

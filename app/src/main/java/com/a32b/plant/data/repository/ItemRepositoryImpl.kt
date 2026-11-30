@@ -1,0 +1,29 @@
+package com.a32b.plant.data.repository
+
+import android.util.Log
+import com.a32b.plant.core.util.safeRunCatching
+import com.a32b.plant.data.error.toFunctionsAppError
+import com.a32b.plant.data.mapper.toDomain
+import com.a32b.plant.data.source.remote.item.ItemRemoteDataSource
+import com.a32b.plant.domain.repository.ItemRepository
+import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.type.ItemType
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class ItemRepositoryImpl @Inject constructor(
+    private val itemRemoteDataSource: ItemRemoteDataSource
+): ItemRepository {
+
+    override suspend fun openBonusBoxes(boxCount: Int, requestId: String): Result<List<ItemType>> = safeRunCatching {
+        itemRemoteDataSource.openBonusBoxes(boxCount, requestId)
+    }.fold(
+        onSuccess = { Result.Success(it.toDomain()) },
+        onFailure = { e ->
+            Log.e("ItemRepository", "보너스 박스 열기 함수 호출 실패: ${e.message}", e)
+            // 박스 부족 등 서버가 보낸 안내 문구는 AppError.Custom으로, 오프라인은 AppError.Network로 바뀐다
+            Result.Failure(e.toFunctionsAppError())
+        }
+    )
+}

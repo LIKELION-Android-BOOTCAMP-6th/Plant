@@ -1,9 +1,44 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services")
-    kotlin("plugin.serialization") version "2.0.21"
+    id("com.google.firebase.crashlytics")
+
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt.android)
+    alias(libs.plugins.aboutlibraries.android)
+}
+
+// 릴리스 서명 값: local.properties를 먼저 보고, 없으면 같은 이름의 환경변수를 본다 (#621)
+// 값이 하나도 없으면(CI·팀원 PC) 서명을 생략해 디버그 빌드에는 영향이 없다
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingValue(key: String): String? =
+    (localProperties.getProperty(key) ?: System.getenv(key))?.takeIf { it.isNotBlank() }
+
+val releaseSigningKeys = listOf(
+    "RELEASE_STORE_FILE",
+    "RELEASE_STORE_PASSWORD",
+    "RELEASE_KEY_ALIAS",
+    "RELEASE_KEY_PASSWORD"
+)
+val releaseSigningValues = releaseSigningKeys.associateWith { signingValue(it) }
+// 상대 경로는 프로젝트 루트 기준
+val releaseStoreFile = releaseSigningValues["RELEASE_STORE_FILE"]?.let { rootProject.file(it) }
+val hasReleaseSigning = releaseSigningValues.values.all { it != null } && releaseStoreFile?.exists() == true
+
+if (!hasReleaseSigning && releaseSigningValues.values.any { it != null }) {
+    // 값은 출력하지 않고 빠진 키 이름만 알린다
+    val missing = releaseSigningValues.filterValues { it == null }.keys.toMutableList()
+    if (releaseStoreFile != null && !releaseStoreFile.exists()) missing += "RELEASE_STORE_FILE(파일 없음)"
+    logger.warn("릴리스 서명 설정이 불완전해 release 서명을 생략합니다. 확인할 항목: ${missing.joinToString()}")
 }
 
 android {
@@ -16,14 +51,31 @@ android {
         applicationId = "com.a32b.plant"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Crashlytics 수집 기본값은 끔. release에서만 켠다 (#622). 값은 AndroidManifest의 meta-data로 들어간다
+        // 빌드 타입마다 값이 있어야 매니페스트 병합이 되므로, 새 빌드 타입이 생겨도 깨지지 않게 기본값을 여기에 둔다
+        manifestPlaceholders["crashlyticsCollectionEnabled"] = false
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseSigningValues["RELEASE_STORE_PASSWORD"]
+                keyAlias = releaseSigningValues["RELEASE_KEY_ALIAS"]
+                keyPassword = releaseSigningValues["RELEASE_KEY_PASSWORD"]
+            }
+        }
     }
 
     buildTypes {
         release {
+            manifestPlaceholders["crashlyticsCollectionEnabled"] = true
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -40,6 +92,16 @@ android {
     }
     buildFeatures {
         compose = true
+        // 스플래시의 최소 지원 버전 확인에서 BuildConfig.VERSION_CODE를 읽는다 (#662)
+        buildConfig = true
+    }
+}
+
+// 오픈소스 라이선스 목록: 빌드할 때 의존성에서 res/raw/aboutlibraries.json을 자동 생성 (#637)
+aboutLibraries {
+    collect {
+        // 의존성이 아닌 항목(폰트)과 그 라이선스는 이 폴더의 libraries/, licenses/ JSON으로 직접 추가
+        configPath = file("aboutlibraries")
     }
 }
 
@@ -54,6 +116,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.foundation)
     testImplementation(libs.junit)
+    testImplementation(libs.coroutine.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -64,10 +127,11 @@ dependencies {
     //파이어베이스 버전 관리자 bom
     implementation (platform("com.google.firebase:firebase-bom:34.10.0"))
     implementation("com.google.firebase:firebase-analytics")
+    //크래시 수집 (#622)
+    implementation("com.google.firebase:firebase-crashlytics")
 
     //파이어베이스 인증(이메일/구글)
     implementation("com.google.firebase:firebase-auth")
-    implementation("com.google.android.gms:play-services-auth:21.2.0")
 
     //구글 로그인 최신 버전 후순위 개발로 미뤄둘 것 -> '주석 해제'
     implementation("androidx.credentials:credentials:1.3.0")
@@ -75,10 +139,12 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     ///파이어스토어
     implementation("com.google.firebase:firebase-firestore")
-    //realtime-database
-    implementation("com.google.firebase:firebase-database")
-    //fcm
-    implementation("com.google.firebase:firebase-messaging")
+    //function
+    implementation("com.google.firebase:firebase-functions")
+    //App Check (#608): release는 Play Integrity, debug는 디버그 제공자
+    //제공자 선택 코드는 src/release·src/debug의 AppCheckProvider.kt
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
 
     implementation(libs.compose.nav)
     implementation(libs.coroutine.core)
@@ -88,10 +154,11 @@ dependencies {
 
     implementation(libs.splashscreen)
 
-    implementation("androidx.compose.material:material-icons-extended")
-
-    //coil, AsyniImage
-    implementation("io.coil-kt:coil-compose:2.4.0")
-
     implementation(libs.datastore.preference)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.android.compiler)
+    implementation(libs.hilt.navigation.compose)
+    implementation(libs.konfetti.compose)
+    implementation(libs.aboutlibraries.compose.m3)
 }

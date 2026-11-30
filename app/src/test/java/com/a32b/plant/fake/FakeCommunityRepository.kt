@@ -1,0 +1,117 @@
+package com.a32b.plant.fake
+
+import com.a32b.plant.domain.model.Comment
+import com.a32b.plant.domain.model.CommunityActivity
+import com.a32b.plant.domain.model.Post
+import com.a32b.plant.domain.model.PostCreateResult
+import com.a32b.plant.domain.model.PostPage
+import com.a32b.plant.domain.model.SaveResult
+import com.a32b.plant.domain.model.Tag
+import com.a32b.plant.domain.repository.CommunityRepository
+import com.a32b.plant.domain.result.Result
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+
+/**
+ * 테스트 공용 [CommunityRepository]. '내 활동'의 조회와 게시글·좋아요·북마크 삭제에 쓰는 함수만 결과를 바꿀 수 있고,
+ * 나머지 함수(내 활동의 댓글 삭제에 쓰는 함수 포함)는 호출되면 실패한다.
+ * 게시글 상세·댓글 조회는 [postDetailResult]·[commentsResult]를 넣었을 때만 쓸 수 있다 (넣지 않으면 호출 시 실패).
+ * [deletePostGate]를 넣으면 게시글 삭제는 게이트가 완료될 때까지 끝나지 않는다 (응답 대기 재현).
+ * [pendingActivityTypes]에 넣은 유형은 내 활동 목록을 구독해도 목록이 오지 않는다 (탭 로딩 대기 재현).
+ * [endedActivityTypes]에 넣은 유형은 구독하면 목록을 보내지 않고 바로 끝난다 (실제 저장소가 구독 실패를 삼키고 끝내는 경우 재현).
+ * [activityDelayMillis]를 넣으면 내 활동 목록은 구독하고 그만큼 지난 뒤에 처음 온다 (느린 응답 재현, 테스트 시계 기준).
+ * 커뮤니티 목록의 페이지·태그·검색 전체 조회는 [postPageResult]·[tagsResult]·[allPostsResult]를 넣었을 때만 쓸 수 있다.
+ * [allPostsGate]·[postPageGate]를 넣으면 검색 전체 조회·페이지 조회는 게이트가 완료될 때까지 끝나지 않는다 (응답 대기 재현).
+ */
+class FakeCommunityRepository(
+    var isPostExistResult: Result<Boolean> = Result.Success(true),
+    var deletePostResult: Result<Unit> = Result.Success(Unit),
+    var removeLikeResult: Result<Int?> = Result.Success(0),
+    var removeBookmarkResult: Result<Int?> = Result.Success(0),
+    var deleteActivityResult: Result<Unit> = Result.Success(Unit),
+    var deletePostGate: CompletableDeferred<Unit>? = null,
+    var postDetailResult: Result<Post?>? = null,
+    var commentsResult: Result<List<Comment>>? = null,
+    val activities: MutableStateFlow<List<CommunityActivity>> = MutableStateFlow(emptyList()),
+    var pendingActivityTypes: Set<String> = emptySet(),
+    var postPageResult: Result<PostPage>? = null,
+    var tagsResult: Result<List<Tag>>? = null,
+    var allPostsResult: Result<List<Post>>? = null,
+    var allPostsGate: CompletableDeferred<Unit>? = null,
+    var postPageGate: CompletableDeferred<Unit>? = null,
+    var activityDelayMillis: Long = 0L,
+    var endedActivityTypes: Set<String> = emptySet()
+) : CommunityRepository {
+
+    val deletedPostIds = mutableListOf<String>()
+    val removedLikePostIds = mutableListOf<String>()
+    val removedBookmarkPostIds = mutableListOf<String>()
+    val deletedActivityIds = mutableListOf<String>()
+    /** 검색 전체 조회를 부른 조건 (부른 순서대로) */
+    val allPostsRequests = mutableListOf<AllPostsRequest>()
+
+    data class AllPostsRequest(val tagIds: List<String>, val sharedOnly: Boolean)
+
+    override suspend fun isPostExist(postId: String): Result<Boolean> = isPostExistResult
+
+    override suspend fun deletePost(postId: String, activityId: String): Result<Unit> {
+        deletedPostIds += postId
+        deletePostGate?.await()
+        return deletePostResult
+    }
+
+    override suspend fun removeLike(postId: String, uid: String): Result<Int?> {
+        removedLikePostIds += postId
+        return removeLikeResult
+    }
+
+    override suspend fun removeBookmark(postId: String, uid: String): Result<Int?> {
+        removedBookmarkPostIds += postId
+        return removeBookmarkResult
+    }
+
+    override suspend fun deleteActivity(activityId: String): Result<Unit> {
+        deletedActivityIds += activityId
+        return deleteActivityResult
+    }
+
+    override suspend fun loadPostPage(cursor: Long?, pageSize: Int, tagIds: List<String>, sharedOnly: Boolean): Result<PostPage> {
+        val result = postPageResult ?: unused()
+        postPageGate?.await()
+        return result
+    }
+    override suspend fun getAllPosts(tagIds: List<String>, sharedOnly: Boolean): Result<List<Post>> {
+        allPostsRequests += AllPostsRequest(tagIds, sharedOnly)
+        val result = allPostsResult ?: unused()
+        allPostsGate?.await()
+        return result
+    }
+    override suspend fun getPostDetail(postId: String): Result<Post?> = postDetailResult ?: unused()
+    override suspend fun getComments(postId: String): Result<List<Comment>> = commentsResult ?: unused()
+    override suspend fun getTags(): Result<List<Tag>> = tagsResult ?: unused()
+    override suspend fun savePost(post: Post, activity: CommunityActivity): Result<PostCreateResult> = unused()
+    override suspend fun updatePost(isShared: Boolean, postId: String, title: String, content: String?, tag: Tag?): Result<SaveResult> = unused()
+    override suspend fun toggleLike(postId: String, uid: String, title: String): Result<Boolean> = unused()
+    override suspend fun toggleBookmark(postId: String, uid: String, title: String): Result<Boolean> = unused()
+    override suspend fun addComment(postId: String, comment: Comment, activity: CommunityActivity): Result<Unit> = unused()
+    override suspend fun updateComment(postId: String, commentId: String, newContent: String, activityId: String): Result<SaveResult> = unused()
+    override suspend fun deleteComment(postId: String, commentId: String): Result<Boolean> = unused()
+    override fun observeActivity(selected: String): Flow<List<CommunityActivity>> =
+        if (selected in pendingActivityTypes) flow { awaitCancellation() }
+        else if (selected in endedActivityTypes) emptyFlow()
+        else flow {
+            delay(activityDelayMillis)
+            emitAll(activities.map { list -> list.filter { it.type == selected } })
+        }
+    override suspend fun deleteOrphanedActivity(activityId: String): Result<Unit> = unused()
+    override suspend fun findCommentItByActivityId(postId: String, activityId: String): Result<String?> = unused()
+
+    private fun unused(): Nothing = error("Unused")
+}

@@ -1,0 +1,193 @@
+package com.a32b.plant.presentation.feedback.viewmodel
+
+import android.content.ContextWrapper
+import com.a32b.plant.core.util.NETWORK_SLOW_MESSAGE
+import com.a32b.plant.domain.error.AppError
+import com.a32b.plant.domain.model.FeedbackSubmissionResult
+import com.a32b.plant.domain.model.User
+import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.session.SessionExpiredNotifier
+import com.a32b.plant.domain.session.SessionExpiredReason
+import com.a32b.plant.domain.type.BugCategory
+import com.a32b.plant.domain.usecase.feedback.CreateBugReportUseCase
+import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
+import com.a32b.plant.fake.FakeFeedbackRepository
+import com.a32b.plant.fake.FakeUserRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BugReportViewModelTest {
+    @Test
+    fun canSubmitRequiresCategoryNonBlankDescriptionAndNoLoading() {
+        assertFalse(BugReportUiState().canSubmit)
+        assertFalse(BugReportUiState(category = BugCategory.UI_BUG).canSubmit)
+        assertFalse(
+            BugReportUiState(
+                category = BugCategory.UI_BUG,
+                description = "   "
+            ).canSubmit
+        )
+        assertTrue(
+            BugReportUiState(
+                category = BugCategory.UI_BUG,
+                description = "문제"
+            ).canSubmit
+        )
+        assertFalse(
+            BugReportUiState(
+                category = BugCategory.UI_BUG,
+                description = "문제",
+                isLoading = true
+            ).canSubmit
+        )
+    }
+
+    @Test
+    fun rapidSubmitWhileLoadingCallsRepositoryOnceAndSavedNavigatesBack() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val gate = CompletableDeferred<Unit>()
+            val repository = FakeFeedbackRepository().apply {
+                onCreate = { gate.await() }
+            }
+            val viewModel = createViewModel(repository)
+            val events = collectEvents(viewModel)
+
+            assertEquals(1, repository.createFeedbackIdCalls)
+            viewModel.onCategoryChanged(BugCategory.UI_BUG)
+            viewModel.onDescriptionChanged("문제")
+            viewModel.submit()
+            viewModel.submit()
+            runCurrent()
+
+            assertEquals(1, repository.createCalls)
+            assertTrue(viewModel.uiState.value.isLoading)
+
+            gate.complete(Unit)
+            runCurrent()
+
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertEquals(
+                listOf(
+                    BugReportEvent.ShowToast("버그 제보가 접수되었어요."),
+                    BugReportEvent.NavigateBack
+                ),
+                events
+            )
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun immediateFailureKeepsInputAndAllowsRetryWithSameId() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val repository = FakeFeedbackRepository().apply {
+                results += Result.Failure(AppError.Permission())
+                results += Result.Success(FeedbackSubmissionResult.Saved)
+            }
+            val viewModel = createViewModel(repository)
+            val events = collectEvents(viewModel)
+            viewModel.onCategoryChanged(BugCategory.FEATURE_ERROR)
+            viewModel.onDescriptionChanged("버튼이 동작하지 않습니다.")
+
+            viewModel.submit()
+            runCurrent()
+
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertTrue(viewModel.uiState.value.canSubmit)
+            assertEquals("버튼이 동작하지 않습니다.", viewModel.uiState.value.description)
+            assertEquals(listOf(BugReportEvent.ShowToast(AppError.Permission().message)), events)
+
+            viewModel.submit()
+            runCurrent()
+
+            assertEquals(listOf("feedback-1", "feedback-1"), repository.submittedIds)
+            assertEquals(1, repository.createFeedbackIdCalls)
+            assertEquals(2, repository.createCalls)
+            assertEquals(
+                listOf(
+                    BugReportEvent.ShowToast("버그 제보가 접수되었어요."),
+                    BugReportEvent.NavigateBack
+                ),
+                events.takeLast(2)
+            )
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun pendingShowsNonSuccessToastClosesAndCannotResubmit() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val repository = FakeFeedbackRepository().apply {
+                results += Result.Success(FeedbackSubmissionResult.Pending)
+            }
+            val viewModel = createViewModel(repository)
+            val events = collectEvents(viewModel)
+            viewModel.onCategoryChanged(BugCategory.OTHER)
+            viewModel.onDescriptionChanged("화면이 멈춥니다.")
+
+            viewModel.submit()
+            runCurrent()
+
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertEquals(
+                listOf(
+                    BugReportEvent.ShowToast(NETWORK_SLOW_MESSAGE),
+                    BugReportEvent.NavigateBack
+                ),
+                events
+            )
+
+            viewModel.submit()
+            runCurrent()
+            assertEquals(1, repository.createCalls)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun createViewModel(repository: FakeFeedbackRepository): BugReportViewModel {
+        val userRepository = FakeUserRepository(User.create().copy(uid = "uid-1"))
+        val useCase = CreateBugReportUseCase(
+            feedbackRepository = repository,
+            ensureCurrentUserUseCase = EnsureCurrentUserUseCase(
+                userRepository,
+                object : SessionExpiredNotifier {
+                    override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
+                }
+            )
+        )
+        return BugReportViewModel(
+            createBugReportUseCase = useCase,
+            feedbackRepository = repository,
+            context = ContextWrapper(null)
+        )
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.collectEvents(
+        viewModel: BugReportViewModel
+    ): MutableList<BugReportEvent> {
+        val events = mutableListOf<BugReportEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.events.toList(events)
+        }
+        return events
+    }
+}
