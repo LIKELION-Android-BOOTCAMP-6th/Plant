@@ -10,7 +10,8 @@
 
 | 바뀌는 것 | 함께 확인할 곳 |
 |-----------|---------------|
-| 수집 항목·SDK 추가/설정 변경 | 처리방침(`docs/legal/privacy.md`), 이 문서 2절(데이터 보안), 4절(광고 ID) |
+| 수집 항목·SDK 추가/설정 변경 | 처리방침(`docs/legal/privacy.md`), 이 문서 2절(데이터 보안), 4절(광고 ID). 2절 답변이 바뀌면 Play Console 데이터 보안 양식도 다시 입력해 저장하고, "CSV 파일로 내보내기"로 2절 "콘솔 입력 기록"처럼 다시 대조한다 (2026-12-01부터 콘솔에 값이 저장되어 있음) |
+| release 빌드에서 R8(`isMinifyEnabled`)을 켬 | 5절 "가독화 파일 없음" 경고 기록. 매핑 파일 업로드(Play Console 또는 Crashlytics 매핑 업로드)를 함께 확인 |
 | SDK 추가·Firebase BoM 버전 변경 (광고 ID를 다시 수집하게 될 수 있음) | release 병합 매니페스트(`./gradlew :app:processReleaseMainManifest`, 결과 `app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml`)에 `AD_ID`·`ACCESS_ADSERVICES_*` 권한이 새로 생기지 않았는지, `AndroidManifest.xml`의 광고 ID 설정(#785)이 그대로인지 확인. 새 권한이 생기면 `tools:node="remove"`를 추가하고 4절 "광고 ID" 행 확인 |
 | Firebase BoM·Firebase SDK 버전 변경 | Firebase [Play 데이터 공개 안내](https://firebase.google.com/docs/android/play-data-disclosure)와 release 의존성을 다시 대조해 2절 "#781 확인 내용" 표 갱신 (예: `firebase-functions`가 끌어오는 `firebase-iid`가 빠지거나 바뀌면 처리방침 1절 사의 인스턴스 ID 토큰 문장 확인) |
 | 의존성 추가·버전 변경 (네이티브 라이브러리 `.so`가 새로 들어오거나 바뀔 수 있음), AGP 버전 변경 (번들 설정이 바뀔 수 있음) | 5절 "16KB 페이지 크기 지원"의 "다시 확인할 때" 절차대로 다시 확인 (#611) |
@@ -97,7 +98,7 @@ Plant is a study app where users grow a virtual plant with the time they spend s
 
 ### 수집 항목
 
-모든 항목: 수집함 / 공유 안 함 / 일시적 처리 아님. 같은 데이터 유형이 여러 줄이면 콘솔에서는 한 유형에 목적을 모두 고른다.
+모든 항목: 수집함 / 공유 안 함 / 일시적 처리 아님. 같은 데이터 유형이 여러 줄이면 콘솔에서는 한 유형에 목적을 모두 고른다. 필수/선택도 콘솔에서는 데이터 유형 단위로 고르므로, 한 유형 안에 필수인 데이터가 하나라도 있으면 그 유형은 "필수"다 (예: "기타 작업"의 좋아요·차단은 사용자가 할 때만 생기지만, 같은 유형의 학습 시간 때문에 "필수").
 
 | 콘솔 데이터 유형 | 앱의 데이터 | 목적 | 필수/선택 | 근거 |
 |------------------|-------------|------|----------|------|
@@ -110,12 +111,12 @@ Plant is a study app where users grow a virtual plant with the time they spend s
 | 앱 활동 > 기타 작업 (Other actions) | 가입 동의 기록, 가입·최근 로그인 시각 | 계정 관리 | 필수 | 처리방침 1절 가·다 |
 | 앱 활동 > 기타 사용자 제작 콘텐츠 (Other user-generated content) | 게시글·댓글(게시글에 공유한 학습 기록 포함), 학습 일지, 신고(대상·사유·상세 내용, 신고 일시·처리 상태 포함), 버그 제보·개선 제안(분류·내용·재현 방법, 작성 일시 포함) | 앱 기능, 분석 | 선택 (사용자가 쓸 때만 수집) | 처리방침 1절 다·라. 버그 제보·개선 제안은 콘솔의 "애널리틱스" 설명("앱 상태 모니터링, 버그 또는 비정상 종료의 진단 및 수정, 향후 성능 개선", 2026-12-01 콘솔 화면)에 맞아 분석도 고름 |
 | 앱 정보 및 성능 > 비정상 종료 로그 (Crash logs) | Crashlytics 오류 보고서 | 분석 | 필수 | 처리방침 1절 바 |
-| 앱 정보 및 성능 > 진단 (Diagnostics) | Crashlytics 오류 보고서의 기기 정보(제조사·모델, OS·앱 버전, CPU, 메모리·저장 공간 크기와 사용량, 배터리 잔량·충전 상태, 근접 센서, 루팅·에뮬레이터 여부), 사용 세션 정보(시작 시각, 기기·OS·앱 버전, 프로세스 정보. 오류가 없어도 새 세션마다 전송), 전송 환경 정보(네트워크 연결 종류, 언어 설정, 기기 빌드 정보), 버그 제보·개선 제안의 앱 버전, 버그 제보의 기기 모델·Android 버전, Analytics의 기기 정보(OS 버전·기기 모델·언어 설정) | 분석 | 필수 | 처리방침 1절 라·마·바. 기기 정보·세션·전송 환경 항목은 #709 정리(PR #718, 라이브러리 코드로 확인). 사용 세션 정보는 "기타 앱 성능 데이터"가 아니라 진단에 넣음(도움말의 진단 정의가 앱 성능 정보라 충분함, 2026-12-01 결정) |
+| 앱 정보 및 성능 > 진단 (Diagnostics) | Crashlytics 오류 보고서의 기기 정보(제조사·모델, OS·앱 버전, CPU, 메모리·저장 공간 크기와 사용량, 배터리 잔량·충전 상태, 근접 센서, 루팅·에뮬레이터 여부), 사용 세션 정보(시작 시각, 기기·OS·앱 버전, 프로세스 정보. 오류가 없어도 새 세션마다 전송), 전송 환경 정보(네트워크 연결 종류, 언어 설정, 기기 빌드 정보), 버그 제보·개선 제안의 앱 버전, 버그 제보의 기기 모델·Android 버전, Analytics의 기기 정보(OS 버전·기기 모델·언어 설정), Firebase 사용 환경 정보(기기 정보(OS 버전·이름·모델·브랜드·형태), 앱을 설치한 스토어, 앱에 포함된 Firebase 기능과 버전) | 분석 | 필수 | 처리방침 1절 라·마·바·사. 기기 정보·세션·전송 환경 항목은 #709 정리(PR #718, 라이브러리 코드로 확인). Firebase 사용 환경 정보는 Google이 Firebase 운영에 쓰고 이용자·기기 식별값과 연결하지 않는다고 처리방침 1절 사에 적었지만, 기기 정보가 들어 있어 이미 신고하는 이 유형에 함께 넣음. 처리방침 2절의 목적은 "Firebase 서비스 제공·유지·개선"이라 콘솔 목적 중 앱 성능 데이터 수집에 가장 가까운 "애널리틱스"로 둠 (2026-12-01 결정. 같은 날 처음에는 "넣지 않은 항목"에 두었다가 옮김, 콘솔 답변은 바뀌지 않음). 사용 세션 정보는 "기타 앱 성능 데이터"가 아니라 진단에 넣음(도움말의 진단 정의가 앱 성능 정보라 충분함, 2026-12-01 결정) |
 | 기기 또는 기타 ID (Device or other IDs) | 앱 인스턴스 ID, Firebase 설치 ID, Crashlytics 설치 식별자, Crashlytics 사용 세션 식별값 (광고 ID는 수집하지 않음, 4절 "광고 ID" 행) | 분석 | 필수 | 처리방침 1절 마·바, #709 정리(PR #718) |
 | 기기 또는 기타 ID | 로그인 세션 식별값 | 계정 관리 (다른 기기 로그인 시 이전 기기 로그아웃) | 필수 | 처리방침 1절 다 |
 | 기기 또는 기타 ID | Firebase 인스턴스 ID 토큰 (함수 호출 때 `Firebase-Instance-ID-Token` 헤더) | 앱 기능 (앱 서버 코드는 쓰지 않음) | 필수 | 처리방침 1절 사. 아래 "#781 확인 내용" |
 | 기기 또는 기타 ID | 앱 무결성 확인 정보 (App Check·Play Integrity 토큰, 기기 인증 정보) | 사기 예방, 보안, 규정 준수 | 필수 | 처리방침 1절 사. Play Integrity 데이터 보안 안내는 콘솔 유형을 정해 주지 않음. 기기 인증 토큰은 기기에 관련된 값이라 이 유형에 넣음 (2026-12-01 결정). 2026-11-30까지는 "기타 앱 성능 데이터" 후보였음 |
-| 위치 > 대략적인 위치 (Approximate location) | Analytics가 IP 주소 일부를 가린 값으로 추정한 위치. Crashlytics 전송 환경 정보의 통신사 국가·사업자 코드(MCC/MNC), 시간대, 국가 설정 | 분석 | 필수 | 처리방침 1절 마·바. 도움말 FAQ: IP 주소로 위치를 정하면 그 위치 유형으로 신고. 통신사 코드·시간대·국가는 나라 수준의 지역을 알 수 있는 값이라, 이미 신고하는 이 유형에 함께 넣음 (#709 문서의 "판단 필요" 항목, 2026-12-01 결정. 이 유형은 Analytics 때문에 어차피 신고하므로 넣어도 답변이 바뀌지 않음) |
+| 위치 > 대략적인 위치 (Approximate location) | Analytics가 IP 주소 일부를 가린 값으로 추정한 위치, Analytics의 국가 설정. Crashlytics 전송 환경 정보의 통신사 국가·사업자 코드(MCC/MNC), 시간대, 국가 설정 | 분석 | 필수 | 처리방침 1절 마·바. 도움말 FAQ: IP 주소로 위치를 정하면 그 위치 유형으로 신고. 통신사 코드·시간대·국가 설정은 나라 수준의 지역을 알 수 있는 값이라, 이미 신고하는 이 유형에 함께 넣음 (통신사 코드·시간대는 PR #718 본문 확인 목록에서 "양식 정의를 보고 판단"으로 남긴 항목이고, 국가 설정은 같은 이유로 함께 정함, 2026-12-01 결정. 이 유형은 Analytics 때문에 어차피 신고하므로 넣어도 답변이 바뀌지 않음) |
 
 ### 콘솔 입력 기록 (2026-12-01)
 
@@ -131,8 +132,7 @@ Plant is a study app where users grow a virtual plant with the time they spend s
 | 항목 | 이유 |
 |------|------|
 | 기기에만 저장되는 정보 (처리방침 1절 아) | 도움말의 "수집"은 기기 밖으로 보내는 것이라 해당 없음 |
-| IP 주소 (Authentication·Cloud Functions, 처리방침 1절 사) | 도움말: IP 주소 유형은 따로 없고 쓰는 방식대로 신고. 앱은 이 IP로 위치를 정하거나 기록하지 않고(코드: 앱·`functions/`에서 IP를 읽는 곳 없음), 서비스 제공자인 Firebase가 인증 보안·남용 방지에 씀. Analytics의 IP 기반 위치는 위 "대략적인 위치"로 신고함 (2026-12-01 결정) |
-| Firebase 사용 환경 정보 (처리방침 1절 사) | SDK 이름·버전·플랫폼 같은 라이브러리 정보이고, Firebase 안내상 이용자·기기 식별값과 연결하지 않음. 기기 정보 성격의 값은 위 "진단" 줄에 이미 넣었음 (2026-12-01 결정) |
+| IP 주소 (Authentication·Cloud Functions, 처리방침 1절 사) | 도움말: IP 주소 유형은 따로 없고 쓰는 방식대로 신고하며, IP로 위치를 정하면 위치 유형으로 신고. 앱 코드(앱·`functions/`)는 IP를 읽거나 위치를 정하지 않음(코드 검색). 서버 기능의 처리 기록(로그)에는 요청을 보낸 IP가 남을 수 있음(처리방침 1절 사 ※·3절 다, 기본 30일 보관) — 기록되므로 일시적 처리는 아니지만, IP에 맞는 데이터 유형이 없고 위치 추정 등 다른 유형의 용도로 쓰지 않아 신고할 유형이 없음. Firebase(서비스 제공자)는 인증 보안·남용 방지에 씀. Analytics의 IP 기반 위치는 위 "대략적인 위치"로 신고함 (2026-12-01 결정) |
 | Google 계정의 프로필 사진 주소 (처리방침 1절 가) | 도움말의 "사진"은 사진 파일이고, 이 값은 Google이 준 사진 주소(URL)이며 앱은 읽거나 표시하지 않음 (2026-12-01 결정). 사진 주소가 담긴 사용자 기록 자체는 위 이메일·이름·사용자 ID 줄로 신고됨 |
 | 사진·정확한 위치·연락처·금융 정보·메시지·파일 | 수집하지 않음 (프로필 사진 주소는 위 행 참고) |
 
@@ -146,10 +146,10 @@ Firebase [Play 데이터 공개 안내](https://firebase.google.com/docs/android
 | `firebase-functions` 22.1.0 | 함수 이름, IP 주소, FCM 토큰("collected independently of whether the app includes or uses the FCM SDK") | 1절 사. 앱에 `firebase-messaging`은 없지만 `firebase-functions`가 `firebase-iid` 21.1.0을 직접 끌어옴. 라이브러리 바이트코드에서 `FirebaseContextProvider`가 `FirebaseInstanceIdInternal.getToken()`을 읽고, `FirebaseFunctions`가 값이 있으면 `Firebase-Instance-ID-Token` 헤더로 보내는 것을 확인. 실기기(아래 "실기기 확인")에서 토큰 저장 파일이 없던 상태에서 함수를 한 번 부른 뒤 저장 파일에 토큰 항목이 생김 → 토큰이 없을 때의 호출에는 값이 없고, 발급이 끝난 뒤의 호출부터 실림(바이트코드 기준. 헤더 자체는 네트워크로 보지 않음). 함수 이름은 개인 정보가 아니라 제외 |
 | `firebase-appcheck-playintegrity` 19.0.2 (`firebase-appcheck` 19.0.2) | Firebase user agent, Play Integrity 무결성 토큰 | 1절 사. Play Integrity [데이터 보안 안내](https://developer.android.com/google/play/integrity/terms#data-safety)의 "Always collected" 항목 중 앱 정보, 라이선스 상태, 기기 인증 정보를 적음. 요청 값(`requestHash`·`nonce`)은 App Check가 만든 요청 값이라 제외. 환경 정보 선택 수집 항목은 앱이 켰는지 미확인이라 적지 않음. debug 빌드의 디버그 제공자는 출시 빌드에 없음 |
 | `firebase-firestore` 26.1.1 | Firebase user agent, 요청에 사용자 ID | 1절 사(사용 환경 정보). 사용자 ID는 1절 가 |
-| `firebase-analytics` 23.0.0 | Firebase 페이지에 표 없음 → [Analytics 도움말](https://support.google.com/analytics/answer/11582702): 앱 인스턴스 ID, 광고 ID, 일부 가린 IP로 추정한 대략적인 위치, 인앱 구매, 앱 수명 주기 이벤트, (설정 시) User-ID·Google 신호 계정 정보 | 1절 마에 대략적인 위치 추가. 광고 ID는 #785에서 수집을 끔(4절 "광고 ID" 행). 인앱 구매 없음(결제 SDK 없음), `setUserId` 호출 없음(코드 검색). Google 신호 사용 여부는 미확인 (Analytics 관리 화면에서 확인) |
+| `firebase-analytics` 23.0.0 | Firebase 페이지에 표 없음 → [Analytics 도움말](https://support.google.com/analytics/answer/11582702): 앱 인스턴스 ID, 광고 ID, 일부 가린 IP로 추정한 대략적인 위치, 인앱 구매, 앱 수명 주기 이벤트, (설정 시) User-ID·Google 신호 계정 정보 | 1절 마에 대략적인 위치 추가. 광고 ID는 #785에서 수집을 끔(4절 "광고 ID" 행). 인앱 구매 없음(결제 SDK 없음), `setUserId` 호출 없음(코드 검색). Google 신호는 꺼져 있음 (2026-12-01 확인, 6절 확인 목록) |
 | `firebase-crashlytics` 20.0.4, `firebase-sessions` 3.0.4, `firebase-installations` 19.1.0 | 처리방침 1절 바에 이미 반영. `firebase-installations`는 Firebase user agent도 수집 | Firebase user agent는 1절 사(사용 환경 정보, "로그인하기 전 앱을 실행할 때부터 전송될 수 있습니다"). 나머지는 변경 없음 |
 | `com.google.android.play:integrity` 1.4.0 (`firebase-appcheck-playintegrity`가 1.4.0, `firebase-auth`와 `recaptcha`가 1.3.0을 요청해 1.4.0으로 맞춰짐) | Firebase 안내에 별도 항목 없음. Play Integrity 데이터 보안 안내 기준 | 위 App Check 행과 같음 |
-| `com.google.android.recaptcha:recaptcha` 18.6.1 (`firebase-auth`가 끌어옴) | Firebase 안내 Authentication 절: reCAPTCHA Enterprise로 Authentication 흐름을 보호할 때 토큰 수집 | 적지 않음: 앱은 이메일·전화 인증이 없고 Google 로그인만 씀. 미확인: Firebase 콘솔 Authentication의 reCAPTCHA 설정(켜져 있으면 처리방침 1절 사·2절·9절, 계정 삭제 안내 3절 다, 개정 이력을 함께 고침) |
+| `com.google.android.recaptcha:recaptcha` 18.6.1 (`firebase-auth`가 끌어옴) | Firebase 안내 Authentication 절: reCAPTCHA Enterprise로 Authentication 흐름을 보호할 때 토큰 수집 | 적지 않음: 앱은 이메일·전화 인증이 없고 Google 로그인만 씀. Firebase 콘솔 Authentication의 reCAPTCHA(Fraud Defense)는 구성되지 않은 것으로 판단 (2026-12-01, 6절 확인 목록). 나중에 켜면 처리방침 1절 사·2절·9절, 계정 삭제 안내 3절 다, 개정 이력을 함께 고침 |
 | `firebase-iid` 21.1.0 (`firebase-functions`가 끌어옴) | Firebase 안내에 별도 항목 없음 | 위 `firebase-functions` 행의 인스턴스 ID 토큰 출처 |
 | `firebase-messaging` | — | release 의존성에 없음 |
 | `firebase-appcheck-debug` | — | `debugImplementation`이라 release에 없음 |
@@ -203,8 +203,8 @@ Google 계정 이름·사진 주소: 앱 코드는 읽지 않음(코드: `displa
 - 올릴 파일: #621 서명 AAB
   - 2026-12-01 결정: 내부 테스트에 올린 versionCode 2(main `3d6c6e9e`)를 비공개 테스트 - Alpha 트랙에도 쓴다. `git log 3d6c6e9e..develop -- app/` 결과가 비어 있어(2026-12-01) 새로 만들 이유가 없음. 콘솔에서 Alpha 트랙 "새 버전 만들기" → "라이브러리에서 추가"로 versionCode 2를 고른다
   - 2026-12-01 Alpha 버전 만들기: App Bundle `2 (1.0.0)`(API 26 이상, 타겟 SDK 36), 출시 노트 ko-KR 3줄(첫 버전 안내, 주요 기능, "마이페이지 > 버그 제보"). 미리보기의 경고 1개는 "가독화(deobfuscation) 파일 없음"인데, release가 `isMinifyEnabled = false`(`app/build.gradle.kts`)라 난독화된 코드가 없어 올릴 매핑 파일이 없으므로 무시함. 나중에 R8을 켜면 매핑 파일 업로드(또는 Crashlytics 매핑 업로드)를 함께 확인
-  - 2026-12-01 검토 제출: 게시 개요에서 "검토를 위해 변경사항 14개 제출" (비공개 테스트 - Alpha 6개: `2 (1.0.0)` 전체 출시·대한민국·프로덕션과 동기화 해제·트랙 다시 시작·테스터 목록·의견 이메일 / 기본 스토어 등록정보 ko-KR / 앱 콘텐츠 6개: 콘텐츠 등급·타겟층·처리방침 URL·광고·데이터 보안·건강 앱 / 앱 카테고리 "생산성". 게시되지 않은 제출 내용: 로그인 세부정보·광고 ID·정부 앱·금융 기능·포그라운드 서비스). 관리형 게시는 꺼 둠(통과하면 바로 게시). 제출 직후 "빠른 검사 실행 중", 그 뒤 검토 중. 심사 결과는 아직 없음
-  - 포그라운드 서비스 영상(1절 "녹화 기록", `4f3d5f28`)과 비교: `4f3d5f28..3d6c6e9e`의 1절 비교 경로 변경은 버튼 글자 스타일(#825 `bodySmall`·`bodyMedium` → `titleSmall`·`titleMedium`), 학습 화면 위 여백 배치(#847), 홈 레벨업 진행도 줄(#843)·출석·레벨업 창 문구(#804·#805)뿐. 영상에 나오는 버튼·창·알림 문구와 서비스 시작·중지 동작은 그대로라 다시 찍지 않음 (2026-12-01, diff로 확인)
+  - 2026-12-01 검토 제출: 게시 개요에서 "검토를 위해 변경사항 14개 제출" (비공개 테스트 - Alpha 6개: `2 (1.0.0)` 전체 출시·대한민국·프로덕션과 동기화 해제·트랙 다시 시작·테스터 목록·의견 이메일 / 기본 스토어 등록정보 ko-KR / 앱 콘텐츠 6개: 콘텐츠 등급·타겟층·처리방침 URL·광고·데이터 보안·건강 앱 / 앱 카테고리 "생산성". 게시되지 않은 제출 내용: 로그인 세부정보·광고 ID·정부 앱·금융 기능·포그라운드 서비스). 관리형 게시는 꺼 둠(통과하면 바로 게시). 제출 직후 게시 개요가 "검토 중인 변경사항"으로 바뀌고 그 안에 "일반적으로 발견되는 문제에 대한 빠른 검사 실행 중(최대 12분 남음)"이 표시됨. 심사 결과는 아직 없음
+  - 포그라운드 서비스 영상(1절 "녹화 기록", `4f3d5f28`)과 비교: `4f3d5f28..3d6c6e9e`에서 1절 비교 경로와, 경로 밖이지만 영상에 나오는 종료 확인 창(`presentation/core/component/ConfirmDialog.kt`)의 변경은 글자 스타일(#825, 버튼 글자와 일부 화면 글자의 typography 변경), 학습 화면 위 여백 배치(#847), 홈 업그레이드 진행도 줄(#843), 출석·레벨업 창 안내 줄 삭제(#804·#805)뿐. 출석·레벨업 창은 영상 장면에 없고, 영상에 나오는 화면 문구(`strings.xml` 포함)·알림·서비스 시작·중지 동작은 그대로라 다시 찍지 않음 (2026-12-01, diff로 확인)
 
 ### 16KB 페이지 크기 지원 (#611)
 
@@ -237,11 +237,11 @@ Google Play는 targetSdk 35 이상인 앱에 64비트 기기에서의 16KB 메�
 - [x] 계정 삭제 안내 페이지가 배포되어 로그인 없이 열린다 (2026-11-26 배포 확인, #632. 2026-11-30 로그인 없이 받은 `account-deletion.html`이 HTTP 200이고 develop 빌드와 같음)
 - [x] 운영 Firestore에 `users/{uid}/blocks` 규칙이 배포되어 있다 (사용자 차단 설명 전에) (지금 운영 규칙은 2026-11-27 #779 배포본. 2026-11-30 운영 규칙이 develop `firestore.rules`와 같음)
 - [x] 2절의 "(분류 미확인)"·"(목적 미확인)"·"미확인" 줄(IP 주소, 앱 무결성 확인 정보, Firebase 인스턴스 ID 토큰, Firebase 사용 환경 정보, Google 계정 프로필 사진 주소, Google 계정 이름의 목적 등)을 콘솔 도움말로 확인해 정했다 (괄호 안 항목은 #781에서 정하지 못하고 넘긴 것) (2026-12-01: 도움말 answer 10787469 기준으로 2절 "도움말 기준"·"수집 항목"·"넣지 않은 항목"에 정함)
-- [x] Firebase 콘솔 Authentication의 reCAPTCHA 설정이 꺼져 있다 (켜져 있으면 2절 "#781 확인 내용" `recaptcha` 행대로 처리방침 등을 먼저 고침) (2026-12-01: Authentication > 설정 > 사기 예방 > Fraud Defense 화면이 "먼저 reCAPTCHA를 설정하여 사이트 키를 만든 다음 여기로 돌아와 이 기능을 구성해야 합니다"로 나와, reCAPTCHA 사이트 키가 없어 구성되지 않은 상태. 2절 `recaptcha` 행의 "적지 않음" 유지)
+- [x] Firebase 콘솔 Authentication의 reCAPTCHA 설정이 꺼져 있다 (켜져 있으면 2절 "#781 확인 내용" `recaptcha` 행대로 처리방침 등을 먼저 고침) (2026-12-01: Authentication > 설정 > 사기 예방 > Fraud Defense 화면이 "먼저 reCAPTCHA를 설정하여 사이트 키를 만든 다음 여기로 돌아와 이 기능을 구성해야 합니다"로 나와 구성되지 않은 것으로 판단 (reCAPTCHA 키 목록은 직접 보지 않음). 2절 `recaptcha` 행의 "적지 않음" 유지)
 - [x] Google Analytics 관리 > 데이터 수집의 Google 신호(Google signals)가 꺼져 있다 (켜져 있으면 처리방침 1절 마를 먼저 고침. 2절 "#781 확인 내용" `firebase-analytics` 행) (2026-12-01: GA 속성 plant-82b09 > 관리 > 데이터 수집 및 수정 > 데이터 수집에서 "Google 신호 데이터 수집"에 켜는 "사용" 버튼만 보여 꺼진 상태)
 - [x] 최신 처리방침(#779·#785 반영본, 2026년 11월 27일 시행)이 배포되어 있다 (2026-11-27 Hosting 배포. 2026-11-30 운영 `privacy-policy.html`이 develop 빌드와 같음)
 - [x] 배포된 처리방침과 데이터 보안 답변의 항목이 같다 (데이터 보안 양식 입력 때 대조) (2026-12-01, 2절 "콘솔 입력 기록")
-- [x] 광고 ID 선언을 "사용 안 함"으로 바꾸기 전에, 광고 ID 수집을 끈 AAB(#785)를 올렸다 (4절 "광고 ID" 행) (2026-11-30: Play에 올린 versionCode 2(#777, main `3d6c6e9e`, PR #795 포함. `docs/API_KEY_OAUTH.md` "다시 볼 때")를 Play 스토어로 설치한 SM-F711N(Android 15, 설치 시각 19:41)에서 요청 권한에 `AD_ID`·`ACCESS_ADSERVICES_*`가 없고, 20:54 Analytics 업로드 묶음 1개의 `resettable_device_id`가 빈 값(`app_instance_id`는 있음)임을 FA 로그로 확인. 그 뒤 콘솔 광고 ID 선언을 "아니요"로 저장. 그전에 콘솔에 저장되어 있던 값은 미확인. 데이터 보안 양식은 아직 입력 전이라 광고 ID를 뺄 것이 없고, 입력할 때 2절대로 광고 ID를 넣지 않는다)
+- [x] 광고 ID 선언을 "사용 안 함"으로 바꾸기 전에, 광고 ID 수집을 끈 AAB(#785)를 올렸다 (4절 "광고 ID" 행) (2026-11-30: Play에 올린 versionCode 2(#777, main `3d6c6e9e`, PR #795 포함. `docs/API_KEY_OAUTH.md` "다시 볼 때")를 Play 스토어로 설치한 SM-F711N(Android 15, 설치 시각 19:41)에서 요청 권한에 `AD_ID`·`ACCESS_ADSERVICES_*`가 없고, 20:54 Analytics 업로드 묶음 1개의 `resettable_device_id`가 빈 값(`app_instance_id`는 있음)임을 FA 로그로 확인. 그 뒤 콘솔 광고 ID 선언을 "아니요"로 저장. 그전에 콘솔에 저장되어 있던 값은 미확인. 데이터 보안 양식은 아직 입력 전이라 광고 ID를 뺄 것이 없고, 입력할 때 2절대로 광고 ID를 넣지 않는다. 2026-12-01 입력함: "기기 또는 기타 ID"에 광고 ID 없음, 2절 "콘솔 입력 기록")
 - [x] 포그라운드 서비스 영상 링크가 로그인 없이 열린다 (2026-11-27, 1절 "녹화 기록")
 - [x] #781(IP 주소·App Check 토큰의 처리방침 반영)이 끝났다 (데이터 보안 양식 입력 전에) (2026-11-26 닫힘, PR #790. 반영한 문장이 운영 처리방침(11월 27일 시행본)에 들어 있음을 2026-11-30 확인)
 - [x] #778(메일로 받은 삭제 요청 처리 도구)이 준비되어 있다 (처리방침 9절이 2026년 11월 21일 시행본부터 가입을 마치지 않은 계정의 메일 삭제 요청을 안내하고, 11월 26일 시행본은 4절·6절에서 앱 없이 삭제하려는 경우까지 넓히며, 계정 삭제 URL을 등록하면 더 늘어남) (2026-11-26 닫힘, PR #789: `functions/scripts/deleteAccountByEmail.js`, 절차 `docs/ACCOUNT_DELETION_REQUEST.md`. 운영 서버에서 실행한 기록은 없음 (`docs/ACCOUNT_DELETION_REQUEST.md` 1절, 2026-11-30 기준))
