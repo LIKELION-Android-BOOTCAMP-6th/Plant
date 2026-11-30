@@ -88,6 +88,9 @@ import com.a32b.plant.presentation.studying.viewmodel.StudyingEvent
 import com.a32b.plant.presentation.studying.viewmodel.StudyingViewModel
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 
+// 스크롤 영역 위 끝과 상태바 사이 틈 — 스크롤한 내용이 상태바 아래 경계보다 이만큼 아래에서 잘림 (#847)
+private val SCROLL_TOP_GAP = 8.dp
+
 @Composable
 fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = hiltViewModel()) {
 
@@ -185,7 +188,9 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
         ) {
             // 내용이 화면보다 길면 스크롤 (#673)
             // 최소 높이를 화면 높이로 잡아, 내용이 짧을 때는 weight 여백이 남은 공간을 채워 사용자 카드가 지금처럼 맨 아래에 붙음
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // 상단바가 없어서, 스크롤한 내용이 상태바 아이콘 바로 밑에서 잘리면 아이콘 뒤로 지나가는 것처럼 보임 (#847)
+            // 맨 위 여백 중 일부를 스크롤 영역 밖에 둬서 아이콘과 틈을 두고 잘리게 함. 스크롤 전 위 여백(합 40dp)은 그대로
+            BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(top = SCROLL_TOP_GAP)) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -194,7 +199,7 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
 
-                    Spacer(modifier = Modifier.height(40.dp))
+                    Spacer(modifier = Modifier.height(40.dp - SCROLL_TOP_GAP))
                     StudyStatusBadge(uiState.tag, uiState.title)
 
                     if (!uiState.isLocalSaved) {
