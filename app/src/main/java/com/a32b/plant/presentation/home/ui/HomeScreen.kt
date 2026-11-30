@@ -796,21 +796,11 @@ fun MainPlantCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "업그레이드 진행도",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondary
-                        )
-                        Text(
-                            text = levelUpProgressText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondary,
-                        )
-                    }
+                    // 한 줄에 안 들어가면 진행 값을 통째로 다음 줄로 내린다 (#843)
+                    LevelUpProgressHeader(
+                        progressText = levelUpProgressText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Spacer(modifier = Modifier.height(4.dp.compactIf(compact)))
                     LinearProgressIndicator(
                         progress = { levelUpProgress },
