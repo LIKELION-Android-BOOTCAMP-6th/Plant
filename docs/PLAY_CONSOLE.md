@@ -187,7 +187,9 @@ targetSdk 35 이상인 앱은 16KB 메모리 페이지 크기를 지원해야 �
 | 번들 설정의 네이티브 라이브러리 처리 | 압축 안 함 + 16KB 정렬 (`BundleConfig.pb`의 `optimizations.uncompress_native_libraries`가 `enabled = 1`, `alignment = 2`. bundletool 1.18.3 클래스에서 2가 `PAGE_ALIGNMENT_16K_VALUE`) | AAB의 `BundleConfig.pb`를 protobuf로 읽고, `javap -constants`로 bundletool의 `Config$UncompressNativeLibraries$PageAlignment` 값 확인 |
 
 - 결론: 로컬 기준으로는 16KB 미지원 `.so`가 없다. 라이브러리 버전을 올릴 필요 없음
-- 미확인: Play Console **앱 번들 탐색기**의 16KB 표시 (Play가 만든 APK 기준 최종 확인은 콘솔에서만 가능). bundletool로 APK를 직접 만들어 `zipalign -c -P 16`으로 보는 검사는 이 PC의 bundletool이 실행용 jar가 아니라 하지 않음
+- Play Console 확인 (2026-11-30): 내부 테스트에 올린 versionCode 2 번들의 **메모리 페이지 크기**가 "16KB 지원"으로 표시됨. 위치: 테스트 및 출시 > 최신 버전 및 번들 > 최신 App Bundle 표에서 버전 코드 줄의 화살표(→) > 세부정보
+  - 콘솔 안내 문구: Google이 감지할 수 없는 라이브러리를 쓰거나 코드가 특정 페이지 크기를 가정하면 여전히 오류가 날 수 있음. 이 앱은 위 표의 `.so` 2종 외에 네이티브 코드가 없다
+- 하지 않은 검사: bundletool로 APK를 직접 만들어 `zipalign -c -P 16`으로 보는 검사 (이 PC의 bundletool이 실행용 jar가 아님). 콘솔 표시로 대신함
 - 다시 확인할 때: 의존성을 추가하거나 버전을 올리면 위 표의 `unzip -l`로 `.so` 목록을 다시 보고, 새로 생긴 `.so`가 있으면 `llvm-readelf -lW`로 `LOAD` 정렬이 `0x4000` 이상인지 확인한다
 
 ## 6. 입력 전 확인 목록
@@ -205,5 +207,5 @@ targetSdk 35 이상인 앱은 16KB 메모리 페이지 크기를 지원해야 �
 - [x] #778(메일로 받은 삭제 요청 처리 도구)이 준비되어 있다 (처리방침 9절이 2026년 11월 21일 시행본부터 가입을 마치지 않은 계정의 메일 삭제 요청을 안내하고, 11월 26일 시행본은 4절·6절에서 앱 없이 삭제하려는 경우까지 넓히며, 계정 삭제 URL을 등록하면 더 늘어남) (2026-11-26 닫힘, PR #789: `functions/scripts/deleteAccountByEmail.js`, 절차 `docs/ACCOUNT_DELETION_REQUEST.md`. 운영 서버에서 실행한 기록은 없음 (`docs/ACCOUNT_DELETION_REQUEST.md` 1절, 2026-11-30 기준))
 - [x] 계정 삭제 안내 페이지에 스토어 등록 정보의 앱 이름 또는 개발자 이름이 나온다 (Play 계정 삭제 요구사항 도움말(answer 13327111)은 웹 링크가 스토어 등록정보에 보이는 앱 이름이나 개발자 이름 중 하나를 언급하면 된다고 함, 2026-11-30 원문 확인) (2026-11-30: 앱 이름은 둘 다 `Plant`(#786, `docs/PLAY_STORE_LISTING.md` "앱 이름"). 개발자 이름은 안내 페이지 4절이 "김태환 (taehwan-dev)"이고, 스토어에 보이는 개발자 이름은 미확인(Play Console 첫 화면 머리글의 계정 이름은 "zickk"))
 - [x] #779(탈퇴 시 다른 이용자의 차단 목록에 있는 내 기록 삭제)의 함수·색인·규칙이 운영에 배포되어 있다 (처리방침·계정 삭제 안내 11월 27일 시행본이 "탈퇴 시 삭제"로 안내함) (함수·규칙은 2026-11-27 배포, 색인은 배포 시각을 조회하지 않음. 2026-11-30 확인: 운영 `deleteAccount` 갱신 시각이 PR #794 머지 뒤(2026-11-27 01:22 KST)이고 그 뒤 `functions/accountDeletion.js`와 `functions/index.js`의 `deleteAccount` 변경 없음(배포된 소스와 직접 비교하지는 않음), `blocks`의 `blockedUid` 컬렉션 그룹 색인 READY, 운영 규칙이 develop과 같음)
-- [ ] 올린 AAB가 앱 번들 탐색기에서 16KB 페이지 크기 경고 없이 표시된다 (#611. 로컬 검사는 2026-11-30 경고 없음, 5절 "16KB 페이지 크기 지원")
+- [x] 올린 AAB가 앱 번들 탐색기에서 16KB 페이지 크기 경고 없이 표시된다 (#611. 2026-11-30 versionCode 2 번들 "16KB 지원" 확인, 5절 "16KB 페이지 크기 지원". AAB를 새로 올리면 그 버전으로 다시 확인)
 - [ ] #779의 앱 변경(차단할 때 `blockedUid`를 함께 저장)이 Play에 올라가 있다 (#777에서 main으로 만드는 AAB부터. 지금 main에는 차단 기능(#660)부터 없음)
