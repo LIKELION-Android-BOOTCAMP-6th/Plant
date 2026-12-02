@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
  * 홈 메인카드 배치 확인 (#680)
  * - 카드가 늘어나면 버튼 묶음은 카드 바닥에 붙고, 이미지는 이미지 영역(이름 아래 ~ "오늘 학습 시간" 위) 가운데에 온다
  * - 카드를 최소 높이(minIntrinsicHeight)로 줘도 버튼이 카드 밖으로 잘리지 않는다
- * 실제 화면의 카드 높이는 HomeBodyLayout이 정하지만(private), 여기서는 카드 높이를 직접 정해 MainPlantCard만 확인한다
+ * 실제 화면의 카드 높이는 HomeBodyLayout이 정하지만, 여기서는 카드 높이를 직접 정해 MainPlantCard만 확인한다
  */
 @RunWith(AndroidJUnit4::class)
 class MainPlantCardLayoutTest {
