@@ -119,7 +119,7 @@ class HomeBodyLayoutModeSwitchTest {
         assertEquals("배치된 \"$RECORD_TEXT\"는 하나", 1, nodes.count { it.layoutInfo.isPlaced })
     }
 
-    /** 배치된 "공부 기록" 버튼이 본문 영역 안에 있는지 (바깥 스크롤 없이 한 화면에 들어감) */
+    /** 배치된 "공부 기록" 버튼 아래쪽이 본문 영역을 넘지 않는지 (아이템박스는 보지 않음) */
     private fun assertRecordButtonInsideBody() {
         val body = composeRule.onNodeWithTag(BODY_TAG).getUnclippedBoundsInRoot()
         val placed = recordNodes().single { it.layoutInfo.isPlaced }
@@ -185,15 +185,16 @@ class HomeBodyLayoutModeSwitchTest {
         const val BODY_TAG = "home_body"
         const val RECORD_TEXT = "공부 기록"
         // MainPlantCardLayoutTest와 같은 본문 폭 기준 (좌우 여백 16dp는 HomeBodyLayout modifier에서 뺀다)
+        // 기기 폭이 411dp보다 좁으면 폭이 줄어 모드가 바뀌는 높이가 달라질 수 있다
         val BODY_WIDTH = 411.dp
         // 본문 기준 높이 상한(720dp)과 같은 값 → 일반 모드
         val NORMAL_HEIGHT = 720.dp
         // 일반 모드로는 화분이 다 들어가지 않는 높이 → 간격 모드
         val COMPACT_HEIGHT = 560.dp
         // 글꼴 배율 1.0에서는 일반 모드, LARGE_FONT_SCALE에서는 간격 모드가 되는 높이
-        val FONT_TEST_HEIGHT = 640.dp
+        val FONT_TEST_HEIGHT = 680.dp
         const val LARGE_FONT_SCALE = 2f
-        // 정상일 때는 모드가 바뀌어도 몇 번만 다시 잰다. 버그일 때는 수만 번이라 넉넉히 잡는다
+        // 정상일 때는 모드가 바뀌어도 몇 번만 다시 잰다. 버그일 때는 실제 경로에서 2만 번 넘게 쟀다 (#867) → 넉넉히 잡는다
         const val MEASURE_LIMIT = 200
     }
 }
