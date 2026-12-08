@@ -59,7 +59,7 @@ class StudyingTimerService : Service() {
 
         /**
          * 24시간 도달 안내 알림 지우기 (#623) — 서비스가 이미 멈춘 뒤에도 알림은 남으므로
-         * 서비스 안(시작·종료)과 서비스 밖(StudyingTimerServiceController.stop)에서 함께 쓴다
+         * 서비스 안(시작·종료), 서비스 밖(StudyingTimerServiceController.stop), 학습 화면의 도달 안내 확인에서 함께 쓴다
          */
         fun cancelTimeLimitNotification(context: Context) {
             context.getSystemService(NotificationManager::class.java).cancel(TIME_LIMIT_NOTIFICATION_ID)
@@ -168,7 +168,7 @@ class StudyingTimerService : Service() {
 
     /**
      * 24시간 도달 — 학습 화면의 명령을 기다리지 않고 서비스가 스스로 일시정지한다 (#623)
-     * 앱 밖에 있으면 학습 화면은 백그라운드라 서비스에 명령을 보낼 수 없을 수 있어(백그라운드 서비스 시작 제한) 여기서 멈춘다
+     * 주기 저장과 같이 학습 화면이 먼저 정리되고 서비스만 남아 있을 수 있기 때문이다 (#668)
      * 1. 마지막 주기 저장 뒤 시간까지 24시간으로 백업 — 화면이 백업을 다시 쓰기 전에 프로세스가 끝나도 24시간으로 복원된다
      *    (타이머 루프 안에서 기다리므로, 그사이 온 일시정지·종료·재시작 요청이 이 작업을 취소하면 아래는 실행되지 않는다)
      * 2. 진행 알림을 내리고 도달 안내 알림을 띄운 뒤 서비스를 멈춘다

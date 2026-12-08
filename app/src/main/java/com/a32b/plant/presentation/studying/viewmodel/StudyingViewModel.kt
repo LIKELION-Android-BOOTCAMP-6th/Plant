@@ -479,8 +479,8 @@ class StudyingViewModel @Inject constructor(
 
     /**
      * 공부 중에 서비스가 24시간에 도달해 스스로 일시정지함 (#623, StudyingTimerService.pauseAtTimeLimit)
-     * - 서비스에 일시정지 요청(stopStopwatch의 ACTION_PAUSE)은 보내지 않는다 — 서비스는 이미 멈췄고,
-     *   앱 밖이면 이 화면은 백그라운드라 서비스 시작 요청이 시스템 제한에 걸릴 수 있다
+     * - 서비스에 일시정지 요청(stopStopwatch의 ACTION_PAUSE)은 보내지 않는다 — 서비스가 스스로 멈추는 중이라,
+     *   이 요청이 서비스의 백업 저장 중에 도착하면 그 처리가 취소되어 도달 안내 알림이 뜨지 않을 수 있다
      * - 일시정지 상태로 백업해, 프로세스가 끝나도 일시정지된 24시간 세션으로 복원·복구된다
      * - "공부 중" 표시는 예약하지 않고 바로 지운다 — 앱 밖이면 이미 ON_STOP이 지나 예약 삭제를 앞당겨 줄 곳이 없다
      */
@@ -490,8 +490,13 @@ class StudyingViewModel @Inject constructor(
         deleteStudyingUserInfo()
     }
 
+    /**
+     * 24시간 도달 안내 닫기(확인·뒤로가기·바깥 터치) — 같은 내용을 화면에서 확인했으므로 도달 안내 알림도 지운다 (#623)
+     * 도달 직후 서비스의 백업 저장이 끝나기 전에 닫으면 알림이 그 뒤에 떠서 남을 수 있다 (드묾, 남아도 탭하거나 종료하면 지워짐)
+     */
     fun onTimeLimitNoticeDismiss() {
         _uiState.update { it.copy(isTimeLimitNoticeShown = false) }
+        StudyingTimerService.cancelTimeLimitNotification(context)
     }
 
     private fun sendServiceIntent(action: String, extras: (Intent.() -> Unit)? = null) {
