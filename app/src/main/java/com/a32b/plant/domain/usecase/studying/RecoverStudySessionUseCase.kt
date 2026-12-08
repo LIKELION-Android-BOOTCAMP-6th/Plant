@@ -7,9 +7,6 @@ import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.repository.StudyingRepository
 import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.type.StudyingSessionStatus
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
 import javax.inject.Inject
 
 class RecoverStudySessionUseCase @Inject constructor(
@@ -38,14 +35,11 @@ class RecoverStudySessionUseCase @Inject constructor(
             if (backupResult is Result.Failure) return backupResult
         }
 
-        val startedAtDateTime = LocalDateTime.ofInstant(
-            Instant.ofEpochMilli(prepared.startedAt),
-            ZoneId.systemDefault()
+        // 날짜는 시작일 기준 — 일반 종료(StudyingViewModel)와 같은 함수로 만든다 (#874)
+        val timestamp = TimeFormatter.formatStudyPeriod(
+            startedAt = prepared.startedAt,
+            endedAt = prepared.startedAt + prepared.time
         )
-        val endedAtMillis = prepared.startedAt + prepared.time
-        val timestamp = "${TimeFormatter.formatToKoreanDate(startedAtDateTime)} " +
-                "${TimeFormatter.formatToTimeOnly(prepared.startedAt)} ~ " +
-                TimeFormatter.formatToTimeOnly(endedAtMillis)
 
         val saveResult = finishStudyingUseCase(
             potId = prepared.potId,

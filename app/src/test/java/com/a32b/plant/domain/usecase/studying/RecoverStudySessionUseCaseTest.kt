@@ -1,5 +1,6 @@
 package com.a32b.plant.domain.usecase.studying
 
+import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.model.StudySaveResult
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.result.Result
@@ -10,6 +11,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 
 /**
  * 홈 복구 창의 백업 저장 — 시작 시각 7일 하한 (#633)
@@ -64,6 +68,24 @@ class RecoverStudySessionUseCaseTest {
         assertEquals(day, repo.savedLocalSessions.single().time)
         assertEquals(day, repo.savedStudyLogs.single().studyingTime)
         assertEquals(1, repo.clearLocalSessionCalls)
+    }
+
+    @Test
+    fun `backup crossing midnight is titled with the start date (same rule as normal finish)`() = runBlocking {
+        // #874: 어제 23:50 시작, 26분 공부 → 오늘 00:16 종료. 제목 날짜는 시작일(어제)
+        val zone = ZoneId.systemDefault()
+        val yesterday = LocalDate.now(zone).minusDays(1)
+        val startedAt = yesterday.atTime(LocalTime.of(23, 50)).atZone(zone).toInstant().toEpochMilli()
+        val repo = FakeStudyingRepository()
+
+        createUseCase(repo)(backup(startedAt = startedAt).copy(time = 26 * 60_000L))
+
+        assertEquals(
+            TimeFormatter.formatStudyPeriod(startedAt, startedAt + 26 * 60_000L),
+            repo.savedStudyLogs.single().title
+        )
+        assertTrue(repo.savedStudyLogs.single().title.startsWith(TimeFormatter.formatToKoreanDate(yesterday.atStartOfDay())))
+        assertTrue(repo.savedStudyLogs.single().title.endsWith("23:50 ~ 00:16"))
     }
 
     @Test

@@ -52,7 +52,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDateTime
 import javax.inject.Inject
 
 data class StudyLogUi(
@@ -713,17 +712,13 @@ class StudyingViewModel @Inject constructor(
         onFinishStudyingClick()
     }
 
-    private fun getCurrentTime(): String{
-        val now = LocalDateTime.now()
-        return TimeFormatter.formatToTimeOnly(now)
-    }
-
     /** 학습 내역 저장 및 결과창으로 이동 */
     private fun onFinishStudyingClick() {
-        val startTime = TimeFormatter.formatToTimeOnly(_uiState.value.startedAt)
-        //개별 학습 기록의 제목
-        val timestamp = "${TimeFormatter.formatToKoreanDate(LocalDateTime.now())} ${startTime} ~ ${getCurrentTime()}"
-        val resultTimestamp = "${TimeFormatter.formatWithDayOfWeek(LocalDateTime.now())} ${startTime} ~ ${getCurrentTime()}"
+        val startedAt = _uiState.value.startedAt
+        val endedAt = System.currentTimeMillis()
+        // 개별 학습 기록의 제목 — 날짜는 시작일 기준이라 자정을 넘겨도 시작 시각과 맞음 (#874, 복구 저장과 같은 기준)
+        val timestamp = TimeFormatter.formatStudyPeriod(startedAt, endedAt)
+        val resultTimestamp = TimeFormatter.formatStudyPeriod(startedAt, endedAt, withDayOfWeek = true)
 
         viewModelScope.launch(Dispatchers.IO){
             // 저장 요청 전에 종료 상태로 백업 — 저장이 끝나지 않은 채 화면을 떠나도 이어서 공부하지 않고 홈 복구 창에서 처리
