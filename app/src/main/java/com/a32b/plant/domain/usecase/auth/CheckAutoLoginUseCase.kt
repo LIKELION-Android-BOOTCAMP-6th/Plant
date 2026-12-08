@@ -39,7 +39,9 @@ class CheckAutoLoginUseCase @Inject constructor(
         // 세션은 있는데 Firestore 프로필이 없거나, 닉네임 미설정 상태면 로그인 화면으로 되돌린다.
         if (user == null || user.isFirstLogin == true) {
             // 캐시는 오래된 값일 수 있으므로 서버 응답을 확인한 경우에만 로그아웃한다.
-            if (snapshot.isFromServer) authRepository.signOut()
+            // Activity만 종료되고 남아 있던 이전 세션 구독이 이 로그아웃을 세션 만료로 받지 않도록
+            // 구독을 먼저 끊는 signOutUseCase()로 로그아웃한다 (#842)
+            if (snapshot.isFromServer) signOutUseCase()
             return Result.Success(AutoLoginResult.NotLoggedIn)
         }
 
