@@ -339,7 +339,7 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                 onConfirm = viewModel::onNotificationGuideSettingsClick
             )
         }
-        // 24시간 도달 안내 (#623) — 앱 밖에서 도달했어도 돌아왔을 때 볼 수 있게 확인을 누를 때까지 유지
+        // 24시간 도달 안내 (#623) — 앱 밖에서 도달했어도 돌아왔을 때 볼 수 있게 닫을 때까지 유지
         if (uiState.isTimeLimitNoticeShown) {
             ConfirmDialog(
                 text = TIME_LIMIT_TITLE,

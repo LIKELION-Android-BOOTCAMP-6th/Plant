@@ -67,7 +67,7 @@ class FinishStudyingUseCaseTest {
         assertEquals(Result.Success(StudySaveResult.Rejected(StudySaveRejection.INVALID_TIME)), result)
     }
 
-    // 24시간 상한 (#623) — 시작 시각은 종료 시각(시작 + 학습 시간)이 지금보다 미래가 되지 않게 30시간 전으로 둔다
+    // 24시간 상한 (#623) — 아래 두 테스트는 종료 시각(시작 + 학습 시간)이 지금보다 미래가 되지 않게 시작 시각을 30시간 전으로 둔다
     @Test
     fun `time over 24 hours is sent capped to 24 hours instead of rejected`() = runBlocking {
         val repo = FakeStudyingRepository()

@@ -21,7 +21,7 @@ class FinishStudyingUseCase @Inject constructor(
      *   보내지 않고 거부로 돌려준다
      *   (오프라인이면 연결된 뒤에야 거부되어, 그동안 기기 캐시에만 반영된 기록이 보이게 됨)
      * - 24시간을 넘긴 학습 시간은 거부하지 않고 24시간으로 맞춰 보낸다 (#623)
-     *   타이머는 24시간에서 멈추지만, 그 전 버전에서 생긴 백업이 홈 복구 창으로 올 수 있다
+     *   호출부(학습 화면, 홈 복구 RecoverStudySessionUseCase)도 맞춰서 넘기지만 저장 직전에 한 번 더 맞춘다
      * - 로컬 백업 삭제는 호출부가 결과에 따라 한다 ([StudySaveResult.Pending]이면 유지)
      */
     suspend operator fun invoke(

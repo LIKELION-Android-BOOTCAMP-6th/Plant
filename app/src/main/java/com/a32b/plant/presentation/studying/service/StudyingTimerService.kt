@@ -212,7 +212,7 @@ class StudyingTimerService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
 
-    // 알림 탭 시 기존 MainActivity를 재사용해 학습 화면으로 복귀시킨다.
+    // 알림 탭 시 기존 MainActivity가 남아 있으면 재사용해 학습 화면으로 복귀시킨다.
     // 싱글 액티비티 구조라 SINGLE_TOP만으로 Compose NavController 백스택이 그대로 유지된다.
     // NEW_TASK: 프로세스가 종료되어 태스크가 없는 상태에서도 PendingIntent가 안정적으로 실행되도록 함.
     // (CLEAR_TASK는 절대 추가하지 말 것 — 기존 백스택이 초기화되어 진행 중인 학습 화면이 사라짐)
@@ -225,9 +225,8 @@ class StudyingTimerService : Service() {
 
     // 24시간 도달 안내 — 포그라운드 서비스 알림과 따로 띄우는 일반 알림(ongoing 아님)이라 서비스가 멈춘 뒤에도 남는다
     // 밀어서 지울 수 있고, 탭하면 지워진다(autoCancel)
-    // 탭하면 진행 알림과 같은 contentIntent로 MainActivity를 연다
-    // (앱이 살아 있으면 학습 화면으로 돌아간다. 그사이 프로세스가 종료됐으면 앱이 다시 실행되어,
-    //  화면 상태가 남아 있으면 학습 화면이 복원되고 최근 앱 목록에서 닫아 상태가 없으면 홈에서 시작한다)
+    // 탭하면 진행 알림과 같은 contentIntent로 MainActivity를 연다 — 학습 화면이 남아 있으면 그 화면으로 돌아가고,
+    // 없으면(최근 앱 목록에서 닫음 등) 처음 화면부터 시작한다 (로그인 상태면 홈 복구 창이 처리)
     private fun buildTimeLimitNotification() =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(TIME_LIMIT_TITLE)
