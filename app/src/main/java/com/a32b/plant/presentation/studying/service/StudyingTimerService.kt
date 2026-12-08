@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.os.SystemClock
@@ -55,6 +56,14 @@ class StudyingTimerService : Service() {
         // 24시간 도달 안내 알림 (#623) — 서비스가 멈춘 뒤에도 남아야 하므로 진행 알림(onDestroy에서 지움)과 다른 ID
         private const val TIME_LIMIT_NOTIFICATION_ID = 9002
         const val CHANNEL_ID = "studying_timer_channel"
+
+        /**
+         * 24시간 도달 안내 알림 지우기 (#623) — 서비스가 이미 멈춘 뒤에도 알림은 남으므로
+         * 서비스 안(시작·종료)과 서비스 밖(StudyingTimerServiceController.stop)에서 함께 쓴다
+         */
+        fun cancelTimeLimitNotification(context: Context) {
+            context.getSystemService(NotificationManager::class.java).cancel(TIME_LIMIT_NOTIFICATION_ID)
+        }
     }
 
     // 포그라운드 해제 직후 진행 중이던 알림 갱신이 알림을 되살리지 않도록 메인 스레드에서 순서대로 처리한다.
@@ -64,7 +73,8 @@ class StudyingTimerService : Service() {
     private var accumulatedMs = 0L
     // 주기 저장할 백업의 세션 ID — 시작할 때 학습 화면이 넘겨준다. 백업이 이 세션일 때만 시간을 갱신한다
     private var sessionId = ""
-    // 24시간 도달로 스스로 멈출 때, 그 뒤에 도착한 시작 요청까지 함께 멈추지 않도록 마지막 요청 ID로 멈춘다
+    // 24시간 도달로 스스로 멈출 때 마지막으로 받은 요청 ID로 멈춘다 — 그 뒤 시스템에 들어왔지만
+    // 아직 onStartCommand에 전달되지 않은 시작 요청이 있으면 멈추지 않게 (이미 전달된 요청은 timerJob을 취소해 여기까지 오지 않음)
     private var lastStartId = 0
 
     // 주기 저장은 화면(ViewModel)이 아니라 서비스가 한다 — 화면이 먼저 정리되고 서비스만 남아도 저장이 이어지게 (#668)
@@ -102,8 +112,9 @@ class StudyingTimerService : Service() {
 
     private fun startTimer() {
         // 다시 시작하면 지난 24시간 도달 안내는 더 이상 맞지 않으므로 지운다
-        cancelTimeLimitNotification()
-        // 24시간 이상으로 시작하라는 요청은 학습 화면이 막지만(startStopwatch), 와도 24시간을 넘겨 표시하지 않는다.
+        cancelTimeLimitNotification(this)
+        // 학습 화면은 24시간이면 시작·재개를 막지만(startStopwatch) 디버그 +1h(addDebugTime)는 정확히 24시간으로 보낼 수 있다.
+        // 어느 쪽이든 24시간을 넘겨 표시하지 않는다.
         // startForegroundService로 시작됐으므로 아래 루프에서 바로 멈추더라도 startForeground는 먼저 부른다
         accumulatedMs = StudyLog.capStudyingTime(accumulatedMs)
         _elapsed.value = accumulatedMs
@@ -141,11 +152,12 @@ class StudyingTimerService : Service() {
      * 일시정지·종료 직후 늦게 도착해도 백업이 일시정지·종료 상태면 쓰지 않는다 (StudyingRepository.updateLocalSessionTime 조건)
      */
     private fun saveTime(ms: Long) {
-        scope.launch { writeTime(ms) }
+        // 세션 ID는 실행을 미루기 전에 읽는다 — 그사이 다른 세션의 시작 요청이 먼저 처리돼도 이 시간이 그 세션 백업에 쓰이지 않게
+        val id = sessionId
+        scope.launch { writeTime(id, ms) }
     }
 
-    private suspend fun writeTime(ms: Long) {
-        val id = sessionId
+    private suspend fun writeTime(id: String, ms: Long) {
         if (id.isBlank()) return
         updateLocalStudyingTimeUseCase(id, ms)
             .onSuccess { _localSaveResult.tryEmit(true) }
@@ -164,7 +176,7 @@ class StudyingTimerService : Service() {
      */
     private suspend fun pauseAtTimeLimit() {
         accumulatedMs = StudyLog.MAX_STUDYING_TIME_MS
-        writeTime(StudyLog.MAX_STUDYING_TIME_MS)
+        writeTime(sessionId, StudyLog.MAX_STUDYING_TIME_MS)
         stopForeground(STOP_FOREGROUND_REMOVE)
         notificationManager.notify(TIME_LIMIT_NOTIFICATION_ID, buildTimeLimitNotification())
         stopSelf(lastStartId)
@@ -185,7 +197,7 @@ class StudyingTimerService : Service() {
         accumulatedMs = 0L
         stopForeground(STOP_FOREGROUND_REMOVE)
         // 학습 종료·홈 이동으로 멈추면 24시간 도달 안내도 더 필요 없다
-        cancelTimeLimitNotification()
+        cancelTimeLimitNotification(this)
     }
 
     private fun buildNotification(ms: Long) =
@@ -211,7 +223,11 @@ class StudyingTimerService : Service() {
         PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
-    // 24시간 도달 안내 — 진행 알림과 달리 밀어서 지울 수 있고, 탭하면 진행 알림처럼 학습 화면으로 돌아가며 지워진다
+    // 24시간 도달 안내 — 포그라운드 서비스 알림과 따로 띄우는 일반 알림(ongoing 아님)이라 서비스가 멈춘 뒤에도 남는다
+    // 밀어서 지울 수 있고, 탭하면 지워진다(autoCancel)
+    // 탭하면 진행 알림과 같은 contentIntent로 MainActivity를 연다
+    // (앱이 살아 있으면 학습 화면으로 돌아간다. 그사이 프로세스가 종료됐으면 앱이 다시 실행되어,
+    //  화면 상태가 남아 있으면 학습 화면이 복원되고 최근 앱 목록에서 닫아 상태가 없으면 홈에서 시작한다)
     private fun buildTimeLimitNotification() =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(TIME_LIMIT_TITLE)
@@ -221,10 +237,6 @@ class StudyingTimerService : Service() {
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()
-
-    private fun cancelTimeLimitNotification() {
-        notificationManager.cancel(TIME_LIMIT_NOTIFICATION_ID)
-    }
 
     private val notificationManager: NotificationManager
         get() = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
