@@ -83,6 +83,7 @@ data class StudyingUiState(
     val goalDraft: List<String> = listOf(""),
     val isGoalDiscardConfirmShown: Boolean = false, // 작성 중인 글이 있는 상태에서 닫기를 눌렀을 때 버릴지 확인
     val isNotificationGuideShown: Boolean = false, // 알림이 꺼져 있어 설정 화면으로 안내 (#610)
+    val isTimeLimitNoticeShown: Boolean = false, // 최대 학습 시간(24시간)에 도달해 일시정지했다는 안내 (#623)
 )
 
 sealed class StudyingEvent{
@@ -201,11 +202,13 @@ class StudyingViewModel @Inject constructor(
             restoreGoalDraft()
             return
         }
-        lastTooOldCheckMs = session.time
-        lastUpdateMs = session.time
+        // 24시간을 넘긴 백업(타이머가 24시간에서 멈추기 전 버전)은 24시간으로 맞춘다 (#623)
+        val time = StudyLog.capStudyingTime(session.time)
+        lastTooOldCheckMs = time
+        lastUpdateMs = time
         _uiState.update {
             it.copy(
-                timer = session.time,
+                timer = time,
                 startedAt = session.startedAt,
                 // 완료 체크도 함께 복원 (이전 버전 백업은 완료 상태가 없어 미완료)
                 studyLog = session.log
@@ -218,6 +221,9 @@ class StudyingViewModel @Inject constructor(
         }
         // 일시정지 중이던 세션도 재개를 누르기 전에 저장할 수 있는 세션인지 먼저 확인한다 (#633)
         if (stopIfSessionTooOld()) return
+        // 24시간에 도달한 세션은 공부 중이던 백업이어도 일시정지 상태로 복원하고 안내한다 (#623)
+        // (24시간 도달 직후 화면이 일시정지 백업을 쓰기 전에 프로세스가 끝난 경우 등)
+        if (blockIfTimeLimitReached()) return
         // 일시정지 중이었으면 사용자가 재개할 때까지 타이머를 시작하지 않는다
         if (!session.isPaused) startStopwatch()
     }
@@ -278,6 +284,11 @@ class StudyingViewModel @Inject constructor(
             StudyingTimerService.elapsed.collect { elapsed ->
                 if (_uiState.value.isStudying) {
                     _uiState.update { it.copy(timer = elapsed) }
+                    // 서비스가 24시간에서 멈췄으면 화면도 일시정지 상태로 바꾼다 (#623)
+                    if (elapsed >= StudyLog.MAX_STUDYING_TIME_MS) {
+                        pauseAtTimeLimit()
+                        return@collect
+                    }
                     // 주기 저장은 타이머 서비스가 하고(#668), 여기서는 같은 주기로 7일 경과만 확인한다
                     if (elapsed - lastTooOldCheckMs >= LOCAL_BACKUP_INTERVAL_MS) {
                         lastTooOldCheckMs = elapsed
@@ -372,18 +383,20 @@ class StudyingViewModel @Inject constructor(
     }
 
     /**
-     * [DEBUG] 타이머에 1시간(3,600,000ms) 추가 — 보상 테스트용, 디버그 빌드에서만 동작한다
+     * [DEBUG] 타이머에 1시간(3,600,000ms) 추가, 단 24시간을 넘기지 않는다 (#623) — 보상 테스트용, 디버그 빌드에서만 동작한다
      * 사용자용(릴리즈) 빌드에서는 버튼을 그리지 않고, 다른 곳에서 불러도 아무것도 바꾸지 않고 반환한다 (#590)
-     * 시작 시각도 1시간 앞당긴다. 타이머만 늘리면 startedAt + 학습 시간이 실제 시각보다 1시간 늦어져
+     * 시작 시각도 실제로 더한 만큼 앞당긴다. 타이머만 늘리면 startedAt + 학습 시간이 실제 시각보다 더한 만큼 늦어져
      * 보안 규칙이 "미래 종료"로 저장을 거부한다 (#453)
      */
     fun addDebugTime() {
         if (!BuildConfig.DEBUG) return
-        val newTimer = _uiState.value.timer + 3_600_000L
+        // 24시간을 넘기지 않게 더한다 — 24시간이 되면 서비스가 바로 멈추고 observeTimer가 일시정지 상태로 바꾼다 (#623)
+        val newTimer = StudyLog.capStudyingTime(_uiState.value.timer + 3_600_000L)
+        val added = newTimer - _uiState.value.timer
         lastTooOldCheckMs = newTimer
         lastUpdateMs = newTimer
         if (_uiState.value.isStudying) {
-            _uiState.update { it.copy(startedAt = it.startedAt - 3_600_000L, timer = newTimer) }
+            _uiState.update { it.copy(startedAt = it.startedAt - added, timer = newTimer) }
             // 서비스의 주기 저장은 시간만 쓰므로 앞당긴 시작 시각을 바로 백업한다 (#668)
             viewModelScope.launch { saveSession() }
             sendServiceIntent(StudyingTimerService.ACTION_START) {
@@ -397,6 +410,8 @@ class StudyingViewModel @Inject constructor(
         // 저장할 수 없는 세션이면 시작하지 않는다 (#633)
         // addDebugTime은 공부 중일 때만 서비스를 다시 시작하므로 여기를 거치지 않고, 주기 확인(observeTimer)에서 걸린다
         if (stopIfSessionTooOld()) return
+        // 24시간에 도달한 세션은 더 쌓아도 저장할 수 없으므로 재개하지 않는다 — 종료는 할 수 있다 (#623)
+        if (blockIfTimeLimitReached()) return
         // 재개 직후 앱이 종료돼도 일시정지 상태로 복원되지 않도록 바로 저장한다
         viewModelScope.launch { saveSession() }
         // 일시정지 때 걸어 둔 삭제 예약을 쓰기보다 먼저 취소한다 — 같은 메인 스레드에서 취소 → 쓰기 순서 (#667)
@@ -437,7 +452,8 @@ class StudyingViewModel @Inject constructor(
                 isFinished = true,
                 goalCheckMode = null,
                 isGoalInputDialogShown = false,
-                isGoalDiscardConfirmShown = false
+                isGoalDiscardConfirmShown = false,
+                isTimeLimitNoticeShown = false
             )
         }
         deleteStudyingUserInfo()
@@ -447,6 +463,40 @@ class StudyingViewModel @Inject constructor(
             _uiState.update { it.copy(error = StudySaveRejection.TOO_OLD.message) }
         }
         return true
+    }
+
+    /**
+     * 최대 학습 시간(24시간)에 도달한 세션이면 일시정지 상태로 두고 안내한다 — 막았으면 true (#623)
+     * 타이머 시작·재개(startStopwatch)와 복원(restoreFromLocalBackup)에서 확인한다
+     * 7일 경과(stopIfSessionTooOld)는 이어서 종료해도 저장할 수 없으므로 그쪽을 먼저 확인한다
+     * 종료 확정(isFinished)과 달리 일반 일시정지처럼 두어, 이어서 목표를 고치고 종료하면 24시간으로 저장된다
+     */
+    private fun blockIfTimeLimitReached(): Boolean {
+        if (_uiState.value.timer < StudyLog.MAX_STUDYING_TIME_MS) return false
+        _uiState.update { it.copy(isStudying = false, isTimeLimitNoticeShown = true) }
+        return true
+    }
+
+    /**
+     * 공부 중에 서비스가 24시간에 도달해 스스로 일시정지함 (#623, StudyingTimerService.pauseAtTimeLimit)
+     * - 서비스에 일시정지 요청(stopStopwatch의 ACTION_PAUSE)은 보내지 않는다 — 서비스가 스스로 멈추는 중이라,
+     *   이 요청이 서비스의 백업 저장 중에 도착하면 그 처리가 취소되어 도달 안내 알림이 뜨지 않을 수 있다
+     * - 일시정지 상태로 백업해, 프로세스가 끝나도 일시정지된 24시간 세션으로 복원·복구된다
+     * - "공부 중" 표시는 예약하지 않고 바로 지운다 — 앱 밖이면 이미 ON_STOP이 지나 예약 삭제를 앞당겨 줄 곳이 없다
+     */
+    private fun pauseAtTimeLimit() {
+        _uiState.update { it.copy(isStudying = false, isTimeLimitNoticeShown = true) }
+        viewModelScope.launch { saveSession() }
+        deleteStudyingUserInfo()
+    }
+
+    /**
+     * 24시간 도달 안내 닫기(확인·뒤로가기·바깥 터치) — 같은 내용을 화면에서 확인했으므로 도달 안내 알림도 지운다 (#623)
+     * 도달 직후 서비스의 백업 저장이 끝나기 전에 닫으면 알림이 그 뒤에 떠서 남을 수 있다 (드묾, 남아도 탭하거나 종료하면 지워짐)
+     */
+    fun onTimeLimitNoticeDismiss() {
+        _uiState.update { it.copy(isTimeLimitNoticeShown = false) }
+        StudyingTimerService.cancelTimeLimitNotification(context)
     }
 
     private fun sendServiceIntent(action: String, extras: (Intent.() -> Unit)? = null) {

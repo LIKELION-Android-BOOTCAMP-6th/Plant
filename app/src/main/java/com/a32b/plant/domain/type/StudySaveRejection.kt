@@ -17,7 +17,10 @@ enum class StudySaveRejection(val message: String) {
     /** 이미 완료된 화분 */
     POT_COMPLETED("이미 완료된 화분이라 학습 기록을 저장할 수 없어요."),
 
-    /** 학습 시간이 0 이하이거나 24시간 초과 */
+    /**
+     * 학습 시간이 0 이하이거나 24시간 초과
+     * 24시간 초과는 앱이 24시간으로 맞춰 보내므로(FinishStudyingUseCase, #623) 서버 거부 사유 판단에서만 남아 있다
+     */
     INVALID_TIME("학습 시간이 올바르지 않아 저장할 수 없어요."),
 
     /** 학습을 시작한 지 오프라인 동기화 허용 기간(StudyLog.MAX_OFFLINE_SYNC_DAYS)이 지남 (#633) */

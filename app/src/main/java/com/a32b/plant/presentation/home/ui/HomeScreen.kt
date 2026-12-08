@@ -83,6 +83,7 @@ import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.domain.model.AttendanceReward
 import com.a32b.plant.domain.model.Item
 import com.a32b.plant.domain.model.Pot
+import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.type.ItemType
 import com.a32b.plant.domain.type.StudySaveRejection
 import com.a32b.plant.domain.type.StudyingSessionStatus
@@ -1306,7 +1307,8 @@ private fun RecoveryDialog(
     onRecover: () -> Unit,
     onDiscard: () -> Unit
 ) {
-    val studyTimeText = TimeFormatter.formatToDigitalClock(session.time)
+    // 24시간을 넘긴 백업도 저장되는 시간(24시간)으로 보여준다 (#623)
+    val studyTimeText = TimeFormatter.formatToDigitalClock(StudyLog.capStudyingTime(session.time))
     // 시작 시각이 없으면(0) 1970년으로 보이지 않게 이전처럼 "-" 표시
     val startedAtText = if (session.startedAt == 0L) "-" else TimeFormatter.formatTimeWithClock(session.startedAt)
 

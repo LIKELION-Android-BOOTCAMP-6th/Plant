@@ -53,6 +53,20 @@ class RecoverStudySessionUseCaseTest {
     }
 
     @Test
+    fun `backup over 24 hours from previous version is backed up and sent capped to 24 hours`() = runBlocking {
+        val repo = FakeStudyingRepository()
+        val session = backup(startedAt = System.currentTimeMillis() - 2 * day).copy(time = 30 * hour)
+
+        val result = createUseCase(repo)(session)
+
+        assertEquals(Result.Success(StudySaveResult.Saved), result)
+        // 대기 중(Pending)으로 남아 다시 복구해도 같은 값으로 보내도록 맞춘 시간을 백업에 먼저 저장 (#623)
+        assertEquals(day, repo.savedLocalSessions.single().time)
+        assertEquals(day, repo.savedStudyLogs.single().studyingTime)
+        assertEquals(1, repo.clearLocalSessionCalls)
+    }
+
+    @Test
     fun `backup within 7 days is sent and cleared (no regression)`() = runBlocking {
         val repo = FakeStudyingRepository()
 
