@@ -1,7 +1,9 @@
 package com.a32b.plant.core.util
 
 import java.text.SimpleDateFormat
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
@@ -57,6 +59,22 @@ object TimeFormatter {
     fun formatToTimeOnly(dateTime: LocalDateTime): String
         = dateTime.format(DateTimeFormatter.ofPattern("HH:mm"))
     fun formatToTimeOnly(time: Long) : String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(time))
+
+    /**
+     * 학습 기록 제목·결과 화면 날짜: "yyyy년 MM월 dd일 HH:mm ~ HH:mm" (withDayOfWeek면 날짜 뒤에 "E요일")
+     * 날짜는 시작 시각 기준 — 자정을 넘겨도 시작 시각과 같은 날짜를 붙인다 (#874)
+     */
+    fun formatStudyPeriod(
+        startedAt: Long,
+        endedAt: Long,
+        withDayOfWeek: Boolean = false,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): String {
+        val start = LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), zone)
+        val end = LocalDateTime.ofInstant(Instant.ofEpochMilli(endedAt), zone)
+        val date = if (withDayOfWeek) formatWithDayOfWeek(start) else formatToKoreanDate(start)
+        return "$date ${formatToTimeOnly(start)} ~ ${formatToTimeOnly(end)}"
+    }
 
     fun formatTimeToDate(time: Long): String{
         if (time == 0L) return "-" // 또는 "미설정" 등
