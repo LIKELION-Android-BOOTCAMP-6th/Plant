@@ -1,5 +1,7 @@
 package com.a32b.plant.presentation.studying
 
+import com.a32b.plant.domain.model.StudyLog
+
 object StudyingConstants {
     // 학습 목표 최대 개수 — 처음 진입 입력 다이얼로그 / 확인 다이얼로그 "추가하기" 공통 기준
     const val MAX_STUDY_LOG_SIZE = 10
@@ -15,4 +17,10 @@ object StudyingConstants {
     // 공부 중 로컬 백업 주기 (#668) — 타이머 서비스가 이 주기로 학습 시간을 저장하고, 학습 화면은 같은 주기로 7일 경과를 확인한다
     // 앱이 강제 종료되면 마지막 저장 뒤의 시간(최대 이 주기)을 잃는다. 백그라운드로 갈 때(ON_STOP)는 화면이 바로 저장한다
     const val LOCAL_BACKUP_INTERVAL_MS = 30_000L
+    // 세션 하나에 기록할 수 있는 최대 학습 시간(StudyLog.MAX_STUDYING_TIME_MS)의 시간 단위 표시용 (#623)
+    const val MAX_STUDYING_HOURS = StudyLog.MAX_STUDYING_TIME_MS / (60 * 60 * 1000L)
+    // 최대 학습 시간에 도달해 타이머를 일시정지했을 때 안내 (#623) — 제목은 학습 화면 안내 창과 알림에 같이 쓴다
+    const val TIME_LIMIT_TITLE = "학습 시간이 ${MAX_STUDYING_HOURS}시간에 도달했어요"
+    const val TIME_LIMIT_MESSAGE = "한 번에 최대 ${MAX_STUDYING_HOURS}시간까지 기록할 수 있어 타이머를 일시정지했어요.\n학습을 종료하면 ${MAX_STUDYING_HOURS}시간으로 저장돼요."
+    const val TIME_LIMIT_NOTIFICATION_MESSAGE = "타이머를 일시정지했어요. 학습을 종료하면 ${MAX_STUDYING_HOURS}시간으로 저장돼요."
 }

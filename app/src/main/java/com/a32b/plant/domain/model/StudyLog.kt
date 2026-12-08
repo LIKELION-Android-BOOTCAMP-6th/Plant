@@ -15,6 +15,13 @@ data class StudyLog(
         /** 세션 하나의 최대 학습 시간 (24시간) — 보안 규칙(firestore.rules maxStudyingTimeMs)과 같은 값 */
         const val MAX_STUDYING_TIME_MS = 24 * 60 * 60 * 1000L
 
+        /**
+         * 학습 시간을 최대 학습 시간(24시간)으로 맞춤 (#623)
+         * 타이머가 24시간에서 멈추기 전 버전에서 생긴 24시간 초과 백업도 지우지 않고 24시간으로 저장하기 위함
+         * 시간만 줄이므로 시작 시각 + 학습 시간(종료 시각)은 더 이르게 되어 규칙의 미래 종료 검사에 걸리지 않는다
+         */
+        fun capStudyingTime(time: Long): Long = time.coerceAtMost(MAX_STUDYING_TIME_MS)
+
         /** 오프라인 동기화를 허용하는 기간 (일) — 보안 규칙(firestore.rules maxOfflineSyncDays)과 같은 값 (#633) */
         const val MAX_OFFLINE_SYNC_DAYS = 7L
 

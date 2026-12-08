@@ -11,11 +11,14 @@ import androidx.core.app.NotificationCompat
 import com.a32b.plant.R
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.error.AppError
+import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.usecase.studying.UpdateLocalStudyingTimeUseCase
 import com.a32b.plant.presentation.MainActivity
 import com.a32b.plant.presentation.studying.StudyingConstants.LOCAL_BACKUP_INTERVAL_MS
+import com.a32b.plant.presentation.studying.StudyingConstants.TIME_LIMIT_NOTIFICATION_MESSAGE
+import com.a32b.plant.presentation.studying.StudyingConstants.TIME_LIMIT_TITLE
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +52,8 @@ class StudyingTimerService : Service() {
         const val EXTRA_SESSION_ID = "EXTRA_SESSION_ID"
 
         private const val NOTIFICATION_ID = 9001
+        // 24시간 도달 안내 알림 (#623) — 서비스가 멈춘 뒤에도 남아야 하므로 진행 알림(onDestroy에서 지움)과 다른 ID
+        private const val TIME_LIMIT_NOTIFICATION_ID = 9002
         const val CHANNEL_ID = "studying_timer_channel"
     }
 
@@ -59,6 +64,8 @@ class StudyingTimerService : Service() {
     private var accumulatedMs = 0L
     // 주기 저장할 백업의 세션 ID — 시작할 때 학습 화면이 넘겨준다. 백업이 이 세션일 때만 시간을 갱신한다
     private var sessionId = ""
+    // 24시간 도달로 스스로 멈출 때, 그 뒤에 도착한 시작 요청까지 함께 멈추지 않도록 마지막 요청 ID로 멈춘다
+    private var lastStartId = 0
 
     // 주기 저장은 화면(ViewModel)이 아니라 서비스가 한다 — 화면이 먼저 정리되고 서비스만 남아도 저장이 이어지게 (#668)
     // 로그인한 유저가 없으면 쓰지 않는다 — 백그라운드에서 세션이 만료돼도 앱으로 돌아올 때까지 서비스가 돌기 때문
@@ -72,6 +79,7 @@ class StudyingTimerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         when (intent?.action) {
             ACTION_START -> {
                 accumulatedMs = intent.getLongExtra(EXTRA_ACCUMULATED, 0L)
@@ -93,6 +101,11 @@ class StudyingTimerService : Service() {
     }
 
     private fun startTimer() {
+        // 다시 시작하면 지난 24시간 도달 안내는 더 이상 맞지 않으므로 지운다
+        cancelTimeLimitNotification()
+        // 24시간 이상으로 시작하라는 요청은 학습 화면이 막지만(startStopwatch), 와도 24시간을 넘겨 표시하지 않는다.
+        // startForegroundService로 시작됐으므로 아래 루프에서 바로 멈추더라도 startForeground는 먼저 부른다
+        accumulatedMs = StudyLog.capStudyingTime(accumulatedMs)
         _elapsed.value = accumulatedMs
         startForeground(NOTIFICATION_ID, buildNotification(accumulatedMs))
         segmentStart = SystemClock.elapsedRealtime()
@@ -103,8 +116,13 @@ class StudyingTimerService : Service() {
             var lastSaveMs = accumulatedMs
             while (true) {
                 delay(200)
-                val ms = accumulatedMs + (SystemClock.elapsedRealtime() - segmentStart)
+                val ms = StudyLog.capStudyingTime(accumulatedMs + (SystemClock.elapsedRealtime() - segmentStart))
                 _elapsed.value = ms
+                // 세션 하나에 저장할 수 있는 최대 시간이라 더 세지 않고 멈춘다 (#623)
+                if (ms >= StudyLog.MAX_STUDYING_TIME_MS) {
+                    pauseAtTimeLimit()
+                    return@launch
+                }
                 if (ms - lastNotificationMs >= 1_000L) {
                     lastNotificationMs = ms
                     updateNotification(ms)
@@ -123,21 +141,40 @@ class StudyingTimerService : Service() {
      * 일시정지·종료 직후 늦게 도착해도 백업이 일시정지·종료 상태면 쓰지 않는다 (StudyingRepository.updateLocalSessionTime 조건)
      */
     private fun saveTime(ms: Long) {
+        scope.launch { writeTime(ms) }
+    }
+
+    private suspend fun writeTime(ms: Long) {
         val id = sessionId
         if (id.isBlank()) return
-        scope.launch {
-            updateLocalStudyingTimeUseCase(id, ms)
-                .onSuccess { _localSaveResult.tryEmit(true) }
-                // 학습 화면 저장(saveSession)과 같이 저장 공간 부족(Custom)일 때만 안내한다
-                // 유저 없음(UnknownUser)은 UseCase가 세션 만료를 알려 MainActivity가 처리한다
-                .onFailure { e -> if (e is AppError.Custom) _localSaveResult.tryEmit(false) }
-        }
+        updateLocalStudyingTimeUseCase(id, ms)
+            .onSuccess { _localSaveResult.tryEmit(true) }
+            // 학습 화면 저장(saveSession)과 같이 저장 공간 부족(Custom)일 때만 안내한다
+            // 유저 없음(UnknownUser)은 UseCase가 세션 만료를 알려 MainActivity가 처리한다
+            .onFailure { e -> if (e is AppError.Custom) _localSaveResult.tryEmit(false) }
+    }
+
+    /**
+     * 24시간 도달 — 학습 화면의 명령을 기다리지 않고 서비스가 스스로 일시정지한다 (#623)
+     * 앱 밖에 있으면 학습 화면은 백그라운드라 서비스에 명령을 보낼 수 없을 수 있어(백그라운드 서비스 시작 제한) 여기서 멈춘다
+     * 1. 마지막 주기 저장 뒤 시간까지 24시간으로 백업 — 화면이 백업을 다시 쓰기 전에 프로세스가 끝나도 24시간으로 복원된다
+     *    (타이머 루프 안에서 기다리므로, 그사이 온 일시정지·종료·재시작 요청이 이 작업을 취소하면 아래는 실행되지 않는다)
+     * 2. 진행 알림을 내리고 도달 안내 알림을 띄운 뒤 서비스를 멈춘다
+     * 일시정지 상태 백업(isPaused)과 화면 안내는 학습 화면이 경과 시간(24시간)을 보고 한다 (StudyingViewModel.pauseAtTimeLimit)
+     */
+    private suspend fun pauseAtTimeLimit() {
+        accumulatedMs = StudyLog.MAX_STUDYING_TIME_MS
+        writeTime(StudyLog.MAX_STUDYING_TIME_MS)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        notificationManager.notify(TIME_LIMIT_NOTIFICATION_ID, buildTimeLimitNotification())
+        stopSelf(lastStartId)
     }
 
     private fun pauseTimer() {
         // 서비스가 없을 때 온 일시정지 요청은 segmentStart가 0이라 시간을 계산하면 안 된다.
         if (timerJob?.isActive != true) return
-        accumulatedMs += SystemClock.elapsedRealtime() - segmentStart
+        // 24시간 도달 처리(pauseAtTimeLimit) 중에 온 요청이면 이미 24시간이라 더하지 않는다
+        accumulatedMs = StudyLog.capStudyingTime(accumulatedMs + (SystemClock.elapsedRealtime() - segmentStart))
         timerJob?.cancel()
         _elapsed.value = accumulatedMs
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -147,6 +184,8 @@ class StudyingTimerService : Service() {
         timerJob?.cancel()
         accumulatedMs = 0L
         stopForeground(STOP_FOREGROUND_REMOVE)
+        // 학습 종료·홈 이동으로 멈추면 24시간 도달 안내도 더 필요 없다
+        cancelTimeLimitNotification()
     }
 
     private fun buildNotification(ms: Long) =
@@ -172,9 +211,26 @@ class StudyingTimerService : Service() {
         PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
+    // 24시간 도달 안내 — 진행 알림과 달리 밀어서 지울 수 있고, 탭하면 진행 알림처럼 학습 화면으로 돌아가며 지워진다
+    private fun buildTimeLimitNotification() =
+        NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(TIME_LIMIT_TITLE)
+            .setContentText(TIME_LIMIT_NOTIFICATION_MESSAGE)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(TIME_LIMIT_NOTIFICATION_MESSAGE))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .build()
+
+    private fun cancelTimeLimitNotification() {
+        notificationManager.cancel(TIME_LIMIT_NOTIFICATION_ID)
+    }
+
+    private val notificationManager: NotificationManager
+        get() = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+
     private fun updateNotification(ms: Long) {
-        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, buildNotification(ms))
+        notificationManager.notify(NOTIFICATION_ID, buildNotification(ms))
     }
 
     private fun createNotificationChannel() {

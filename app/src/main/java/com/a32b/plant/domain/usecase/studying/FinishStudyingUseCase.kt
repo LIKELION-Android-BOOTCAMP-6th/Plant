@@ -17,9 +17,11 @@ class FinishStudyingUseCase @Inject constructor(
      * 학습 기록 저장 — 기록 생성과 화분·유저 학습 시간 누적을 batch 하나로 보낸다 (#453)
      * - 같은 [sessionId]가 여러 번 와도 서버(보안 규칙)가 한 번만 반영한다
      * - 보상은 앱이 지급하지 않는다. 기록이 서버에 생기면 트리거가 지급한다
-     * - 규칙이 거부할 것이 확실한 기록(학습 시간 0 이하·24시간 초과, 시작한 지 오프라인 동기화 허용 기간 초과)은
+     * - 규칙이 거부할 것이 확실한 기록(학습 시간 0 이하, 시작한 지 오프라인 동기화 허용 기간 초과)은
      *   보내지 않고 거부로 돌려준다
      *   (오프라인이면 연결된 뒤에야 거부되어, 그동안 기기 캐시에만 반영된 기록이 보이게 됨)
+     * - 24시간을 넘긴 학습 시간은 거부하지 않고 24시간으로 맞춰 보낸다 (#623)
+     *   타이머는 24시간에서 멈추지만, 그 전 버전에서 생긴 백업이 홈 복구 창으로 올 수 있다
      * - 로컬 백업 삭제는 호출부가 결과에 따라 한다 ([StudySaveResult.Pending]이면 유지)
      */
     suspend operator fun invoke(
@@ -37,7 +39,7 @@ class FinishStudyingUseCase @Inject constructor(
         }
         // 세션 ID는 학습 시작(또는 복구) 시 백업에 먼저 저장된 값이어야 재전송해도 같은 기록으로 판단된다
         if (sessionId.isBlank()) return Result.Failure(AppError.Unknown())
-        if (time <= 0L || time > StudyLog.MAX_STUDYING_TIME_MS) {
+        if (time <= 0L) {
             return Result.Success(StudySaveResult.Rejected(StudySaveRejection.INVALID_TIME))
         }
         // 시작한 지 오프라인 동기화 허용 기간이 지난 기록도 규칙이 거부한다 (#633)
@@ -51,7 +53,7 @@ class FinishStudyingUseCase @Inject constructor(
             uid = user.uid,
             potId = potId,
             sessionId = sessionId,
-            log = StudyLog.write(timestamp, log, normalizedCompleted, time, startedAt)
+            log = StudyLog.write(timestamp, log, normalizedCompleted, StudyLog.capStudyingTime(time), startedAt)
         )
     }
 }
