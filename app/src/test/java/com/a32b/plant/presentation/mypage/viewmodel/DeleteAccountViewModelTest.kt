@@ -25,65 +25,40 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeleteAccountViewModelTest {
+    // 기기의 로그인 정보가 없는 경우. 세션 만료 안내는 UseCase가 다시 시작한 세션이 보내므로 화면은 토스트를 띄우지 않는다
     @Test
-    fun unknownUserDuringReauthenticationNotifiesSessionExpiredWithoutToast() = runTest {
+    fun unknownUserDuringReauthenticationShowsNoToast() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         try {
-            val users = FakeUserRepository(User.create().copy(uid = "uid-1"))
-            val auth = FakeAuthRepository(
-                reauthenticationResult = Result.Failure(AppError.UnknownUser()),
-                refreshResult = Result.Failure(AppError.Network())
-            )
-            val useCaseNotifier = CountingSessionExpiredNotifier()
-            val viewModelNotifier = CountingSessionExpiredNotifier()
-            val viewModel = DeleteAccountViewModel(
-                deleteAccountUseCase = DeleteAccountUseCase(
-                    authRepository = auth,
-                    userRepository = users,
-                    studyingRepository = FakeStudyingRepository(),
-                    ensureCurrentUserUseCase = EnsureCurrentUserUseCase(users, useCaseNotifier)
-                ),
-                authRepository = auth,
-                sessionExpiredNotifier = viewModelNotifier
-            )
+            val auth = FakeAuthRepository(reauthenticationResult = Result.Failure(AppError.UnknownUser()))
+            auth.uid = null
+            val viewModel = createViewModel(auth)
             val events = mutableListOf<DeleteAccountEvent>()
             backgroundScope.launch(dispatcher) { viewModel.events.toList(events) }
 
             viewModel.reauthenticateWithGoogleAndDelete("token")
             runCurrent()
 
-            assertEquals(1, viewModelNotifier.calls)
-            assertEquals(0, useCaseNotifier.calls)
             assertEquals(emptyList<DeleteAccountEvent>(), events)
             assertFalse(viewModel.uiState.value.isLoading)
+            assertEquals(0, auth.deleteAccountCalls)
         } finally {
             Dispatchers.resetMain()
         }
     }
 
-    // 이전 탈퇴 요청이 서버에서 끝났는데 응답만 받지 못한 뒤 다시 시도한 경우 (#457)
+    // 이전 탈퇴 요청이 서버에서 끝났는데 응답만 받지 못한 뒤 다시 시도한 경우 (#457).
+    // 재인증이 계정 없음으로 실패하며 SDK가 스스로 로그아웃해도 세션 만료 대신 탈퇴 완료로 끝나야 한다 (#902)
     @Test
     fun alreadyDeletedAccountDuringReauthenticationCompletesDeletion() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         try {
-            val users = FakeUserRepository(User.create().copy(uid = "uid-1"))
-            val auth = FakeAuthRepository(
-                reauthenticationResult = Result.Failure(AppError.AccountNotFound()),
-                refreshResult = Result.Failure(AppError.AccountNotFound())
-            )
+            val auth = FakeAuthRepository(reauthenticationResult = Result.Failure(AppError.AccountNotFound()))
+            auth.onReauthenticate = { auth.uid = null }
             val notifier = CountingSessionExpiredNotifier()
-            val viewModel = DeleteAccountViewModel(
-                deleteAccountUseCase = DeleteAccountUseCase(
-                    authRepository = auth,
-                    userRepository = users,
-                    studyingRepository = FakeStudyingRepository(),
-                    ensureCurrentUserUseCase = EnsureCurrentUserUseCase(users, notifier)
-                ),
-                authRepository = auth,
-                sessionExpiredNotifier = notifier
-            )
+            val viewModel = createViewModel(auth, notifier)
             val events = mutableListOf<DeleteAccountEvent>()
             backgroundScope.launch(dispatcher) { viewModel.events.toList(events) }
 
@@ -98,6 +73,7 @@ class DeleteAccountViewModelTest {
                 events
             )
             assertEquals(0, notifier.calls)
+            assertEquals(1, auth.signOutCalls)
             assertFalse(viewModel.uiState.value.isLoading)
         } finally {
             Dispatchers.resetMain()
@@ -148,18 +124,18 @@ class DeleteAccountViewModelTest {
         }
     }
 
-    private fun createViewModel(auth: FakeAuthRepository): DeleteAccountViewModel {
+    private fun createViewModel(
+        auth: FakeAuthRepository,
+        notifier: SessionExpiredNotifier = CountingSessionExpiredNotifier()
+    ): DeleteAccountViewModel {
         val users = FakeUserRepository(User.create().copy(uid = "uid-1"))
-        val notifier = CountingSessionExpiredNotifier()
         return DeleteAccountViewModel(
             deleteAccountUseCase = DeleteAccountUseCase(
                 authRepository = auth,
                 userRepository = users,
                 studyingRepository = FakeStudyingRepository(),
                 ensureCurrentUserUseCase = EnsureCurrentUserUseCase(users, notifier)
-            ),
-            authRepository = auth,
-            sessionExpiredNotifier = notifier
+            )
         )
     }
 
