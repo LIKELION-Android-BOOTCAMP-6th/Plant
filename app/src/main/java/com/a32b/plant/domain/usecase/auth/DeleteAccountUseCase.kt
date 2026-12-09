@@ -19,7 +19,7 @@ import javax.inject.Inject
  * Auth 계정이 없으면(서버 함수는 Auth 계정을 마지막에 지우므로) 서버에서 탈퇴가 끝난 것으로 보고 탈퇴 완료로 처리한다 (#902).
  *
  * 서버 함수 호출이 실패하면 세션을 다시 시작하기 전에 서버가 어디까지 지웠는지 확인한다 (#904, [checkProgressAfterCallFailure]).
- * Auth 계정까지 지워졌으면 탈퇴 완료로, users/{uid}만 지워졌으면 [AppError.AccountDeletionIncomplete]로 실패하고
+ * Auth 계정까지 지워졌으면 탈퇴 완료로, users/{uid}까지 지워지고 Auth 계정은 남았으면 [AppError.AccountDeletionIncomplete]로 실패하고
  * 세션을 끊어 둔 채 같은 화면에서 다시 시도하기를 기다린다.
  */
 class DeleteAccountUseCase @Inject constructor(
@@ -48,7 +48,7 @@ class DeleteAccountUseCase @Inject constructor(
         // 세션이 살아 있으면 로그인 상태 구독(#842)이 이를 세션 만료로 받아 로그인 화면으로 보낼 수 있으므로
         // 재인증 전에 세션을 끊는다 (#902).
         // 서버가 users/{uid}를 지우는 동안 문서 구독이 문서 삭제를 세션 만료로 받는 것도 이 순서로 막는다.
-        // 탈퇴가 끝나지 않으면(실패·취소) 세션을 다시 시작한다. 단, users/{uid}가 지워졌으면 다시 시작하지 않는다.
+        // 탈퇴가 끝나지 않으면(실패·취소) 세션을 다시 시작한다. 단, 서버에서 읽어 users/{uid}가 없다고 확인되면 다시 시작하지 않는다(확인하지 못하면 다시 시작한다).
         userRepository.endUserSession()
         var restoreSession = true
         try {
@@ -75,7 +75,7 @@ class DeleteAccountUseCase @Inject constructor(
     }
 
     /**
-     * users/{uid}만 지워진 채 멈춘 탈퇴를 다시 시도한다 (#904). 세션은 다시 시작하지 않는다(유저 문서가 없어 곧바로 만료되므로).
+     * users/{uid}까지 지워지고 Auth 계정은 남은 탈퇴를 이어서 다시 시도한다 (#904). 세션은 다시 시작하지 않는다(유저 문서가 없어 곧바로 만료되므로).
      * 다시 실패해도 users/{uid}는 이미 없으므로 화면은 계속 다시 시도할 수 있다.
      */
     private suspend fun resumeIncompleteDeletion(googleIdToken: String): Result<Unit> {
@@ -177,11 +177,11 @@ class DeleteAccountUseCase @Inject constructor(
 
     /** 서버 탈퇴를 시도한 결과 */
     private sealed interface ServerDeletion {
-        /** Auth 계정까지 지워짐 (서버 함수 성공, 또는 이전 요청에서 이미 끝남) */
+        /** Auth 계정까지 지워짐 (서버 함수 성공, 또는 재인증·토큰 갱신이나 호출 실패 뒤 확인에서 계정 없음) */
         data object Deleted : ServerDeletion
         /** users/{uid}는 지워졌고 Auth 계정은 남음 — 다시 호출하면 남은 단계를 이어서 처리한다 */
         data object UserDocumentDeleted : ServerDeletion
-        /** 서버가 users/{uid}를 지우기 전에 멈췄거나, 어디까지 지웠는지 알 수 없음 */
+        /** 재인증·토큰 갱신이 실패해 서버 함수를 부르지 않았거나, 서버가 users/{uid}를 지우기 전에 멈췄거나, 어디까지 지웠는지 알 수 없음 */
         data class Failed(val error: AppError) : ServerDeletion
     }
 }
