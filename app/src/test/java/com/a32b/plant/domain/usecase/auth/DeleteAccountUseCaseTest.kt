@@ -157,7 +157,7 @@ class DeleteAccountUseCaseTest {
         assertTrue(useCase(GOOGLE_ID_TOKEN) is Result.Success)
 
         assertEquals(false, sessionAliveAtSdkSignOut)
-        // SDK가 이미 로그아웃해 토큰 갱신은 할 수 없으므로 부르지 않는다
+        // 계정 없음이면 토큰 갱신으로 다시 확인하지 않는다
         assertEquals(listOf("endUserSession", "reauthenticateWithGoogle", "endUserSession", "signOut"), clock.calls)
         assertEquals(0, auth.deleteAccountCalls)
         assertTrue(users.startedSessions.isEmpty())

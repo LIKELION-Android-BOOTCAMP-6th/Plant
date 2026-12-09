@@ -16,7 +16,7 @@ import javax.inject.Inject
  * 이전 탈퇴 요청이 서버에서 끝났는데 응답만 받지 못한 뒤 다시 시도하면 재인증이나 토큰 갱신이 실패한다.
  * 재인증이 받는 오류는 확인하지 못해, 계정 없음이 아니면 토큰 갱신으로 계정이 지워졌는지 확인한다
  * (확인하지 않는 경우는 [isAccountAlreadyDeleted] 참고).
- * 서버에서 탈퇴가 끝난 것으로 확인되면 탈퇴 완료로 처리한다 (#902).
+ * Auth 계정이 없으면(서버 함수는 Auth 계정을 마지막에 지우므로) 서버에서 탈퇴가 끝난 것으로 보고 탈퇴 완료로 처리한다 (#902).
  */
 class DeleteAccountUseCase @Inject constructor(
     private val authRepository: AuthRepository,
@@ -61,8 +61,8 @@ class DeleteAccountUseCase @Inject constructor(
     }
 
     /**
-     * 재인증 → 토큰 갱신 → 서버 함수 호출. 서버 함수가 성공했거나, 재인증·토큰 갱신이 계정 없음으로 실패해
-     * 서버에서 탈퇴가 끝난 것이 확인되면 성공을 돌려준다.
+     * 재인증 → 토큰 갱신 → 서버 함수 호출. 서버 함수가 성공했거나, 재인증·토큰 갱신이 계정 없음으로 실패하면
+     * (Auth 계정이 없으면 서버에서 탈퇴가 끝난 것으로 본다) 성공을 돌려준다.
      */
     private suspend fun deleteOnServer(googleIdToken: String): Result<Unit> {
         val reauthResult = authRepository.reauthenticateWithGoogle(googleIdToken)
@@ -87,7 +87,7 @@ class DeleteAccountUseCase @Inject constructor(
     /**
      * 재인증이 계정 없음이 아닌 오류로 실패했을 때 서버에서 Auth 계정이 이미 지워졌는지 토큰 갱신으로 확인한다.
      * 계정이 지워진 Google 계정으로 재인증하면 어떤 오류를 받는지 확인하지 못해, 오류 종류와 관계없이 확인한다 (#902).
-     * 네트워크 오류면 토큰 갱신도 실패하므로 확인하지 않는다. SDK가 이미 로그아웃했으면 토큰을 갱신할 수 없으므로 확인하지 않는다.
+     * 네트워크 오류면 토큰 갱신도 실패할 가능성이 높아 확인하지 않는다. SDK가 이미 로그아웃했으면 토큰을 갱신할 수 없으므로 확인하지 않는다.
      */
     private suspend fun isAccountAlreadyDeleted(reauthError: AppError): Boolean {
         if (reauthError is AppError.Network) return false
