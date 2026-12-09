@@ -18,8 +18,13 @@ class FakeAuthRepository(
 ) : AuthRepository {
     var deleteAccountCalls = 0
     var signOutCalls = 0
+    /** 기기에 로그인된 uid. null이면 로그아웃 상태 */
+    var uid: String? = "uid-1"
+    /** 앱이 켜질 때 로그인돼 있던 uid. [takeUidAtLaunch]가 한 번 꺼내면 비워진다 */
+    var uidAtLaunch: String? = null
 
-    override fun currentUid(): String? = "uid-1"
+    override fun currentUid(): String? = uid
+    override fun takeUidAtLaunch(): String? = uidAtLaunch.also { uidAtLaunch = null }
     override fun currentEmail(): String? = null
     override fun hasSession(): Boolean = true
     override fun getSignInProvider(): String? = "google.com"

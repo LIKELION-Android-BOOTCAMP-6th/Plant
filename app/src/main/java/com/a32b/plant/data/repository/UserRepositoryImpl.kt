@@ -100,7 +100,8 @@ class UserRepositoryImpl @Inject constructor(
             // 서버에서 Auth 계정이 삭제되면 SDK가 토큰 갱신에 실패하며 스스로 로그아웃하고,
             // 이후 아래 Firestore 구독은 PERMISSION_DENIED로 끝나 흡수되므로 세션 만료를 알 수 없다 (#842).
             // 그래서 기기의 로그인 상태를 따로 구독해 로그아웃되면 세션 만료로 처리한다.
-            // 직접 로그아웃·탈퇴는 endUserSession()으로 이 구독을 먼저 끊은 뒤 signOut()하므로 여기에 오지 않는다.
+            // 앱이 직접 하는 로그아웃(signOut)은 endUserSession()으로 이 구독을 먼저 끊은 뒤 하므로 여기에 오지 않는다.
+            // 탈퇴 중 재인증·토큰 갱신이 계정 없음 등으로 실패해 SDK가 스스로 로그아웃하면 여기서 만료 처리된다.
             // 네트워크 오류로는 SDK가 로그아웃하지 않으므로 오프라인·일시 오류는 만료로 보지 않는다.
             launch {
                 authRemoteDataSource.observeAuthUid().first { uid -> uid == null }
