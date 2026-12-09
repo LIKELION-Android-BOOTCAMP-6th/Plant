@@ -52,7 +52,7 @@ class FakeUserRepository(
 
     /** 리스너가 감지해 남겨 둔 만료 사유. [takeExpiredSessionReason]가 한 번 꺼내면 비워진다 */
     var expiredSessionReason: SessionExpiredReason? = null
-    /** getUserPreferringServer 응답. 기본값은 호출되면 실패 */
+    /** getUserPreferringServer 응답. 기본값은 호출되면 예외를 던진다 */
     var getUserPreferringServerResult: suspend (uid: String) -> Result<UserSnapshot> = { error("Unused") }
 
     override fun takeExpiredSessionReason(): SessionExpiredReason? =

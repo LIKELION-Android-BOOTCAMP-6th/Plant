@@ -1,5 +1,6 @@
 package com.a32b.plant.domain.usecase.auth
 
+import com.a32b.plant.di.CurrentUser
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.AutoLoginResult
 import com.a32b.plant.domain.model.User
@@ -9,9 +10,11 @@ import com.a32b.plant.domain.session.SessionExpiredReason
 import com.a32b.plant.fake.FakeAuthRepository
 import com.a32b.plant.fake.FakeUserRepository
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -25,6 +28,17 @@ class CheckAutoLoginUseCaseTest {
     private val savedUser = User.create().copy(uid = "uid-1", isFirstLogin = false)
 
     private fun check(): Result<AutoLoginResult> = runBlocking { useCase() }
+
+    // 로그인 성공 경로는 전역 CurrentUser를 바꾸므로 테스트 전후로 비운다.
+    @Before
+    fun setUp() {
+        CurrentUser.clear()
+    }
+
+    @After
+    fun tearDown() {
+        CurrentUser.clear()
+    }
 
     // 켜질 때 로그인돼 있었는데 자동 로그인 시점에 없음 (버전 확인 중 토큰 갱신 실패로 SDK가 로그아웃)
     @Test
