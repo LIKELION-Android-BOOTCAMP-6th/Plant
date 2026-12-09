@@ -82,6 +82,8 @@ import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.core.type.StudyingGoalCheckMode
 import com.a32b.plant.presentation.studying.NotificationAccess
+import com.a32b.plant.presentation.studying.StudyingConstants.TIME_LIMIT_MESSAGE
+import com.a32b.plant.presentation.studying.StudyingConstants.TIME_LIMIT_TITLE
 import com.a32b.plant.presentation.studying.classifyNotificationAccess
 import com.a32b.plant.presentation.studying.service.StudyingTimerService
 import com.a32b.plant.presentation.studying.viewmodel.StudyingEvent
@@ -335,6 +337,17 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                 confirmBtnText = "설정으로 이동",
                 onDismiss = viewModel::onNotificationGuideDismiss,
                 onConfirm = viewModel::onNotificationGuideSettingsClick
+            )
+        }
+        // 24시간 도달 안내 (#623) — 앱 밖에서 도달했어도 돌아왔을 때 볼 수 있게 닫을 때까지 유지
+        if (uiState.isTimeLimitNoticeShown) {
+            ConfirmDialog(
+                text = TIME_LIMIT_TITLE,
+                semiText = TIME_LIMIT_MESSAGE,
+                isSingleBtn = true,
+                confirmBtnText = stringResource(R.string.common_confirm),
+                onDismiss = viewModel::onTimeLimitNoticeDismiss,
+                onConfirm = viewModel::onTimeLimitNoticeDismiss
             )
         }
     }

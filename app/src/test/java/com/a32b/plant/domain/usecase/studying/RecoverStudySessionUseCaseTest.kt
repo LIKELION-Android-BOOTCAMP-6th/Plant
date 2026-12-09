@@ -1,5 +1,6 @@
 package com.a32b.plant.domain.usecase.studying
 
+import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.model.StudySaveResult
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.result.Result
@@ -10,6 +11,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 
 /**
  * 홈 복구 창의 백업 저장 — 시작 시각 7일 하한 (#633)
@@ -50,6 +54,38 @@ class RecoverStudySessionUseCaseTest {
         assertEquals(1, repo.savedLocalSessions.size) // 새 세션 ID를 백업에 먼저 저장하는 기존 동작은 그대로
         assertTrue(repo.savedStudyLogs.isEmpty())
         assertEquals(1, repo.clearLocalSessionCalls)
+    }
+
+    @Test
+    fun `backup over 24 hours from previous version is backed up and sent capped to 24 hours`() = runBlocking {
+        val repo = FakeStudyingRepository()
+        val session = backup(startedAt = System.currentTimeMillis() - 2 * day).copy(time = 30 * hour)
+
+        val result = createUseCase(repo)(session)
+
+        assertEquals(Result.Success(StudySaveResult.Saved), result)
+        // 대기 중(Pending)으로 남아 다시 복구해도 같은 값으로 보내도록 맞춘 시간을 백업에 먼저 저장 (#623)
+        assertEquals(day, repo.savedLocalSessions.single().time)
+        assertEquals(day, repo.savedStudyLogs.single().studyingTime)
+        assertEquals(1, repo.clearLocalSessionCalls)
+    }
+
+    @Test
+    fun `backup crossing midnight is titled with the start date (same rule as normal finish)`() = runBlocking {
+        // #874: 어제 23:50 시작, 26분 공부 → 오늘 00:16 종료. 제목 날짜는 시작일(어제)
+        val zone = ZoneId.systemDefault()
+        val yesterday = LocalDate.now(zone).minusDays(1)
+        val startedAt = yesterday.atTime(LocalTime.of(23, 50)).atZone(zone).toInstant().toEpochMilli()
+        val repo = FakeStudyingRepository()
+
+        createUseCase(repo)(backup(startedAt = startedAt).copy(time = 26 * 60_000L))
+
+        assertEquals(
+            TimeFormatter.formatStudyPeriod(startedAt, startedAt + 26 * 60_000L),
+            repo.savedStudyLogs.single().title
+        )
+        assertTrue(repo.savedStudyLogs.single().title.startsWith(TimeFormatter.formatToKoreanDate(yesterday.atStartOfDay())))
+        assertTrue(repo.savedStudyLogs.single().title.endsWith("23:50 ~ 00:16"))
     }
 
     @Test

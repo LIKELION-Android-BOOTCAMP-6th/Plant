@@ -67,6 +67,31 @@ class FinishStudyingUseCaseTest {
         assertEquals(Result.Success(StudySaveResult.Rejected(StudySaveRejection.INVALID_TIME)), result)
     }
 
+    // 24시간 상한 (#623) — 아래 두 테스트는 종료 시각(시작 + 학습 시간)이 지금보다 미래가 되지 않게 시작 시각을 30시간 전으로 둔다
+    @Test
+    fun `time over 24 hours is sent capped to 24 hours instead of rejected`() = runBlocking {
+        val repo = FakeStudyingRepository()
+        val result = finish(repo, startedAt = System.currentTimeMillis() - 30 * hour, time = 25 * hour)
+        assertEquals(Result.Success(StudySaveResult.Saved), result)
+        assertEquals(StudyLog.MAX_STUDYING_TIME_MS, repo.savedStudyLogs.single().studyingTime)
+    }
+
+    @Test
+    fun `time of exactly 24 hours is sent as is`() = runBlocking {
+        val repo = FakeStudyingRepository()
+        val result = finish(repo, startedAt = System.currentTimeMillis() - 30 * hour, time = day)
+        assertEquals(Result.Success(StudySaveResult.Saved), result)
+        assertEquals(day, repo.savedStudyLogs.single().studyingTime)
+    }
+
+    @Test
+    fun `time over 24 hours started more than 7 days ago is still TOO_OLD`() = runBlocking {
+        val repo = FakeStudyingRepository()
+        val result = finish(repo, startedAt = System.currentTimeMillis() - 8 * day, time = 25 * hour)
+        assertEquals(Result.Success(StudySaveResult.Rejected(StudySaveRejection.TOO_OLD)), result)
+        assertTrue(repo.savedStudyLogs.isEmpty())
+    }
+
     @Test
     fun `TOO_OLD message tells the same period as the constant`() {
         // 문구 전체는 고정하지 않는다 (문구 톤 통일·문자열 리소스 이동 #646에서 바뀔 수 있음)

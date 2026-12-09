@@ -275,7 +275,7 @@ describe("기타 컬렉션", () => {
       await assertFails(getDoc(doc(asGuest(), "studying", ALICE)));
     });
 
-    it("이미 있는 문서도 set으로 다시 쓸 수 있다 (1분마다 갱신, updatedAt 없는 예전 문서 덮어쓰기)", async () => {
+    it("이미 있는 문서도 set으로 다시 쓸 수 있다 (10분마다 갱신, updatedAt 없는 예전 문서 덮어쓰기)", async () => {
       await seed(testEnv, async (db) => {
         await setDoc(doc(db, "studying", ALICE), {nickname: "앨리스", profileImg: "", tag: "공부", studyingTime: 0});
       });

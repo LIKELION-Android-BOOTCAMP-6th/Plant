@@ -1,5 +1,6 @@
 package com.a32b.plant.domain.usecase.studying
 
+import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.model.StudyingUser
 import com.a32b.plant.domain.usecase.studying.ObserveStudyingUsersUseCase.Companion.REFILTER_INTERVAL_MS
 import com.a32b.plant.domain.usecase.studying.ObserveStudyingUsersUseCase.Companion.STALE_THRESHOLD_MS
@@ -20,6 +21,7 @@ import org.junit.Test
  * 공부 중 목록에서 유령(강제 종료로 남은 문서) 숨김 (#618)
  * - updatedAt이 기준 시간보다 오래됐거나 없으면 빼고, 남은 사람 중 앞에서 3명만 보낸다
  * - 리스너가 다시 불리지 않아도 주기마다 다시 걸러 유령이 사라진다
+ * - 보이는 학습 시간은 마지막 갱신 뒤 지난 시간을 더한 값이고, 그 값으로 다시 정렬한다 (#615)
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ObserveStudyingUsersUseCaseTest {
@@ -35,7 +37,8 @@ class ObserveStudyingUsersUseCaseTest {
 
     @Test
     fun `keeps users updated within threshold`() {
-        val users = listOf(user("a", now), user("b", now - STALE_THRESHOLD_MS + 1))
+        // 순서는 보정 후 학습 시간 기준이라(#615), a가 보정 후에도 앞서도록 저장된 학습 시간을 준다
+        val users = listOf(user("a", now, STALE_THRESHOLD_MS), user("b", now - STALE_THRESHOLD_MS + 1))
         assertEquals(listOf("a", "b"), uids(ObserveStudyingUsersUseCase.filterActive(users, now)))
     }
 
@@ -76,6 +79,45 @@ class ObserveStudyingUsersUseCaseTest {
         assertEquals(emptyList<StudyingUser>(), ObserveStudyingUsersUseCase.filterActive(emptyList(), now))
     }
 
+    // --- 보이는 학습 시간 보정 (#615) ---
+
+    private val minute = 60 * 1000L
+
+    @Test
+    fun `adds time passed since last update to studyingTime`() {
+        val users = listOf(user("a", now - 7 * minute, 30 * minute))
+        assertEquals(listOf(37 * minute), ObserveStudyingUsersUseCase.filterActive(users, now).map { it.studyingTime })
+    }
+
+    @Test
+    fun `does not add time when updatedAt is in the future (device clock behind server)`() {
+        val users = listOf(user("a", now + 5 * minute, 30 * minute))
+        assertEquals(listOf(30 * minute), ObserveStudyingUsersUseCase.filterActive(users, now).map { it.studyingTime })
+    }
+
+    @Test
+    fun `shown time does not exceed max session time`() {
+        val users = listOf(user("a", now - 9 * minute, StudyLog.MAX_STUDYING_TIME_MS - minute))
+        assertEquals(
+            listOf(StudyLog.MAX_STUDYING_TIME_MS),
+            ObserveStudyingUsersUseCase.filterActive(users, now).map { it.studyingTime }
+        )
+    }
+
+    @Test
+    fun `sorts by corrected time before taking top 3`() {
+        // 쿼리는 저장된 값 기준 내림차순 — d는 저장된 값이 가장 작지만 오래전에 갱신돼 보정 후 가장 길다
+        val users = listOf(
+            user("a", now, 40 * minute),
+            user("b", now, 35 * minute),
+            user("c", now, 30 * minute),
+            user("d", now - 20 * minute, 25 * minute)
+        )
+        val result = ObserveStudyingUsersUseCase.filterActive(users, now)
+        assertEquals(listOf("d", "a", "b"), uids(result))
+        assertEquals(listOf(45 * minute, 40 * minute, 35 * minute), result.map { it.studyingTime })
+    }
+
     // --- 구독 (invoke) ---
 
     private fun TestScope.createUseCase(source: MutableStateFlow<List<StudyingUser>>) =
@@ -94,6 +136,22 @@ class ObserveStudyingUsersUseCaseTest {
         advanceTimeBy(REFILTER_INTERVAL_MS)
         runCurrent()
         assertEquals(listOf("a"), uids(emitted.last()))
+        job.cancel()
+    }
+
+    @Test
+    fun `shown time grows on each refilter without new snapshot`() = runTest {
+        // 갱신은 10분마다라 그 사이 리스너가 다시 불리지 않아도, 다시 거를 때마다 보이는 시간이 늘어나야 한다
+        val source = MutableStateFlow(listOf(user("a", now, 30 * minute)))
+        val emitted = mutableListOf<List<StudyingUser>>()
+        val job = launch { createUseCase(source)("tag").toList(emitted) }
+
+        runCurrent()
+        assertEquals(30 * minute, emitted.last().single().studyingTime)
+
+        advanceTimeBy(REFILTER_INTERVAL_MS)
+        runCurrent()
+        assertEquals(30 * minute + REFILTER_INTERVAL_MS, emitted.last().single().studyingTime)
         job.cancel()
     }
 

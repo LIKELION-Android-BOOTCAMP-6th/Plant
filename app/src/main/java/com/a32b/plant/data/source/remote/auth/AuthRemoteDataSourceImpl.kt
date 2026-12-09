@@ -3,6 +3,9 @@ package com.a32b.plant.data.source.remote.auth
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.functions.FirebaseFunctions
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -28,6 +31,16 @@ class AuthRemoteDataSourceImpl @Inject constructor(
         auth.currentUser?.providerData
             ?.firstOrNull { it.providerId != "firebase" }
             ?.providerId
+
+    // AuthStateListener는 등록하자마자 현재 상태로 한 번 불리고, 이후 로그인·로그아웃 때 불린다.
+    // 에러를 알리는 콜백이 없으므로 close(error) 경로는 없다.
+    override fun observeAuthUid(): Flow<String?> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            trySend(firebaseAuth.currentUser?.uid)
+        }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }
 
     override suspend fun signInWithGoogle(idToken: String): String {
         val credential = GoogleAuthProvider.getCredential(idToken, null)

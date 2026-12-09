@@ -2,6 +2,8 @@ package com.a32b.plant.core.util
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** 시간 표기 규칙 (#649): 흘러가는 시간은 HH:mm:ss 고정, 누적·요약 시간은 "n시간 n분" */
 class TimeFormatterTest {
@@ -59,7 +61,46 @@ class TimeFormatterTest {
         assertEquals("0분", TimeFormatter.formatToHoursMinutes(-MINUTE))
     }
 
+    @Test
+    fun 학습_기간은_자정을_넘겨도_시작일_날짜를_붙인다() {
+        // #874 재현: 12-07(월) 23:50 시작 → 12-08 00:16 종료
+        val startedAt = millis(2026, 12, 7, 23, 50)
+        val endedAt = millis(2026, 12, 8, 0, 16)
+
+        assertEquals("2026년 12월 07일 23:50 ~ 00:16", TimeFormatter.formatStudyPeriod(startedAt, endedAt, zone = SEOUL))
+        assertEquals(
+            "2026년 12월 07일 월요일 23:50 ~ 00:16",
+            TimeFormatter.formatStudyPeriod(startedAt, endedAt, withDayOfWeek = true, zone = SEOUL)
+        )
+    }
+
+    @Test
+    fun 학습_기간은_같은_날_시작_종료면_그날_날짜() {
+        val startedAt = millis(2026, 12, 8, 9, 5)
+        val endedAt = millis(2026, 12, 8, 11, 40)
+
+        assertEquals("2026년 12월 08일 09:05 ~ 11:40", TimeFormatter.formatStudyPeriod(startedAt, endedAt, zone = SEOUL))
+        assertEquals(
+            "2026년 12월 08일 화요일 09:05 ~ 11:40",
+            TimeFormatter.formatStudyPeriod(startedAt, endedAt, withDayOfWeek = true, zone = SEOUL)
+        )
+    }
+
+    @Test
+    fun 학습_기간_24시간이면_시작일_날짜에_같은_시각() {
+        val startedAt = millis(2026, 12, 7, 10, 0)
+
+        assertEquals(
+            "2026년 12월 07일 10:00 ~ 10:00",
+            TimeFormatter.formatStudyPeriod(startedAt, startedAt + 24 * HOUR, zone = SEOUL)
+        )
+    }
+
+    private fun millis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+        LocalDateTime.of(year, month, day, hour, minute).atZone(SEOUL).toInstant().toEpochMilli()
+
     private companion object {
+        val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
         const val SECOND = 1_000L
         const val MINUTE = 60 * SECOND
         const val HOUR = 60 * MINUTE

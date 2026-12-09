@@ -62,7 +62,7 @@ API 키 앱 제한에는 **Firebase 프로젝트 설정에 등록된 SHA-1을 �
 2. `./gradlew :app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk` (이름에 `-unsigned`가 붙으면 서명이 빠진 것. Gradle 출력의 `릴리스 서명 설정이 불완전해 release 서명을 생략합니다. 확인할 항목: …` 경고에 빠진 값이나 `RELEASE_STORE_FILE(파일 없음)`이 나온다. 네 값이 하나도 읽히지 않으면(키 이름 오타 등) 경고 없이 `-unsigned`만 붙는다)
 3. 기기에서 앱을 지운 뒤 `adb install app/build/outputs/apk/release/app-release.apk`
 
-- 이 설치본은 Play Integrity를 통과하지 못했다. Play에서 설치한 앱이 아니기 때문이거나, App Check에는 #608 기준으로 Play 앱 서명 키의 SHA-256을 등록하므로 업로드 키로 서명한 이 설치본과 맞지 않기 때문으로 보인다 (어느 쪽인지 미확인). 2026-11-25 확인 때 Logcat에 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다. App Check 강제가 꺼져 있어 동작에는 영향이 없었지만, **강제가 켜지면 이 설치본은 서버 요청이 거부될 것**으로 보인다 ([APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 키 제한을 다시 확인할 일이 있으면 강제 전에 하거나, 실패 원인이 키 제한인지 App Check인지 Logcat으로 나눠 본다
+- 이 설치본은 Play Integrity를 통과하지 못했다. Play에서 설치한 앱이 아니기 때문이거나, App Check에 업로드 키의 SHA-256이 없어(11-25 당시 등록값은 기록이 없고, 2026-11-30 확인 때도 없었다) 업로드 키로 서명한 이 설치본과 맞지 않기 때문으로 보인다 (어느 쪽인지 미확인). 2026-11-25 확인 때 Logcat에 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다. App Check 강제가 꺼져 있어 동작에는 영향이 없었지만, **강제가 켜지면 이 설치본은 서버 요청이 거부될 것**으로 보인다 ([APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 키 제한을 다시 확인할 일이 있으면 강제 전에 하거나, 실패 원인이 키 제한인지 App Check인지 Logcat으로 나눠 본다
 
 ### 확인 결과
 
@@ -145,7 +145,7 @@ Cloud 콘솔 → API 및 서비스 → **OAuth 동의 화면**을 누르면 Goog
 | `uulr` | `11:23:74:AF` | 2026-03-13 | 2026-11-22 | 없음 | 삭제 |
 | `59v3` (Web client) | — | 2026-03-13 | 2026-11-26 | — | 대상 아님 |
 
-- 대조 방법: SHA-1은 클라이언트마다 상세 화면을 열어 읽었다. Firebase 기준 목록은 Firebase 콘솔 → 프로젝트 설정 → Android 앱의 SHA-1 7개다 (SHA-256 3개는 제외). 7개와 남긴 7개는 20바이트 전체가 같다
+- 대조 방법: SHA-1은 클라이언트마다 상세 화면을 열어 읽었다. Firebase 기준 목록은 Firebase 콘솔 → 프로젝트 설정 → Android 앱의 SHA-1 7개다 (SHA-256 3개는 제외. 이 3개는 Play 앱 서명 키 3개(`74:A7…`·`AC:16…`·`C7:8D…`)의 SHA-256이다, 2026-11-30 확인, [APP_CHECK.md](APP_CHECK.md#등록된-sha-256-2026-11-30-확인)). 7개와 남긴 7개는 20바이트 전체가 같다
 - 남긴 7개가 어떤 키인지:
   - Play Console → 앱 서명 화면(2026-11-26 확인. 지문은 화면에 글자로 나오지 않아 복사 버튼으로 읽음)의 값과 같은 것: 앱 서명 키(사용 중) `AC:16…`, 양자 내성 암호화 키 `C7:8D…`, 이전 앱 서명 키 `74:A7…`, 업로드 키 `E4:B0…`
   - `2A:F4…`는 작성자 PC의 debug SHA-1이다 (위 "확인 결과"의 디버그 PC 1대)
@@ -211,7 +211,7 @@ Google 인증 플랫폼 → 클라이언트 → 각 Android 클라이언트 상�
 | `jpjk` | `A0:3E:CF:F1` | 팀원 debug로 봄 (미확인) | 위 `dd9q`와 같음 |
 | `cj6a` | `BD:54:4F:37` | 팀원 debug로 봄 (미확인) | 위 `dd9q`와 같음 |
 
-- 확인된 `74:A7…`는 Play 스토어에서 설치한 내부 테스트 설치본의 서명 키다 (위 "정리 후 확인" 표, 2026-11-26에 설치본을 `apksigner`로 확인). Play Console에 "사용 중"으로 나오는 `AC:16…`은 확인 대상이 아니었다. 그래서 Play가 실제로 배포하는 설치본의 서명 키만 확인 대상이 되는 것으로 보인다 (미확인. 문서에 기준이 없고, 기기마다 어느 키로 받는지도 확인하지 않았다)
+- 확인된 `74:A7…`는 Play 스토어에서 설치한 내부 테스트 설치본의 서명 키다 (위 "정리 후 확인" 표, 2026-11-26에 설치본을 `apksigner`로 확인). Play Console에 "사용 중"으로 나오는 `AC:16…`은 확인 대상이 아니었다. 그래서 Play 설치본에서 `apksigner`가 서명자(`Signer #N`)로 출력하는 키만 확인 대상이 되는 것으로 보인다 (미확인. 문서에 기준이 없다. 소유권 확인 버튼을 누른 2026-11-27에는 Play에 versionCode 1만 있었고, 그 설치본에 아래 "다시 볼 때"의 추가 블록이 있었는지는 확인하지 않았다. versionCode 2 설치본에는 `apksigner`가 출력하지 않는 블록에 `AC:16…`·`C7:8D…` 인증서도 들어 있다. 기기마다 어느 키로 검증하는지는 2026-11-30 versionCode 2를 Android 15 기기 1대에서만 봤다. 그 기기의 `dumpsys`는 `version:3`이고, 설치본의 v3 블록 서명자는 `74:A7…`이다. 아래 "다시 볼 때")
 - 같은 날 Play 스토어 공개 페이지(`https://play.google.com/store/apps/details?id=com.a32b.plant`)를 `curl`로 요청하면 HTTP 404였다 (공개 페이지가 열리지 않았다). 그런데도 `4o4g`가 확인되었으므로, 공개 출시가 확인 조건은 아닌 것으로 보인다 (미확인)
 - 버튼을 누르고 저장하지 않은 채 `dd9q`와 `4o4g` 상세 화면을 새로고침하면, 둘 다 다시 "준비가 되면 앱 소유권을 확인하세요"와 **소유권 확인** 버튼 상태로 돌아갔고 패키지명과 SHA-1은 그대로였다. 나머지 5개는 버튼을 누른 뒤 저장하지 않고 화면을 떠났다 (새로고침 뒤 상태는 따로 보지 않았다). 버튼만 누른 뒤에도 개요 경고에는 `4o4g`를 포함한 7개가 그대로 나왔다
 - 클라이언트 설정을 저장하지 않았으므로 세 빌드(디버그, 로컬 릴리스, 내부 테스트)의 로그인은 다시 확인하지 않았다
@@ -224,8 +224,22 @@ Google 인증 플랫폼 → 클라이언트 → 각 Android 클라이언트 상�
 
 ### 다시 볼 때
 
-- 다시 볼 계기: Play에 새 versionCode를 올린 뒤 그 설치본의 서명 SHA-1이 `74:A7…`과 다를 때, 또는 확인을 저장하기로 했을 때. 서명 SHA-1은 위 "정리 후 확인"과 같이 Play 스토어에서 설치한 APK를 꺼내 `apksigner verify --print-certs`로 본다. 서명자가 여러 개 나오면 모두 기록하고, 그중 SHA-1이 하나라도 `74:A7…`과 다르면 계기로 본다
-  - 2026-11-26에 본 설치본(versionCode 1)은 `74:A7…`이었다. Play Console에는 `AC:16…`이 "사용 중"으로 나오지만, versionCode 1이 키 업그레이드 전에 서명된 것인지, 다음 버전이 어느 키로 서명되는지는 확인하지 않았다 (미확인. 클라이언트 생성일은 `4o4g` 2026-11-18, `dd9q`·`q4mp` 2026-11-21이다)
+- 다시 볼 계기: Play에 새 versionCode를 올린 뒤 그 설치본의 서명 SHA-1이 `74:A7…`과 다를 때, 또는 확인을 저장하기로 했을 때. 서명 SHA-1은 위 "정리 후 확인"과 같이 Play 스토어에서 설치한 APK를 꺼내 `apksigner verify --print-certs`로 본다. `Signer #N certificate SHA-1 digest` 줄이 여러 개 나오면 모두 기록하고, 그중 하나라도 `74:A7…`과 다르면 계기로 본다. `Source Stamp Signer` 줄은 비교하지 않는다. 단, build-tools 36.1.0의 `apksigner`는 아래 versionCode 2 설치본에서 `Signer #1`(`74:A7…`)과 `Source Stamp Signer`(SHA-1 `B1:AF:3A:0B…`)를 출력했고, `AC:16…`·`C7:8D…` 인증서가 든 추가 블록의 내용은 출력하지 않았다. 그래서 이 방법으로는 추가 블록의 키를 비교할 수 없다
+  - 2026-11-26에 본 설치본(versionCode 1)은 `74:A7…`이었다. Play Console에는 `AC:16…`이 "사용 중"으로 나온다 (2026-11-26 기준. 클라이언트 생성일은 `4o4g` 2026-11-18, `dd9q`·`q4mp` 2026-11-21이다). versionCode 1 설치본에 아래 추가 블록이 있었는지는 확인하지 않았다 (미확인)
+  - 2026-11-30에 본 versionCode 2 설치본(#777, main `3d6c6e9e`)도 `apksigner` 서명자는 `74:A7…`이었다. 그래서 이 방법 기준으로 versionCode 2는 계기에 해당하지 않았다 (#857)
+    - 확인한 기기: SM-F711N(Android 15, API 35) 1대. 디버그 빌드를 지운 뒤 Play 스토어에서 새로 설치했다 (`dumpsys package`에 `versionCode=2`, `versionName=1.0.0`, `installerPackageName=com.android.vending`)
+    - 꺼낸 `base.apk`를 `apksigner verify -v --print-certs`(build-tools 36.1.0)로 보면 v3만 `true`이고 v1·v2·v3.1·v4는 `false`였다 (출력 그대로). `--min-sdk-version 24`를 붙여 다시 보면 v2도 `true`였다. 어느 쪽이든 출력된 서명자는 1개로 SHA-1 `74:A7:58:34:56:33:7F:12:C8:EA:79:96:D6:48:94:9D:D1:62:B0:66`이다. 기기의 `dumpsys package`는 `signatures=PackageSignatures{... version:3, ... past signatures:[]}`라 키 교체 이력(lineage)이 없다
+    - 같은 출력에 `WARNING: APK Signature Scheme v3 signer #1: Unknown additional attribute: ID 0xbf940529`와 `ID 0x9f06b79c` 2줄이 나왔다. 이 속성이 무엇인지는 미확인
+    - 같은 `base.apk`의 APK 서명 블록을 직접 읽으면(블록을 나눠 인증서 SHA-1 계산) v2(`0x7109871a`)·v3(`0xf05368c0`)·source stamp(`0x6dff800d`)·패딩(`0x42726577`) 블록 외에, `apksigner`가 출력하지 않은 ID `0x70e1c89f` 블록(ID를 뺀 값 길이 24,737바이트)이 있다. 이 블록에는 SHA-1이 `AC:16:19:01…`, `C7:8D:96:3A…`, `74:A7:58:34…`인 인증서가 들어 있고, `C7:8D…` 인증서에는 ML-DSA-65 알고리즘 OID(`2.16.840.1.101.3.4.3.18`)가 있다. 이 블록이 도움말의 APK 서명 v3.2 블록인지, 블록 안의 그 밖의 데이터가 무엇인지는 미확인
+    - Android 13 미만·Android 17 이상 기기, 같은 13~16 안의 다른 버전·다른 기종, versionCode 1을 업데이트해 받은 경우는 확인하지 않았다 (미확인)
+    - 이 설치본으로 Google 로그인은 확인하지 않았다. 그래서 위 "정리 후 확인" 표에 넣지 않았다
+  - Play App Signing 도움말(<https://support.google.com/googleplay/android-developer/answer/9842756>, 2026-11-30 원문 확인)에 이 상황과 맞는 설명이 있다
+    - "For new apps" 절: 새 앱은 Google이 만든 키로 양자 내성 하이브리드 서명에 자동으로 등록되고, Android 16 이하 기기가 인식하는 서명 블록에 쓸 클래식 키를 따로 만든다
+    - 핵심 개념 표의 "Quantum-ready" 행: 하이브리드 서명은 클래식 RSA 4096 키와 ML-DSA-65 키를 합친 것이다. 하이브리드용 클래식 키는 Android 17 미만 기기용 클래식 키와 달라서 앱이 키를 모두 3개 쓴다. Android 17 이상은 APK 서명 v3.2로 검증하고, 그보다 낮은 버전은 클래식 서명 블록으로 계속 검증한다
+    - "Register with API providers" 절: 하이브리드 서명을 쓰면 세 키(새 기기용 클래식·PQC 키, 이전 기기용 클래식 키)의 지문을 모두 API 제공업체에 등록해야 한다. 위 대조표대로 Firebase 7개와 OAuth 클라이언트(`dd9q`·`q4mp`·`4o4g`)에 세 키가 모두 있다. 그래서 `AC:16…`·`C7:8D…` 클라이언트도 쓰지 않는 키로 보고 지우지 않는다
+    - Android 버전별 강제 설명은 "Upgrade your app signing key" 절에 있어, 키를 업그레이드한 앱에 대한 것이다: Android 17 이상은 업그레이드한 하이브리드 키, 13~16은 최신 클래식 키(APK 서명 v3.1 문서를 참고로 연결), 7~12는 플랫폼이 업그레이드한 키를 강제하지 않고 최신 클래식 키를 계속 인정하며, 사용자가 끄지 않았으면 Play 프로텍트가 업데이트의 서명을 최신 클래식 키로 확인한다. 이 앱이 키를 업그레이드했는지는 확인하지 않았다 (미확인). 위 기기 설치본에는 v3.1 블록이 없었다
+  - 그래서 `74:A7…`는 Android 16 이하용 클래식 키이고, `AC:16…`(사용 중)과 `C7:8D…`(양자 내성)는 Android 17 이상용 하이브리드 키로 보인다 (미확인. 도움말은 키를 지문과 연결해 주지 않고, Play Console의 "사용 중"·"이전 앱 서명 키" 표시도 설명하지 않는다. 이 앱이 "For new apps" 경로로 등록됐는지도 확인하지 않았다)
+  - Android 17 이상 기기는 같은 설치본의 추가 블록으로 검증해 `AC:16…`·`C7:8D…`를 쓸 수 있다 (미확인. Android 17 기기로 확인하지 않았고, 그 기기가 같은 `base.apk`를 받는지도 모른다). 그 경우에도 build-tools 36.1.0 `apksigner`의 서명자는 `74:A7…`로만 보일 수 있으므로, Android 17 이상 기기 설치본은 위 확인 방법만으로 계기를 판단하지 않는다. 그 기기에서 무엇으로 판단할지(예: 서명 블록을 직접 읽기)는 아직 정하지 않았다
 - 그 SHA-1이 Firebase 7개에 없으면 위 "정리 후 확인"의 "계속 쓸 빌드" 순서대로 Firebase·키 제한 등록, 클라이언트 확인·복원·생성, 그 설치본 로그인 확인을 한다. 아래 "새 팀원·새 PC가 생기면"의 "같은 PC라도 SHA-1이 바뀌는 경우가 있다" 문단의 App Check SHA-256 안내도 함께 본다
 - 7개에 이미 있어도 App Check에 그 키의 SHA-256이 등록돼 있는지 본다 (아래 "같은 PC라도 SHA-1이 바뀌는 경우가 있다" 문단의 App Check 안내). 그리고 그 설치본으로 로그아웃 → 로그인을 확인한다 (`AC:16…`·`C7:8D…`로 서명된 설치본으로 로그인한 기록은 이 문서에 없다. 위 "Android OAuth 클라이언트 정리"의 마지막 사용일 설명). 로그인이 실패하면 소유권 확인으로 넘어가지 않고 Logcat 오류와 서명 SHA-1부터 본다
 - 그다음 각 클라이언트에서 **소유권 확인** 버튼을 다시 누른다. "앱 소유권이 확인되었습니다"가 나온 클라이언트를 저장하기로 했다면, 저장하기 전에 그 클라이언트 상세 화면(패키지명, SHA-1, 소유권 확인 상태)을 기록해 둔다. 그다음 그 클라이언트만 저장하고, 반영 시간을 기다려 세 빌드 로그인을 확인한다
@@ -251,7 +265,7 @@ Firebase SHA-1과 Cloud 키는 프로젝트 설정을 바꿀 권한이 있는 �
 4. 3번을 저장하고 최대 5분이 지난 뒤(위 "앱 제한 적용 절차" 5번. 2번 Firebase 등록이 반영되는 시간은 미확인), 기기의 앱을 지우고 그 PC의 디버그 빌드를 새로 설치한 뒤 로그인, 게시글 좋아요 → 취소로 확인하고, 설치 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없는지 본다 (위 "확인할 것"과 같은 방법. 좋아요는 Firestore 요청이라 키 제한을 빠뜨린 것은 Logcat으로 본다)
 5. App Check 디버그 토큰 등록 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)) — 이건 SHA-1이 아니라 기기마다 한다. 앱을 지웠다 다시 설치하면 새 토큰이 나올 수 있으므로 4번 확인 뒤에 한다
 
-같은 PC라도 SHA-1이 바뀌는 경우가 있다. `~/.android/debug.keystore`가 새로 만들어지면(폴더를 지움, 새 OS 계정 등) 위 절차를 다시 한다. Play 앱 서명 키를 업그레이드하거나 업로드 키를 재설정해 새 SHA-1이 생겨도 Firebase와 키 제한에 함께 넣는다. 앱 서명 키를 업그레이드했다면 App Check에 등록한 SHA-256도 바꾼다 (#608 기준으로 App Check에는 앱 서명 키의 SHA-256을 등록한다, [APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)).
+같은 PC라도 SHA-1이 바뀌는 경우가 있다. `~/.android/debug.keystore`가 새로 만들어지면(폴더를 지움, 새 OS 계정 등) 위 절차를 다시 한다. Play 앱 서명 키를 업그레이드하거나 업로드 키를 재설정해 새 SHA-1이 생겨도 Firebase와 키 제한에 함께 넣는다. 앱 서명 키를 업그레이드했다면 새로 생긴 키(Play App Signing 도움말 기준 하이브리드 서명 앱은 새 클래식 키·새 PQC 키 2개)의 SHA-256을 모두 App Check에 **추가**하고, 기존 값은 지우지 않는다 (App Check에는 Play 앱 서명 키의 SHA-256을 모두 등록한다, [APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 같은 도움말의 "Upgrade your app signing key" 절(위 "다시 볼 때")은 업그레이드가 Android 17 이상 설치본에 적용되고, Android 13~16은 최신 클래식 키를 강제하며 7~12는 최신 클래식 키를 계속 인정한다고 적지만, 이전 키 지문을 지울지는 적지 않는다. 업그레이드 뒤 Android 16 이하 기기가 어느 키로 검증하는지(`74:A7…`이 계속 쓰이는지)는 확인하지 않았으므로(미확인) 남겨 둔다.
 
 Play **내부 앱 공유**(Internal app sharing)를 쓰게 되면, Play 문서 기준으로 그 설치본은 업로드 키나 앱 서명 키가 아니라 Google이 만든 내부 앱 공유 키로 다시 서명된다 (<https://support.google.com/googleplay/android-developer/answer/9844679>). 이 키의 SHA-1은 위 7개에 없으므로, 쓰기 전에 Play Console의 내부 앱 공유 화면의 "Internal test certificate"(내부 테스트 인증서) 항목에서 지문을 확인해 Firebase와 키 제한에 넣어야 할 것으로 보인다 (미확인. 이번에는 내부 앱 공유 설치본을 확인하지 않았다).
 

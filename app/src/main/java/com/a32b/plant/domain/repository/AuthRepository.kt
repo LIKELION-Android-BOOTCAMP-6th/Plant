@@ -7,6 +7,11 @@ interface AuthRepository {
 
     /** 현재 Firebase 세션의 uid. 세션 없으면 null. */
     fun currentUid(): String?
+    /**
+     * 이 저장소가 처음 만들어질 때(앱을 열어 MainActivity가 주입받을 때) 기기에 로그인돼 있던 uid를 돌려주고 비운다.
+     * 두 번째 호출부터는 null. 자동 로그인 전에 SDK가 스스로 로그아웃했는지 구분하는 데 쓴다 (#842).
+     */
+    fun takeUidAtLaunch(): String?
     /** 현재 Firebase 세션의 이메일. 세션 없으면 null. */
     fun currentEmail(): String?
     fun hasSession(): Boolean

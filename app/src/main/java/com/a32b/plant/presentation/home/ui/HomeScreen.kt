@@ -83,6 +83,7 @@ import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.domain.model.AttendanceReward
 import com.a32b.plant.domain.model.Item
 import com.a32b.plant.domain.model.Pot
+import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.type.ItemType
 import com.a32b.plant.domain.type.StudySaveRejection
 import com.a32b.plant.domain.type.StudyingSessionStatus
@@ -1306,7 +1307,8 @@ private fun RecoveryDialog(
     onRecover: () -> Unit,
     onDiscard: () -> Unit
 ) {
-    val studyTimeText = TimeFormatter.formatToDigitalClock(session.time)
+    // 24시간을 넘긴 백업도 저장되는 시간(24시간)으로 보여준다 (#623)
+    val studyTimeText = TimeFormatter.formatToDigitalClock(StudyLog.capStudyingTime(session.time))
     // 시작 시각이 없으면(0) 1970년으로 보이지 않게 이전처럼 "-" 표시
     val startedAtText = if (session.startedAt == 0L) "-" else TimeFormatter.formatTimeWithClock(session.startedAt)
 
@@ -1498,6 +1500,7 @@ fun BonusBoxOpenDialog(
 
 /**
  * 홈 본문(메인카드 + 아이템박스) 배치 (#376)
+ * internal: 모드가 바뀌는 상황을 UI 테스트에서 직접 만들려고 열어 둠 (HomeBodyLayoutModeSwitchTest, #867)
  * content(compact)에는 [메인카드, 아이템박스] 순서로 정확히 두 개를 넣고, 받은 compact를 두 컴포넌트에 그대로 넘긴다.
  * 기준 높이 = 화면 높이(최대 720dp)에서 위아래 여백(8dp씩)을 뺀 값 (constraints.minHeight)
  *
@@ -1510,6 +1513,9 @@ fun BonusBoxOpenDialog(
  *      이미지 칸이 줄어드는 건 간격 모드뿐이라 본문이 낮아진다고 화분이 커지는 구간이 없다
  *    → SubcomposeLayout이라 간격 모드일 때 일반 모드 내용은 재기만 하고 배치하지 않는다 (화면·접근성 트리에 안 나옴)
  *      단 Compose 테스트 API(onAllNodes…)에는 배치되지 않은 내용도 잡히므로 홈 UI 테스트는 layoutInfo.isPlaced로 거를 것
+ *    → 쓰지 않는 모드의 카드도 최소 높이만 물어보고 끝내지 않고 measure까지 한다 (#867)
+ *      최소 높이(minIntrinsicHeight)만 물어보면, 일반 모드로 배치된 뒤 기준 높이가 줄어 간격 모드로 바뀔 때
+ *      이 레이아웃이 같은 값으로 끝없이 다시 재져 화면이 멈춘다 (HomeBodyLayoutModeSwitchTest)
  *    → 모드가 바뀌면 다른 slot이라 내용이 새로 만들어진다 ("열기" 문구 애니메이션·아이템 줄 가로 스크롤 위치가 처음부터 다시 시작)
  *      기준 높이·카드·아이템박스 높이가 바뀔 때만 생겨 허용한다 (#579)
  *      - 대표 화분이나 그 정보가 바뀌어 화분 유무·태그 유무·이름 줄 수가 달라질 때
@@ -1532,7 +1538,7 @@ fun BonusBoxOpenDialog(
  *    → 단, 기준 높이는 최대 720dp라서 본문이 720dp보다 높으면(태블릿 등) 넘는 만큼은 아이템박스 아래 빈 공간으로 남는다
  */
 @Composable
-private fun HomeBodyLayout(
+internal fun HomeBodyLayout(
     modifier: Modifier = Modifier,
     content: @Composable (compact: Boolean) -> Unit
 ) {
@@ -1549,25 +1555,31 @@ private fun HomeBodyLayout(
             val (cardMeasurable, itemBoxMeasurable) = measurables
             val gap = 18.dp.compactIf(compact).roundToPx()
             val itemBox = itemBoxMeasurable.measure(childConstraints)
+            // 카드가 받을 수 있는 높이 = 기준 높이 - 아이템박스 - 간격
+            val cardAvailable = targetHeight - itemBox.height - gap
+            // 카드 최소 높이 (이미지 칸을 그 모드의 최소로 줄였을 때. 일반 모드는 최소 = 최대라 이미지 최대 크기 기준)
+            val cardMinHeight = cardMeasurable.minIntrinsicHeight(constraints.maxWidth)
+            // 3·4. 카드 높이를 고정해서 준다: 공간이 남으면 카드가 늘어나고, 조금 모자라면(간격 모드) 그 높이 안에서 이미지가 줄어들고,
+            // 최소 높이보다도 모자라면 최소 높이 그대로 둔다(바깥 스크롤)
+            val cardHeight = maxOf(cardAvailable, cardMinHeight)
+            // 최소 높이를 물어본 카드는 쓰지 않게 되더라도 여기서 반드시 measure한다 (#867, 위 주석 1번)
+            // → 간격 모드로 정해지면 일반 모드 카드는 최소 높이로 한 번 재기만 하고 배치하지 않는다
+            val card = cardMeasurable.measure(
+                childConstraints.copy(minHeight = cardHeight, maxHeight = cardHeight)
+            )
             return HomeBodyMeasure(
-                cardMeasurable = cardMeasurable,
+                card = card,
                 itemBox = itemBox,
                 gap = gap,
-                cardAvailable = targetHeight - itemBox.height - gap,
-                cardMinHeight = cardMeasurable.minIntrinsicHeight(constraints.maxWidth)
+                fits = cardMinHeight <= cardAvailable
             )
         }
 
         // 1. 일반 모드로 이미지가 최대 크기로 다 들어가면 일반 모드, 아니면 간격 모드
         val normal = measureBody(compact = false)
-        val body = if (normal.cardMinHeight <= normal.cardAvailable) normal else measureBody(compact = true)
+        val body = if (normal.fits) normal else measureBody(compact = true)
 
-        // 3·4. 카드 높이를 고정해서 준다: 공간이 남으면 카드가 늘어나고, 조금 모자라면(간격 모드) 그 높이 안에서 이미지가 줄어들고,
-        // 최소 높이보다도 모자라면 최소 높이 그대로 둔다(바깥 스크롤)
-        val cardHeight = maxOf(body.cardAvailable, body.cardMinHeight)
-        val card = body.cardMeasurable.measure(
-            childConstraints.copy(minHeight = cardHeight, maxHeight = cardHeight)
-        )
+        val card = body.card
         val itemBox = body.itemBox
 
         val contentHeight = card.height + body.gap + itemBox.height
@@ -1582,13 +1594,11 @@ private fun HomeBodyLayout(
 
 /** HomeBodyLayout에서 한 모드로 잰 결과 (#579) */
 private class HomeBodyMeasure(
-    val cardMeasurable: Measurable,
+    val card: Placeable,
     val itemBox: Placeable,
     val gap: Int,
-    // 카드가 받을 수 있는 높이 = 기준 높이 - 아이템박스 - 간격
-    val cardAvailable: Int,
-    // 카드 최소 높이 (이미지 칸을 그 모드의 최소로 줄였을 때. 일반 모드는 최소 = 최대라 이미지 최대 크기 기준)
-    val cardMinHeight: Int
+    // 카드 최소 높이가 카드가 받을 수 있는 높이 안에 들어가는지 (일반 모드에서 true면 일반 모드로 배치)
+    val fits: Boolean
 )
 
 /**

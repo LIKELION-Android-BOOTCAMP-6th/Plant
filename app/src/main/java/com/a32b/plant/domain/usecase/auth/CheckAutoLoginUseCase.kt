@@ -16,12 +16,20 @@ class CheckAutoLoginUseCase @Inject constructor(
     private val signOutUseCase: SignOutUseCase
 ) {
     suspend operator fun invoke(): Result<AutoLoginResult> {
+        // 앱이 켜질 때 로그인돼 있던 uid. 아래 분기와 관계없이 첫 자동 로그인에서 꺼내 써야
+        // 같은 프로세스에서 직접 로그아웃한 뒤 다시 자동 로그인할 때 만료로 오인하지 않는다 (#842)
+        val uidAtLaunch = authRepository.takeUidAtLaunch()
+
         // 앱 화면이 없는 동안(Activity만 종료되고 프로세스는 살아 있음) 이전 세션이 만료를 감지했다면
         // 먼저 감지한 쪽을 우선해 로그아웃한다. 새 토큰을 쓰면 그사이 로그인한 다른 기기가 로그아웃되기 때문 (#509)
         takeExpiredSession()?.let { return Result.Success(it) }
 
+        // 켜질 때는 로그인돼 있었는데 지금 없으면, 자동 로그인 전(버전 확인 중 등)에 SDK가 스스로 로그아웃한 것이다.
+        // 서버에서 계정이 삭제·비활성화되는 등으로 토큰 갱신이 실패한 경우다 (#842)
         val uid = authRepository.currentUid()
-            ?: return Result.Success(AutoLoginResult.NotLoggedIn)
+            ?: return Result.Success(
+                if (uidAtLaunch != null) expireSignedOutSession() else AutoLoginResult.NotLoggedIn
+            )
 
         val getUserResult = userRepository.getUserPreferringServer(uid)
 
@@ -29,17 +37,24 @@ class CheckAutoLoginUseCase @Inject constructor(
         // 조회 실패 반환, 유저 문서 없음 처리, 토큰 저장보다 먼저 확인해야 다른 기기를 로그아웃시키거나 안내를 빠뜨리지 않는다.
         // 이 확인 뒤 토큰 저장이 끝날 때까지(대기 제한 1.5초) 감지되는 경우는 막지 못한다.
         // 토큰을 쓰는 분기라면 홈으로 들어간 뒤 남아 있던 이벤트로 로그아웃된다.
-        // 유저 문서가 없는 분기는 그대로 로그인 화면으로 가고, 안내는 다음 자동 로그인 때 뜬다.
+        // 유저 문서가 없는 분기는 로그인 화면으로 간다. 서버 응답이면 로그아웃하며 이 확인 뒤 감지된 만료 사유도 지워져 안내되지 않고,
+        // 캐시 응답이면 로그아웃하지 않아 사유가 남아 다시 로그인하기 전의 다음 자동 로그인 때 안내된다.
         takeExpiredSession()?.let { return Result.Success(it) }
 
-        if (getUserResult is Result.Failure) return getUserResult
+        if (getUserResult is Result.Failure) {
+            // 조회 중에 SDK가 스스로 로그아웃하면 서버가 요청을 거부해 실패할 수 있다. 그때는 만료로 안내한다 (#842)
+            if (authRepository.currentUid() == null) return Result.Success(expireSignedOutSession())
+            return getUserResult
+        }
         val snapshot = (getUserResult as Result.Success).data
         val user = snapshot.user
 
         // 세션은 있는데 Firestore 프로필이 없거나, 닉네임 미설정 상태면 로그인 화면으로 되돌린다.
         if (user == null || user.isFirstLogin == true) {
             // 캐시는 오래된 값일 수 있으므로 서버 응답을 확인한 경우에만 로그아웃한다.
-            if (snapshot.isFromServer) authRepository.signOut()
+            // Activity만 종료되고 남아 있던 이전 세션 구독이 이 로그아웃을 세션 만료로 받지 않도록
+            // 구독을 먼저 끊는 signOutUseCase()로 로그아웃한다 (#842)
+            if (snapshot.isFromServer) signOutUseCase()
             return Result.Success(AutoLoginResult.NotLoggedIn)
         }
 
@@ -68,5 +83,11 @@ class CheckAutoLoginUseCase @Inject constructor(
         val reason: SessionExpiredReason = userRepository.takeExpiredSessionReason() ?: return null
         signOutUseCase()
         return AutoLoginResult.SessionExpired(reason)
+    }
+
+    /** 세션을 시작하기 전에 SDK가 스스로 로그아웃한 경우. 남은 로컬 로그인 정보를 정리하고 만료로 안내한다 */
+    private fun expireSignedOutSession(): AutoLoginResult.SessionExpired {
+        signOutUseCase()
+        return AutoLoginResult.SessionExpired(SessionExpiredReason.USER_NOT_FOUND)
     }
 }
