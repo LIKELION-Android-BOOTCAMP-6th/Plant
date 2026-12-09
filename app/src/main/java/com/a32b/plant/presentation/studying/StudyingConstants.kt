@@ -19,7 +19,7 @@ object StudyingConstants {
     const val LOCAL_BACKUP_INTERVAL_MS = 30_000L
     // 공부 중 "공부 중" 표시(studying/{uid}) 갱신 주기 (#615) — Firestore 쓰기와 다른 사람 학습 화면의 상위 3명 리스너 읽기를 줄이려고 10분
     // 서버 정리 기준(functions/index.js STUDYING_STALE_MS)과 앱의 유령 숨김 기준(ObserveStudyingUsersUseCase.STALE_THRESHOLD_MS)은
-    // 이 주기의 2배 이상이어야 한다 — 짧으면 공부 중인 사람이 갱신 직전에 지워지거나 숨겨진다
+    // 이 주기의 2배 이상으로 둔다 — 주기에 가깝거나 짧으면 갱신이 조금만 늦어도(네트워크 지연·잠깐 끊김) 공부 중인 사람이 지워지거나 숨겨진다
     const val STUDYING_USER_UPDATE_INTERVAL_MS = 10 * 60_000L
     // 세션 하나에 기록할 수 있는 최대 학습 시간(StudyLog.MAX_STUDYING_TIME_MS)의 시간 단위 표시용 (#623)
     const val MAX_STUDYING_HOURS = StudyLog.MAX_STUDYING_TIME_MS / (60 * 60 * 1000L)
