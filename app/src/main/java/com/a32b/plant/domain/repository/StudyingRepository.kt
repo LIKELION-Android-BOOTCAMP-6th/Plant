@@ -18,7 +18,7 @@ interface StudyingRepository {
     fun observeStudyingUser(tag: String): Flow<List<StudyingUser>>
 
     /**
-     * "공부 중" 표시(studying/{uid}) 등록·갱신 — 공부 시작·재개 시와 공부 중 1분마다 호출
+     * "공부 중" 표시(studying/{uid}) 등록·갱신 — 공부 시작·재개 시와 공부 중 10분마다 호출 (#615)
      * 문서가 없어도(일시정지로 삭제, 예약 함수가 정리) 다시 만든다 (#525)
      */
     suspend fun saveStudyingUser(user: StudyingUser): Result<Unit>
