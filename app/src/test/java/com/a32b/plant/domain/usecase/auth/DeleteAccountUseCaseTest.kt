@@ -216,6 +216,30 @@ class DeleteAccountUseCaseTest {
         assertEquals(0, study.clearLocalSessionCalls)
     }
 
+    // 확인용 토큰 갱신이 실패해도 그 오류가 아니라 원래 재인증 오류를 돌려준다
+    @Test
+    fun `failed account check after reauthentication error returns original reauthentication error`() = runBlocking {
+        val clock = CallClock()
+        val user = testUser()
+        val users = FakeUserRepository(user, callLog = clock.calls)
+        val auth = FakeAuthRepository(
+            reauthenticationResult = Result.Failure(AppError.Unknown()),
+            refreshResult = Result.Failure(AppError.Network()),
+            callLog = clock.calls
+        )
+        val useCase = createUseCase(users, auth)
+
+        assertEquals(Result.Failure(AppError.Unknown()), useCase(GOOGLE_ID_TOKEN))
+
+        assertEquals(
+            listOf("endUserSession", "reauthenticateWithGoogle", "refreshIdToken", "startUserSession"),
+            clock.calls
+        )
+        assertEquals(0, auth.deleteAccountCalls)
+        assertEquals(user, users.currentUser.value)
+        assertEquals(0, auth.signOutCalls)
+    }
+
     @Test
     fun `network failure on reauthentication restores session without checking account`() = runBlocking {
         val clock = CallClock()
@@ -249,6 +273,32 @@ class DeleteAccountUseCaseTest {
         // 로그인 정보가 없어 토큰 갱신으로 확인할 수 없으므로 부르지 않는다
         assertEquals(listOf("endUserSession", "reauthenticateWithGoogle", "startUserSession"), clock.calls)
         assertEquals(listOf(user), users.startedSessions)
+        assertEquals(0, auth.signOutCalls)
+    }
+
+    @Test
+    fun `cancellation during reauthentication restores session`() = runBlocking {
+        val clock = CallClock()
+        val user = testUser()
+        val users = FakeUserRepository(user, callLog = clock.calls)
+        val auth = FakeAuthRepository(
+            onReauthenticate = { throw CancellationException("test cancellation") },
+            callLog = clock.calls
+        )
+        val useCase = createUseCase(users, auth)
+
+        val cancelled = try {
+            useCase(GOOGLE_ID_TOKEN)
+            false
+        } catch (_: CancellationException) {
+            true
+        }
+
+        assertTrue(cancelled)
+        assertEquals(listOf("endUserSession", "reauthenticateWithGoogle", "startUserSession"), clock.calls)
+        assertEquals(listOf(user), users.startedSessions)
+        assertEquals(user, users.currentUser.value)
+        assertEquals(0, auth.deleteAccountCalls)
         assertEquals(0, auth.signOutCalls)
     }
 

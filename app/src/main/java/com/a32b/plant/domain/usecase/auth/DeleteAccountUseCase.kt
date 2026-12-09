@@ -13,8 +13,10 @@ import javax.inject.Inject
  * 회원탈퇴. Screen이 Credential Manager로 받은 Google idToken으로 재인증한 뒤 탈퇴한다.
  * 데이터·닉네임·Auth 계정 삭제는 서버 함수(deleteAccount)가 처리하고, 앱은 재인증·함수 호출과 로컬 정리만 한다 (#457).
  *
- * 이전 탈퇴 요청이 서버에서 끝났는데 응답만 받지 못한 뒤 다시 시도하면, 재인증이나 토큰 갱신이 계정 없음으로 실패한다.
- * 이 경우도 탈퇴 완료로 처리한다 (#902).
+ * 이전 탈퇴 요청이 서버에서 끝났는데 응답만 받지 못한 뒤 다시 시도하면 재인증이나 토큰 갱신이 실패한다.
+ * 재인증이 받는 오류는 확인하지 못해, 계정 없음이 아니면 토큰 갱신으로 계정이 지워졌는지 확인한다
+ * (확인하지 않는 경우는 [isAccountAlreadyDeleted] 참고).
+ * 서버에서 탈퇴가 끝난 것으로 확인되면 탈퇴 완료로 처리한다 (#902).
  */
 class DeleteAccountUseCase @Inject constructor(
     private val authRepository: AuthRepository,
@@ -23,8 +25,9 @@ class DeleteAccountUseCase @Inject constructor(
     private val ensureCurrentUserUseCase: EnsureCurrentUserUseCase
 ) {
     /**
-     * 기기의 로그인 정보가 사라져 탈퇴를 이어 갈 수 없으면 [AppError.UnknownUser]로 실패한다.
-     * 이때 세션 만료 안내는 다시 시작한 세션이 보내므로 화면은 따로 안내하지 않는다.
+     * 현재 유저가 없거나([EnsureCurrentUserUseCase]가 만료를 알림), 재인증·토큰 갱신 실패 뒤 기기에 로그인 정보가 없으면
+     * (다시 시작한 세션이 만료를 알림) [AppError.UnknownUser]로 실패한다.
+     * 어느 쪽이든 세션 만료 안내가 따로 나가므로 화면은 안내하지 않는다.
      */
     suspend operator fun invoke(googleIdToken: String): Result<Unit> {
         val user = when (val result = ensureCurrentUserUseCase()) {
@@ -33,7 +36,7 @@ class DeleteAccountUseCase @Inject constructor(
         }
 
         // 재인증·토큰 갱신이 계정 없음 등으로 실패하면 Firebase Auth SDK가 그 자리에서 스스로 로그아웃한다.
-        // 세션이 살아 있으면 로그인 상태 구독(#842)이 이를 세션 만료로 받아 탈퇴 완료 처리보다 먼저 로그인 화면으로 보내므로
+        // 세션이 살아 있으면 로그인 상태 구독(#842)이 이를 세션 만료로 받아 로그인 화면으로 보낼 수 있으므로
         // 재인증 전에 세션을 끊는다 (#902).
         // 서버가 users/{uid}를 지우는 동안 문서 구독이 문서 삭제를 세션 만료로 받는 것도 이 순서로 막는다.
         // 탈퇴가 끝나지 않으면(실패·취소) 세션을 다시 시작한다.
@@ -42,7 +45,7 @@ class DeleteAccountUseCase @Inject constructor(
         try {
             val deleteResult = deleteOnServer(googleIdToken)
             if (deleteResult is Result.Failure) {
-                // SDK가 스스로 로그아웃한 경우(계정 없음 외의 사유). 아래 finally에서 다시 시작한 세션의
+                // 기기에 로그인 정보가 없다(SDK가 계정 없음 외의 사유로 스스로 로그아웃했거나, 처음부터 없었음). 아래 finally에서 다시 시작한 세션의
                 // 로그인 상태 구독이 곧바로 세션 만료로 안내하므로, 실패 안내가 겹치지 않게 UnknownUser로 돌려준다.
                 if (authRepository.currentUid() == null) return Result.Failure(AppError.UnknownUser())
                 return deleteResult
