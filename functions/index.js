@@ -556,8 +556,9 @@ exports.deleteAccount = onCall(DELETE_ACCOUNT_OPTIONS, async (request) => {
 // 일시정지·종료하면 문서를 지운다. 공부 중 앱이 강제 종료되거나 기기가 꺼지면 문서가 남으므로
 // 이 예약 함수가 updatedAt이 오래된 문서를 지운다 → 학습 화면 상위 3명에 끝난 사람이 남지 않는다
 // - 마지막 갱신 후 최대 약 35분(기준 25분 + 실행 간격 10분)까지 남을 수 있다
-//   (강제 종료는 마지막 갱신 뒤라, 종료 시점부터 세면 이보다 짧다)
-//   (앱은 같은 기준으로 지우기 전에 화면에서 먼저 숨긴다, ObserveStudyingUsersUseCase #618)
+//   (강제 종료는 마지막 갱신 뒤라, 종료 시점부터 세면 이보다 길지 않다)
+//   (앱도 같은 기준으로 서버 정리를 기다리지 않고 화면에서 숨긴다,
+//   ObserveStudyingUsersUseCase #618)
 // - 기준 시간은 앱 갱신 주기(10분,
 //   StudyingConstants.STUDYING_USER_UPDATE_INTERVAL_MS)의 2배 이상으로 둔다 (#615)
 //   (주기에 가깝거나 짧으면 갱신이 조금만 늦어도 공부 중인 사람이 지워짐

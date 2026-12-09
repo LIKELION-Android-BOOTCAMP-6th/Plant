@@ -295,9 +295,9 @@ class StudyingViewModel @Inject constructor(
                         // 공부하는 동안 시작한 지 7일을 넘기면 더 쌓지 않고 멈춘다 (#633)
                         if (stopIfSessionTooOld()) return@collect
                     }
-                    // "공부 중" 표시 주기 갱신 (#615). 서비스가 값을 보낼 때만 불리므로, 화면을 끈 뒤 기기가 절전하면
-                    // 갱신이 멈춘다 (#618에서 실기기 확인). 정리 기준 시간이 지나면 다른 사람 목록에서 빠지고,
-                    // 화면을 켜면 다음 값에서 바로 다시 쓴다. 공부 시간은 elapsedRealtime 기준이라 그대로 이어진다
+                    // "공부 중" 표시 주기 갱신 (#615). 서비스가 값을 보낼 때만 불리므로 화면을 끄면 갱신이 멈출 수 있다
+                    // (#618에서 실기기로 멈춤 확인, 원인은 CPU 절전으로 추정). 멈춘 동안에도 공부 시간은 elapsedRealtime 기준으로
+                    // 이어지므로, 화면을 켠 뒤 주기가 지나 있으면 다음 값에서 바로 다시 쓴다
                     if (elapsed - lastUpdateMs >= STUDYING_USER_UPDATE_INTERVAL_MS) {
                         lastUpdateMs = elapsed
                         updateUser()

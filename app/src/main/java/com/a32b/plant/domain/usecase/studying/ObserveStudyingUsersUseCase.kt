@@ -13,7 +13,7 @@ import javax.inject.Inject
  * 같은 태그로 공부 중인 사용자 구독 — 유령(강제 종료로 남은 문서)을 빼고 상위 [MAX_DISPLAY_COUNT]명만 보낸다 (#618)
  *
  * 공부 중인 앱은 10분마다 studying/{uid}의 updatedAt을 서버 시각으로 갱신한다 (StudyingViewModel.observeTimer, #615).
- * 단, 화면을 끈 채 공부하면 기기 절전으로 갱신이 멈출 수 있다 (#618에서 실기기로 확인).
+ * 단, 화면을 끈 채 공부하면 갱신이 멈출 수 있다 (#618에서 실기기로 멈춤 확인, 원인은 CPU 절전으로 추정).
  * 강제 종료된 사용자의 문서는 서버 예약 함수(functions/index.js cleanUpStaleStudying)가 지우지만
  * 지우기 전까지 최대 약 35분(기준 25분 + 실행 간격 10분) 남으므로, 그 사이 화면에서 숨긴다.
  * - updatedAt이 [STALE_THRESHOLD_MS]보다 오래됐거나 없으면 뺀다 (없으면 오래된 것으로 보는 건 서버 isStaleStudying과 같음)
@@ -53,9 +53,9 @@ class ObserveStudyingUsersUseCase(
         // 화면(StudyingUserCard)에 보이는 인원
         const val MAX_DISPLAY_COUNT = 3
 
-        // 서버 정리 기준(functions/index.js STUDYING_STALE_MS)과 같은 값 — 서버가 지울 문서를 지우기 전에 미리 숨긴다
+        // 서버 정리 기준(functions/index.js STUDYING_STALE_MS)과 같은 값 — 서버 정리를 기다리지 않고 화면에서 숨긴다
         // 서버보다 짧게 두면 화면을 끈 채 공부해 갱신이 멈춘 사람이 서버보다 먼저 숨겨진다
-        // 갱신 주기(StudyingConstants.STUDYING_USER_UPDATE_INTERVAL_MS, 10분)의 2배 이상이어야 한다 (#615) — 서버 기준을 바꾸면 함께 바꾼다
+        // 갱신 주기(StudyingConstants.STUDYING_USER_UPDATE_INTERVAL_MS, 10분)의 2배 이상으로 둔다 (#615) — 서버 기준을 바꾸면 함께 바꾼다
         const val STALE_THRESHOLD_MS = 25 * 60 * 1000L
 
         // 마지막 목록을 다시 거르는 주기 — 유령은 오래된 지 최대 이 시간 뒤에 사라지고, 보이는 학습 시간도 이 주기로 늘어난다
