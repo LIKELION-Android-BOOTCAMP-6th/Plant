@@ -32,9 +32,10 @@ class DeleteAccountUseCase @Inject constructor(
      * [resumingIncomplete]: 앞선 호출이 [AppError.AccountDeletionIncomplete]로 실패한 뒤 같은 화면에서 다시 시도하면 true.
      * 이때는 유저 문서가 지워져 세션이 끊겨 있으므로 현재 유저를 확인하지 않고, 기기에 로그인된 계정으로 이어서 탈퇴한다.
      *
-     * 현재 유저가 없거나([EnsureCurrentUserUseCase]가 만료를 알림), 재인증·토큰 갱신·서버 함수 호출이 실패한 뒤 기기에 로그인 정보가 없으면
+     * 현재 유저가 없거나([EnsureCurrentUserUseCase]가 만료를 알림), 이어서 다시 시도할 때 기기에 로그인 정보가 없거나([notifySessionExpired]가 만료를 알림),
+     * 재인증·토큰 갱신·서버 함수 호출이 실패한 뒤 기기에 로그인 정보가 없으면
      * (다시 시작한 세션이나 [notifySessionExpired]가 만료를 알림) [AppError.UnknownUser]로 실패한다.
-     * 어느 쪽이든 세션 만료 안내가 따로 나가므로 화면은 안내하지 않는다.
+     * 어느 경우든 세션 만료 안내가 따로 나가므로 화면은 안내하지 않는다.
      */
     suspend operator fun invoke(googleIdToken: String, resumingIncomplete: Boolean = false): Result<Unit> {
         if (resumingIncomplete) return resumeIncompleteDeletion(googleIdToken)
