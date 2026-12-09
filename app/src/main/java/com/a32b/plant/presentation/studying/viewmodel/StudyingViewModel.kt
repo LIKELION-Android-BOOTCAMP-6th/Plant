@@ -38,6 +38,7 @@ import com.a32b.plant.presentation.studying.StudyingConstants.LOCAL_BACKUP_INTER
 import com.a32b.plant.presentation.studying.StudyingConstants.MAX_STUDY_LOG_SIZE
 import com.a32b.plant.presentation.studying.StudyingConstants.STUDY_LOG_LIMIT_MESSAGE
 import com.a32b.plant.presentation.studying.StudyingConstants.STUDY_LOG_LIMIT_TOAST_INTERVAL_MS
+import com.a32b.plant.presentation.studying.StudyingConstants.STUDYING_USER_UPDATE_INTERVAL_MS
 import com.a32b.plant.presentation.studying.service.StudyingTimerService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -294,7 +295,10 @@ class StudyingViewModel @Inject constructor(
                         // 공부하는 동안 시작한 지 7일을 넘기면 더 쌓지 않고 멈춘다 (#633)
                         if (stopIfSessionTooOld()) return@collect
                     }
-                    if (elapsed - lastUpdateMs >= 60_000L) {
+                    // "공부 중" 표시 주기 갱신 (#615). 서비스가 값을 보낼 때만 불리므로 화면을 끄면 갱신이 멈출 수 있다
+                    // (#618에서 실기기로 멈춤 확인, 원인은 CPU 절전으로 추정). 멈춘 동안에도 공부 시간은 elapsedRealtime 기준으로
+                    // 이어지므로, 화면을 켠 뒤 주기가 지나 있으면 다음 값에서 바로 다시 쓴다
+                    if (elapsed - lastUpdateMs >= STUDYING_USER_UPDATE_INTERVAL_MS) {
                         lastUpdateMs = elapsed
                         updateUser()
                     }
@@ -415,7 +419,7 @@ class StudyingViewModel @Inject constructor(
         viewModelScope.launch { saveSession() }
         // 일시정지 때 걸어 둔 삭제 예약을 쓰기보다 먼저 취소한다 — 같은 메인 스레드에서 취소 → 쓰기 순서 (#667)
         cancelScheduledStudyingUserDelete()
-        // "공부 중" 표시를 바로 등록하고(일시정지로 지웠거나 처음 시작) 1분 주기도 지금부터 센다 (#525)
+        // "공부 중" 표시를 바로 등록하고(일시정지로 지웠거나 처음 시작) 10분 갱신 주기도 지금부터 센다 (#525, #615)
         lastUpdateMs = _uiState.value.timer
         updateUser()
         sendServiceIntent(StudyingTimerService.ACTION_START) {

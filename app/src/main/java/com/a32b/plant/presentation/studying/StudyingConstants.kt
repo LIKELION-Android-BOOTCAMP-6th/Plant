@@ -17,6 +17,10 @@ object StudyingConstants {
     // 공부 중 로컬 백업 주기 (#668) — 타이머 서비스가 이 주기로 학습 시간을 저장하고, 학습 화면은 같은 주기로 7일 경과를 확인한다
     // 앱이 강제 종료되면 마지막 저장 뒤의 시간(최대 이 주기)을 잃는다. 백그라운드로 갈 때(ON_STOP)는 화면이 바로 저장한다
     const val LOCAL_BACKUP_INTERVAL_MS = 30_000L
+    // 공부 중 "공부 중" 표시(studying/{uid}) 갱신 주기 (#615) — Firestore 쓰기와 다른 사람 학습 화면의 공부 중 목록 리스너 읽기를 줄이려고 10분
+    // 서버 정리 기준(functions/index.js STUDYING_STALE_MS)과 앱의 유령 숨김 기준(ObserveStudyingUsersUseCase.STALE_THRESHOLD_MS)은
+    // 이 주기의 2배 이상으로 둔다 — 주기에 가깝거나 짧으면 갱신이 조금만 늦어도(네트워크 지연·잠깐 끊김) 공부 중인 사람이 지워지거나 숨겨진다
+    const val STUDYING_USER_UPDATE_INTERVAL_MS = 10 * 60_000L
     // 세션 하나에 기록할 수 있는 최대 학습 시간(StudyLog.MAX_STUDYING_TIME_MS)의 시간 단위 표시용 (#623)
     const val MAX_STUDYING_HOURS = StudyLog.MAX_STUDYING_TIME_MS / (60 * 60 * 1000L)
     // 최대 학습 시간에 도달해 타이머를 일시정지했을 때 안내 (#623) — 제목은 학습 화면 안내 창과 알림에 같이 쓴다
