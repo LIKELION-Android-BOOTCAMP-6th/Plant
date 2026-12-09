@@ -216,7 +216,7 @@ class DeleteAccountUseCaseTest {
         assertEquals(0, study.clearLocalSessionCalls)
     }
 
-    // 확인용 토큰 갱신이 실패해도 그 오류가 아니라 원래 재인증 오류를 돌려준다
+    // 확인용 토큰 갱신이 SDK 로그아웃 없이 실패하면(네트워크 등) 그 오류가 아니라 원래 재인증 오류를 돌려준다
     @Test
     fun `failed account check after reauthentication error returns original reauthentication error`() = runBlocking {
         val clock = CallClock()
@@ -272,6 +272,28 @@ class DeleteAccountUseCaseTest {
 
         // 로그인 정보가 없어 토큰 갱신으로 확인할 수 없으므로 부르지 않는다
         assertEquals(listOf("endUserSession", "reauthenticateWithGoogle", "startUserSession"), clock.calls)
+        assertEquals(listOf(user), users.startedSessions)
+        assertEquals(0, auth.signOutCalls)
+    }
+
+    // 재인증은 성공했는데 토큰 갱신이 계정 없음 외의 사유로 실패하며 SDK가 스스로 로그아웃한 경우.
+    // 재인증 단계와 같이 UnknownUser를 돌려주고 세션을 다시 시작한다
+    @Test
+    fun `sdk sign out on token refresh error returns unknown user and restores session`() = runBlocking {
+        val clock = CallClock()
+        val user = testUser()
+        val users = FakeUserRepository(user, callLog = clock.calls)
+        val auth = FakeAuthRepository(refreshResult = Result.Failure(AppError.Unknown()), callLog = clock.calls)
+        auth.onRefresh = { auth.uid = null }
+        val useCase = createUseCase(users, auth)
+
+        assertEquals(Result.Failure(AppError.UnknownUser()), useCase(GOOGLE_ID_TOKEN))
+
+        assertEquals(
+            listOf("endUserSession", "reauthenticateWithGoogle", "refreshIdToken", "startUserSession"),
+            clock.calls
+        )
+        assertEquals(0, auth.deleteAccountCalls)
         assertEquals(listOf(user), users.startedSessions)
         assertEquals(0, auth.signOutCalls)
     }

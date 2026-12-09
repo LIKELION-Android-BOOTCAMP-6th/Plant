@@ -25,7 +25,7 @@ class DeleteAccountUseCase @Inject constructor(
     private val ensureCurrentUserUseCase: EnsureCurrentUserUseCase
 ) {
     /**
-     * 현재 유저가 없거나([EnsureCurrentUserUseCase]가 만료를 알림), 재인증·토큰 갱신 실패 뒤 기기에 로그인 정보가 없으면
+     * 현재 유저가 없거나([EnsureCurrentUserUseCase]가 만료를 알림), 재인증·토큰 갱신·서버 함수 호출이 실패한 뒤 기기에 로그인 정보가 없으면
      * (다시 시작한 세션이 만료를 알림) [AppError.UnknownUser]로 실패한다.
      * 어느 쪽이든 세션 만료 안내가 따로 나가므로 화면은 안내하지 않는다.
      */
@@ -45,7 +45,7 @@ class DeleteAccountUseCase @Inject constructor(
         try {
             val deleteResult = deleteOnServer(googleIdToken)
             if (deleteResult is Result.Failure) {
-                // 기기에 로그인 정보가 없다(SDK가 계정 없음 외의 사유로 스스로 로그아웃했거나, 처음부터 없었음). 아래 finally에서 다시 시작한 세션의
+                // 기기에 로그인 정보가 없다(재인증 전부터 없었거나, 처리 중에 로그아웃됨 — SDK가 스스로 로그아웃하는 경우 등). 아래 finally에서 다시 시작한 세션의
                 // 로그인 상태 구독이 곧바로 세션 만료로 안내하므로, 실패 안내가 겹치지 않게 UnknownUser로 돌려준다.
                 if (authRepository.currentUid() == null) return Result.Failure(AppError.UnknownUser())
                 return deleteResult
@@ -61,7 +61,8 @@ class DeleteAccountUseCase @Inject constructor(
     }
 
     /**
-     * 재인증 → 토큰 갱신 → 서버 함수 호출. 서버에서 탈퇴가 끝났으면(이번 호출이든 이전 호출이든) 성공을 돌려준다.
+     * 재인증 → 토큰 갱신 → 서버 함수 호출. 서버 함수가 성공했거나, 재인증·토큰 갱신이 계정 없음으로 실패해
+     * 서버에서 탈퇴가 끝난 것이 확인되면 성공을 돌려준다.
      */
     private suspend fun deleteOnServer(googleIdToken: String): Result<Unit> {
         val reauthResult = authRepository.reauthenticateWithGoogle(googleIdToken)
