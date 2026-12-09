@@ -6,6 +6,7 @@ import com.a32b.plant.data.error.toFunctionsAppError
 import com.a32b.plant.data.mapper.toDomain
 import com.a32b.plant.data.mapper.toDto
 import com.a32b.plant.data.source.local.SettingsLocalDataSource
+import com.a32b.plant.data.source.remote.auth.AuthRemoteDataSource
 import com.a32b.plant.data.source.remote.user.CompleteFirstLoginResult
 import com.a32b.plant.data.source.remote.user.UpdateProfileResult
 import com.a32b.plant.data.source.remote.user.UserRemoteDataSource
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -50,6 +52,7 @@ private const val ATTENDANCE_USER_NOT_FOUND_REASON = "USER_NOT_FOUND"
 @Singleton
 class UserRepositoryImpl @Inject constructor(
     private val userRemoteDataSource: UserRemoteDataSource,
+    private val authRemoteDataSource: AuthRemoteDataSource,
     private val settingsLocalDataSource: SettingsLocalDataSource,
     private val sessionExpiredNotifier: SessionExpiredNotifier,
     private val db: FirebaseFirestore,
@@ -94,6 +97,17 @@ class UserRepositoryImpl @Inject constructor(
 
         sessionJob?.cancel()
         sessionJob = scope.launch {
+            // 서버에서 Auth 계정이 삭제되면 SDK가 토큰 갱신에 실패하며 스스로 로그아웃하고,
+            // 이후 아래 Firestore 구독은 PERMISSION_DENIED로 끝나 흡수되므로 세션 만료를 알 수 없다 (#842).
+            // 그래서 기기의 로그인 상태를 따로 구독해 로그아웃되면 세션 만료로 처리한다.
+            // 앱이 직접 하는 로그아웃(signOut)은 endUserSession()으로 이 구독을 먼저 끊은 뒤 하므로 여기에 오지 않는다.
+            // 탈퇴 중 재인증·토큰 갱신이 계정 없음 등으로 실패해 SDK가 스스로 로그아웃하면 여기서 만료 처리된다.
+            // 네트워크 오류로는 SDK가 로그아웃하지 않으므로 오프라인·일시 오류는 만료로 보지 않는다.
+            launch {
+                authRemoteDataSource.observeAuthUid().first { uid -> uid == null }
+                Log.w("UserRepository", "기기의 로그인 상태가 해제됨 (서버에서 계정이 삭제됐을 수 있음)")
+                expireUserSession(SessionExpiredReason.USER_NOT_FOUND)
+            }
             userRemoteDataSource.observeUser(user.uid)
                 // 로그아웃/회원탈퇴 시 인증 토큰이 먼저 무효화되면 서버가 PERMISSION_DENIED를
                 // 반환할 수 있다. 리스너 에러가 이 스코프 밖으로 전파되면 앱 전체가 죽으므로

@@ -15,14 +15,17 @@ interface UserRepository {
     /** 계정과 무관한 기기 설정의 다크모드 여부를 구독한다. */
     fun observeDarkMode(): Flow<Boolean>
 
-    /** 로그인 세션을 시작한다. user를 즉시 반영하고, users/{uid} 문서를 실시간 구독해 계속 최신화한다. */
+    /**
+     * 로그인 세션을 시작한다. user를 즉시 반영하고, users/{uid} 문서를 실시간 구독해 계속 최신화한다.
+     * 기기의 로그인 상태도 구독해 해제되면 세션 만료로 처리한다 (#842).
+     */
     fun startUserSession(user: User)
 
     /** 로그인 세션을 종료한다. 구독을 해제하고 currentUser를 비운다. */
     fun endUserSession()
 
     /**
-     * 세션 구독이 만료(중복 로그인, 유저 문서 삭제)를 감지했지만 아직 endUserSession으로 처리되지 않았다면
+     * 세션 구독이 만료(중복 로그인, 유저 문서 삭제, 기기 로그인 해제(#842))를 감지했지만 아직 endUserSession으로 처리되지 않았다면
      * 그 사유를 돌려주고 비운다. 없으면 null. startUserSession으로 새 세션이 시작돼도 비워진다.
      * Activity만 종료되고 프로세스가 살아 있는 동안 감지된 만료를 다음 자동 로그인이 이어받는 데 쓴다 (#509).
      */

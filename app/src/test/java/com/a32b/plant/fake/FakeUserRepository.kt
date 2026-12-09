@@ -50,7 +50,13 @@ class FakeUserRepository(
         currentUser.value = null
     }
 
-    override fun takeExpiredSessionReason(): SessionExpiredReason? = null
+    /** 리스너가 감지해 남겨 둔 만료 사유. [takeExpiredSessionReason]가 한 번 꺼내면 비워진다 */
+    var expiredSessionReason: SessionExpiredReason? = null
+    /** getUserPreferringServer 응답. 기본값은 호출되면 예외를 던진다 */
+    var getUserPreferringServerResult: suspend (uid: String) -> Result<UserSnapshot> = { error("Unused") }
+
+    override fun takeExpiredSessionReason(): SessionExpiredReason? =
+        expiredSessionReason.also { expiredSessionReason = null }
     override suspend fun updateLastSelectedPot(uid: String, potId: String) = Unit
 
     override suspend fun completeFirstLogin(uid: String, nickname: String): Result<String> {
@@ -71,7 +77,8 @@ class FakeUserRepository(
     }
 
     override suspend fun getUser(uid: String): Result<User?> = error("Unused")
-    override suspend fun getUserPreferringServer(uid: String): Result<UserSnapshot> = error("Unused")
+    override suspend fun getUserPreferringServer(uid: String): Result<UserSnapshot> =
+        getUserPreferringServerResult(uid)
     override suspend fun createUser(uid: String): Result<User> = error("Unused")
     override suspend fun checkAttendance(): Result<AttendanceDecision.Success> = error("Unused")
 

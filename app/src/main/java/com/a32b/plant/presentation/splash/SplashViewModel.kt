@@ -35,7 +35,7 @@ data class SplashUiState(
 )
 
 sealed class SplashEvent {
-    /** 자동 로그인에서 발견한, 앱 화면이 없는 동안 감지된 세션 만료 안내 (#509) */
+    /** 자동 로그인에서 발견한 세션 만료 안내. 앱 화면이 없는 동안 감지된 만료(#509), 세션을 시작하기 전 SDK 로그아웃(#842) */
     data class ShowSessionExpired(val reason: SessionExpiredReason) : SplashEvent()
 }
 

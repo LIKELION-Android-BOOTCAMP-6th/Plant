@@ -10,6 +10,7 @@ import com.a32b.plant.domain.result.Result
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,7 +21,12 @@ class AuthRepositoryImpl @Inject constructor(
     private val authRemoteDataSource: AuthRemoteDataSource
 ) : AuthRepository {
 
+    // 싱글톤이 만들어질 때 한 번만 읽는다. 자동 로그인이 한 번 꺼내 쓰면 비워진다 (#842)
+    private val uidAtLaunch = AtomicReference(authRemoteDataSource.currentUid())
+
     override fun currentUid(): String? = authRemoteDataSource.currentUid()
+
+    override fun takeUidAtLaunch(): String? = uidAtLaunch.getAndSet(null)
 
     override fun currentEmail(): String? = authRemoteDataSource.currentEmail()
 
