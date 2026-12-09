@@ -2,6 +2,7 @@ package com.a32b.plant.presentation.mypage.viewmodel
 
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.User
+import com.a32b.plant.domain.model.UserSnapshot
 import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.session.SessionExpiredNotifier
 import com.a32b.plant.domain.session.SessionExpiredReason
@@ -124,11 +125,53 @@ class DeleteAccountViewModelTest {
         }
     }
 
+    // 서버가 users/{uid}를 지운 뒤 멈춘 경우 (#904). 실패 안내 뒤 같은 화면에서 다시 시도하면
+    // 세션이 끊겨 현재 유저가 없어도 세션 만료 없이 탈퇴 완료로 끝나야 한다
+    @Test
+    fun incompleteDeletionRetryCompletesWithoutSessionExpiry() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val auth = FakeAuthRepository(deleteAccountResult = Result.Failure(AppError.Unknown()))
+            val notifier = CountingSessionExpiredNotifier()
+            val viewModel = createViewModel(auth, notifier, userDocumentOnServer = null)
+            val events = mutableListOf<DeleteAccountEvent>()
+            backgroundScope.launch(dispatcher) { viewModel.events.toList(events) }
+
+            viewModel.reauthenticateWithGoogleAndDelete("token")
+            runCurrent()
+
+            assertEquals(listOf(DeleteAccountEvent.ShowToast(AppError.AccountDeletionIncomplete().message)), events)
+            assertFalse(viewModel.uiState.value.isLoading)
+
+            events.clear()
+            auth.deleteAccountResult = Result.Success(Unit)
+            viewModel.reauthenticateWithGoogleAndDelete("token")
+            runCurrent()
+
+            assertEquals(
+                listOf(
+                    DeleteAccountEvent.ShowToast("회원탈퇴가 완료되었어요."),
+                    DeleteAccountEvent.NavigateToSignIn
+                ),
+                events
+            )
+            assertEquals(0, notifier.calls)
+            assertEquals(2, auth.deleteAccountCalls)
+            assertEquals(1, auth.signOutCalls)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun createViewModel(
         auth: FakeAuthRepository,
-        notifier: SessionExpiredNotifier = CountingSessionExpiredNotifier()
+        notifier: SessionExpiredNotifier = CountingSessionExpiredNotifier(),
+        // 서버 함수 호출 실패 뒤 확인하는 서버의 유저 문서. 기본값은 문서가 남아 있음(users/{uid}를 지우기 전에 멈춤)
+        userDocumentOnServer: User? = User.create().copy(uid = "uid-1")
     ): DeleteAccountViewModel {
         val users = FakeUserRepository(User.create().copy(uid = "uid-1"))
+        users.getUserPreferringServerResult = { Result.Success(UserSnapshot(userDocumentOnServer, isFromServer = true)) }
         return DeleteAccountViewModel(
             deleteAccountUseCase = DeleteAccountUseCase(
                 authRepository = auth,

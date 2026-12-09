@@ -37,6 +37,10 @@ class DeleteAccountViewModel @Inject constructor(
     private val _eventChannel = Channel<DeleteAccountEvent>(Channel.BUFFERED)
     val events = _eventChannel.receiveAsFlow()
 
+    // 서버가 users/{uid}를 지운 뒤 멈춰 세션이 끊긴 상태. 이후 시도는 현재 유저 확인 없이 남은 단계를 이어서 처리한다 (#904).
+    // 다시 시도가 실패해도 users/{uid}는 이미 지워진 뒤이므로, 한 번 켜지면 이 ViewModel이 끝날 때까지 유지한다
+    private var isDeletionIncomplete = false
+
     /** 2단계 확인 완료 후 Google 재인증 요청 */
     fun requestDeleteAccount() {
         if (_uiState.value.isLoading) return
@@ -63,7 +67,7 @@ class DeleteAccountViewModel @Inject constructor(
     fun reauthenticateWithGoogleAndDelete(idToken: String) {
         _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
-            deleteAccountUseCase(idToken)
+            deleteAccountUseCase(idToken, resumingIncomplete = isDeletionIncomplete)
                 .onSuccess {
                     _uiState.update { it.copy(isLoading = false) }
                     _eventChannel.send(DeleteAccountEvent.ShowToast("회원탈퇴가 완료되었어요."))
@@ -71,6 +75,7 @@ class DeleteAccountViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     _uiState.update { it.copy(isLoading = false) }
+                    if (error is AppError.AccountDeletionIncomplete) isDeletionIncomplete = true
                     // UnknownUser는 세션 만료 안내가 따로 나가므로 토스트를 띄우지 않는다
                     if (error !is AppError.UnknownUser) {
                         _eventChannel.send(DeleteAccountEvent.ShowToast(error.message))

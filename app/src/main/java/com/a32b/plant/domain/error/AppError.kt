@@ -22,6 +22,8 @@ sealed class AppError : Throwable() {
     data class InsufficientItems(override val message: String = "아이템이 부족해요."): AppError()
     // 서버에서 Auth 계정이 이미 삭제됨 — 회원탈퇴 응답을 받지 못한 뒤 다시 시도한 경우 탈퇴 완료로 처리한다
     data class AccountNotFound(override val message: String = "이미 탈퇴 처리된 계정이에요.") : AppError()
+    // 회원탈퇴 서버 함수가 users/{uid}를 지운 뒤 실패해 Auth 계정이 남음 — 같은 화면에서 다시 시도하면 남은 단계를 이어서 처리한다 (#904)
+    data class AccountDeletionIncomplete(override val message: String = "탈퇴를 끝내지 못했어요. 다시 시도해주세요.") : AppError()
 }
 
 // 수정하려던 댓글이 이미 삭제된 경우의 안내 문구 — Repository(에러)와 ViewModel(사전 확인)이 함께 사용
