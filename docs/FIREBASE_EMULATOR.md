@@ -2,6 +2,7 @@
 
 > 실제 Firebase 서버 대신 **내 PC에서** Auth·Firestore·Cloud Functions를 실행해 보는 환경 (#452).
 > 에뮬레이터로 켠 Auth·Firestore·Functions의 데이터는 실제 서버와 분리되어 있어, 마음껏 쓰고 지워도 실제 데이터·요금에 영향이 없다.
+> 앱(debug 빌드)은 에뮬레이터가 아니라 **개발 Firebase 프로젝트**(`plant-dev-9df02`)에 붙는다. 실제 서버로 확인할 때는 개발 프로젝트를 쓴다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md), #846).
 >
 > ⚠️ 단, **함수 코드에서 에뮬레이터로 켜지 않은 서비스**(Storage, Realtime Database 등)를 호출하면 **실서버로 간다.**
 > 그런 서비스를 함수에서 쓰게 되면 `firebase.json`의 `emulators`에 해당 에뮬레이터를 먼저 추가할 것. (아래 "실행 시 나오는 경고" 참고)
@@ -50,7 +51,7 @@ firebase emulators:exec --only firestore,functions --project demo-plant "node �
 
 에뮬레이터를 켜고 → 따옴표 안의 명령을 실행하고 → 끝나면 에뮬레이터를 끈다. 명령이 0이 아닌 코드로 끝나면 `emulators:exec`도 실패로 끝난다.
 
-- `--project demo-plant`를 꼭 붙인다. 빼면 `.firebaserc`의 운영 프로젝트 ID로 실행되어, 에뮬레이터로 켜지 않은 서비스 호출이 실서버로 갈 수 있다
+- `--project demo-plant`를 꼭 붙인다. 빼면 지금 선택된 프로젝트 ID(`firebase use`로 고른 프로젝트, 고른 적이 없으면 `.firebaserc` 기본값. #846이 들어간 브랜치에서는 개발 프로젝트 `plant-dev-9df02`, 그 전 브랜치에서는 운영 `plant-82b09`)로 실행되어, 에뮬레이터로 켜지 않은 서비스 호출이 그 프로젝트의 실서버로 갈 수 있다
 - `--only`에는 스크립트가 쓰는 에뮬레이터만 넣는다 (예: 함수 트리거 확인은 `firestore,functions`)
 - 규칙 테스트(`npm --prefix rules-test test`)도 내부적으로 이 명령을 쓴다 (`rules-test/package.json`의 `test` 스크립트)
 - 함수 자동 테스트는 `functions/test/`에 있다 (아래 "Cloud Functions 테스트" 참고). `firebase-functions-test`는 `firebase-admin` 14를 지원하지 않아 쓰지 않는다 (#554). 테스트도 이 명령으로 에뮬레이터를 켜고 Admin SDK로 문서를 쓰고 읽는 방식이다

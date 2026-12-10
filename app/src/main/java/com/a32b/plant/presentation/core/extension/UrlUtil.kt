@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.a32b.plant.BuildConfig
 
 /**
  * 웹 주소를 브라우저 앱으로 연다. 열 수 있는 앱이 없으면 토스트로 안내한다
@@ -22,13 +23,15 @@ fun Context.openUrl(url: String) {
  * Play 스토어 앱이 없으면 웹 Play 스토어 주소를 브라우저로 연다
  */
 fun Context.openPlayStoreDetails() {
+    // debug 빌드의 packageName은 ".dev"가 붙어 스토어에 없으므로 운영 패키지명을 쓴다 (#846)
+    val storeAppId = BuildConfig.PLAY_STORE_APPLICATION_ID
     // 다른 스토어 앱도 market:// 주소를 받을 수 있어 Play 스토어 앱으로 지정한다
-    val storeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+    val storeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$storeAppId"))
         .setPackage(PLAY_STORE_PACKAGE)
     try {
         startActivity(storeIntent)
     } catch (error: ActivityNotFoundException) {
-        openUrl("https://play.google.com/store/apps/details?id=$packageName")
+        openUrl("https://play.google.com/store/apps/details?id=$storeAppId")
     }
 }
 
