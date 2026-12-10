@@ -253,31 +253,6 @@ class MyPageViewModelTest {
         }
     }
 
-    // 주소는 hosting/build-legal.mjs의 PAGES 출력 파일 이름과 같아야 한다 (#607)
-    @Test
-    fun `privacy policy and terms buttons open their web pages`() = runTest {
-        val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        try {
-            Dispatchers.setMain(dispatcher)
-            val viewModel = createViewModel(FakeUserRepository(testUser()))
-            val events = collectEvents(viewModel, dispatcher)
-
-            viewModel.onPrivacyPolicyClick()
-            viewModel.onTermsOfServiceClick()
-            runCurrent()
-
-            assertEquals(
-                listOf(
-                    MyPageEvent.OpenUrl("https://plant-82b09.web.app/privacy-policy.html"),
-                    MyPageEvent.OpenUrl("https://plant-82b09.web.app/terms.html")
-                ),
-                events
-            )
-        } finally {
-            Dispatchers.resetMain()
-        }
-    }
-
     // 로그아웃 확인 연타 (#672): 토큰 쓰기를 기다리는 동안 다시 눌러도 한 번만 실행되고 이동 이벤트도 한 번만 간다
     @Test
     fun `logout pressed twice while clearing token runs once`() = runTest {

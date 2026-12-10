@@ -67,7 +67,6 @@ import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TabTopBar
-import com.a32b.plant.presentation.core.extension.openUrl
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.mypage.viewmodel.MyPageEvent
 import com.a32b.plant.presentation.mypage.viewmodel.MyPageUiState
@@ -106,7 +105,6 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
                         event.message,
                         if (event.isLong) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
                     )
-                is MyPageEvent.OpenUrl -> context.openUrl(event.url)
             }
         }
     }
@@ -156,12 +154,8 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
                 onGuideClick = {
                     context.showToast("준비 중이에요.")
                 },
-                onTermsClick = { viewModel.onTermsOfServiceClick() },
-                onPrivacyClick = { viewModel.onPrivacyPolicyClick() },
-                onOpenSourceLicenseClick = dropUnlessStarted { navController.navigate(Routes.OpenSourceLicense) },
-                onBugReportClick = dropUnlessStarted { navController.navigate(Routes.BugReport) },
-                onImprovementSuggestionClick = dropUnlessStarted { navController.navigate(Routes.ImprovementSuggestion) },
-                onBlockedUsersClick = dropUnlessStarted { navController.navigate(Routes.BlockedUsers) },
+                onFeedbackMenuClick = dropUnlessStarted { navController.navigate(Routes.FeedbackMenu) },
+                onTermsAndPoliciesClick = dropUnlessStarted { navController.navigate(Routes.TermsAndPolicies) },
                 onLogoutClick = {
                     showLogoutDialog = true
                 },
@@ -180,12 +174,8 @@ private fun MyPageContent(
     onProfileClick: () -> Unit,
     onDarkModeToggle: (Boolean) -> Unit,
     onGuideClick: () -> Unit,
-    onTermsClick: () -> Unit,
-    onPrivacyClick: () -> Unit,
-    onOpenSourceLicenseClick: () -> Unit,
-    onBugReportClick: () -> Unit,
-    onImprovementSuggestionClick: () -> Unit,
-    onBlockedUsersClick: () -> Unit,
+    onFeedbackMenuClick: () -> Unit,
+    onTermsAndPoliciesClick: () -> Unit,
     onAccountManageClick: () -> Unit,
     onLogoutClick: () -> Unit
 ) {
@@ -216,12 +206,8 @@ private fun MyPageContent(
                     )
                 }
                 ButtonTemplate(text = "사용 가이드", onClick = onGuideClick)
-                ButtonTemplate(text = "서비스 이용약관", onClick = onTermsClick)
-                ButtonTemplate(text = "개인정보처리방침", onClick = onPrivacyClick)
-                ButtonTemplate(text = "오픈소스 라이선스", onClick = onOpenSourceLicenseClick)
-                ButtonTemplate(text = "버그 제보", onClick = onBugReportClick)
-                ButtonTemplate(text = "개선사항 제안", onClick = onImprovementSuggestionClick)
-                ButtonTemplate(text = "차단 목록", onClick = onBlockedUsersClick)
+                ButtonTemplate(text = "의견 보내기", onClick = onFeedbackMenuClick)
+                ButtonTemplate(text = "약관 및 정책", onClick = onTermsAndPoliciesClick)
                 ButtonTemplate(text = "계정 관리", onClick = onAccountManageClick)
                 ButtonTemplate(text = "로그아웃", onClick = onLogoutClick)
             }
@@ -243,12 +229,8 @@ private fun MyPageContentPreview() {
             onProfileClick = {},
             onDarkModeToggle = {},
             onGuideClick = {},
-            onTermsClick = {},
-            onPrivacyClick = {},
-            onOpenSourceLicenseClick = {},
-            onBugReportClick = {},
-            onImprovementSuggestionClick = {},
-            onBlockedUsersClick = {},
+            onFeedbackMenuClick = {},
+            onTermsAndPoliciesClick = {},
             onAccountManageClick = {},
             onLogoutClick = {}
         )
