@@ -24,11 +24,11 @@
 | 서비스 이용약관 | https://plant-82b09.web.app/terms.html | `LegalUrls.TERMS_OF_SERVICE` |
 | 계정 삭제 안내 | https://plant-82b09.web.app/account-deletion.html | 없음 (앱에서 직접 열지 않음. 처리방침 4절·6절에서 링크) |
 
-앱에서 여는 곳: 마이페이지(`MyPageViewModel`), 첫 로그인 닉네임 설정 다이얼로그의 "보기"(`SignInViewModel`, #661). 두 곳 모두 `core/util/LegalUrls.kt`의 상수를 쓴다.
+앱에서 여는 곳: 마이페이지 > 약관 및 정책(`TermsAndPoliciesViewModel`), 첫 로그인 닉네임 설정 다이얼로그의 "보기"(`SignInViewModel`, #661). 두 곳 모두 `core/util/LegalUrls.kt`의 상수를 쓴다.
 
 계정 삭제 안내는 Play Console > 앱 콘텐츠 > 데이터 보안의 "계정 삭제 URL"에 등록하는 페이지다 (#632). 탈퇴 경로 문구·순서(`BottomBar.kt` "마이페이지", `MypageScreen.kt` "계정 관리", `AccountManageScreen.kt` 회원탈퇴·확인 창 문구·버튼, `DeleteAccountViewModel.kt` 완료 안내)나 탈퇴 처리(`functions/accountDeletion.js`의 `deleteUserData`), 처리방침 3절을 바꾸면 이 페이지도 함께 고친다. Play Console 답변 초안은 `docs/PLAY_CONSOLE.md`에 있다.
 
-파일 이름(주소)을 바꾸거나 페이지를 추가하면 `hosting/build-legal.mjs`의 `PAGES`, 앱의 주소 상수, `.gitignore`(변환 결과 HTML)를 함께 고친다. `.gitignore`에 넣지 않으면 변환 결과가 커밋되어, 커밋된 HTML을 손으로 고쳐도 배포 때 md 내용으로 덮어써진다. 계정 삭제 안내 주소를 바꾸면 처리방침 4절·6절의 링크, 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 3절의 URL, Play Console에 등록한 URL, `docs/ACCOUNT_DELETION_REQUEST.md` 5절 회신 문구의 URL도 함께 바꾼다. 계정 삭제 안내 2절(메일 요청 방법·본인 확인)이나 처리방침 4절·6절의 본인 확인 문장을 바꾸면 `docs/ACCOUNT_DELETION_REQUEST.md` 3절(본인 확인)·5절(회신 문구)도 함께 고친다. 처리방침 주소를 바꾸면 계정 삭제 안내의 처리방침 링크(3절), 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 4절의 처리방침 URL, Play Console에 등록한 처리방침 URL, `LegalUrls` 주소를 확인하는 테스트(`MyPageViewModelTest` 등), Google 인증 플랫폼 브랜딩(OAuth 동의 화면)의 개인정보처리방침 링크와 그 값을 적은 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표도 함께 바꾼다. 이용약관 주소를 바꾸면 위의 파일 이름 변경 항목에 더해 이 문서의 주소 표, `MyPageViewModelTest`의 약관 주소, Google 인증 플랫폼 브랜딩의 서비스 약관 링크와 같은 브랜딩 표를 바꾼다. 호스팅 주소(`plant-82b09.web.app`)를 바꾸면 위 처리방침·이용약관·계정 삭제 안내 주소 변경 항목에 더해 Google 인증 플랫폼 브랜딩의 홈페이지·승인된 도메인과 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표의 같은 행도 바꾼다. 처리방침 12절 연락처를 바꾸면 계정 삭제 안내 4절 문의처와 이용약관 제16조 문의처도 함께 바꾼다.
+파일 이름(주소)을 바꾸거나 페이지를 추가하면 `hosting/build-legal.mjs`의 `PAGES`, 앱의 주소 상수, `.gitignore`(변환 결과 HTML)를 함께 고친다. `.gitignore`에 넣지 않으면 변환 결과가 커밋되어, 커밋된 HTML을 손으로 고쳐도 배포 때 md 내용으로 덮어써진다. 계정 삭제 안내 주소를 바꾸면 처리방침 4절·6절의 링크, 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 3절의 URL, Play Console에 등록한 URL, `docs/ACCOUNT_DELETION_REQUEST.md` 5절 회신 문구의 URL도 함께 바꾼다. 계정 삭제 안내 2절(메일 요청 방법·본인 확인)이나 처리방침 4절·6절의 본인 확인 문장을 바꾸면 `docs/ACCOUNT_DELETION_REQUEST.md` 3절(본인 확인)·5절(회신 문구)도 함께 고친다. 처리방침 주소를 바꾸면 계정 삭제 안내의 처리방침 링크(3절), 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 4절의 처리방침 URL, Play Console에 등록한 처리방침 URL, `LegalUrls` 주소를 확인하는 테스트(`TermsAndPoliciesViewModelTest`), Google 인증 플랫폼 브랜딩(OAuth 동의 화면)의 개인정보처리방침 링크와 그 값을 적은 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표도 함께 바꾼다. 이용약관 주소를 바꾸면 위의 파일 이름 변경 항목에 더해 이 문서의 주소 표, `TermsAndPoliciesViewModelTest`의 약관 주소, Google 인증 플랫폼 브랜딩의 서비스 약관 링크와 같은 브랜딩 표를 바꾼다. 호스팅 주소(`plant-82b09.web.app`)를 바꾸면 위 처리방침·이용약관·계정 삭제 안내 주소 변경 항목에 더해 Google 인증 플랫폼 브랜딩의 홈페이지·승인된 도메인과 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표의 같은 행도 바꾼다. 처리방침 12절 연락처를 바꾸면 계정 삭제 안내 4절 문의처와 이용약관 제16조 문의처도 함께 바꾼다.
 
 ## 문서 수정 절차
 
@@ -68,7 +68,7 @@ firebase deploy --only hosting --project plant-82b09
 ```
 
 - `predeploy`가 `node hosting/build-legal.mjs`를 먼저 실행하므로, 배포되는 HTML은 그 시점 폴더의 md 파일과 같다 (위 확인을 거쳤다면 develop의 md 파일과 같다)
-- 배포 후 확인: 브라우저에서 위 표의 세 주소를 열어 시행일·내용 확인 (계정 삭제 안내는 로그인하지 않은 브라우저에서도 열리는지 확인) → 앱 마이페이지의 "개인정보처리방침", "서비스 이용약관"을 눌러 같은 페이지가 열리는지 확인
+- 배포 후 확인: 브라우저에서 위 표의 세 주소를 열어 시행일·내용 확인 (계정 삭제 안내는 로그인하지 않은 브라우저에서도 열리는지 확인) → 앱 마이페이지 > "약관 및 정책"의 "개인정보처리방침", "서비스 이용약관"을 눌러 같은 페이지가 열리는지 확인
   - 운영 응답 헤더가 `Cache-Control: max-age=3600`이라, 전에 연 적이 있는 브라우저는 배포 후 최대 1시간 동안 이전 페이지를 보여 줄 수 있다. 이전 내용이 보이면 새로고침한다
 - 되돌리기: Firebase 콘솔 > Hosting의 출시 기록에서 이전 버전으로 롤백할 수 있다
 

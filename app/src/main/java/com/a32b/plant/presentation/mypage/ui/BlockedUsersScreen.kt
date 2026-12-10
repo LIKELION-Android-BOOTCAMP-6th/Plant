@@ -38,7 +38,7 @@ import com.a32b.plant.presentation.mypage.viewmodel.BlockedUsersEvent
 import com.a32b.plant.presentation.mypage.viewmodel.BlockedUsersViewModel
 
 /**
- * 마이페이지 > 차단 목록 (#660)
+ * 마이페이지 > 계정 관리 > 차단 목록 (#660)
  * 닉네임·프로필은 차단한 시점의 값이다 (상대가 닉네임을 바꿔도 갱신하지 않음)
  */
 @Composable

@@ -229,11 +229,11 @@ fun CommunityDetailScreen(
         )
     }
 
-    // 사용자 차단 확인 다이얼로그 (#660) — 되돌릴 수 있는 동작이라(마이페이지 > 차단 목록에서 해제) 삭제·탈퇴 같은 강조는 하지 않음
+    // 사용자 차단 확인 다이얼로그 (#660) — 되돌릴 수 있는 동작이라(마이페이지 > 계정 관리 > 차단 목록에서 해제) 삭제·탈퇴 같은 강조는 하지 않음
     uiState.blockTarget?.let { target ->
         ConfirmDialog(
             text = "${target.nickname}님을 차단할까요?",
-            semiText = "차단하면 이 사용자의 글과 댓글이 숨겨져요.\n마이페이지 > 차단 목록에서 해제할 수 있어요.",
+            semiText = "차단하면 이 사용자의 글과 댓글이 숨겨져요.\n마이페이지 > 계정 관리 > 차단 목록에서 해제할 수 있어요.",
             confirmBtnText = "차단",
             isLoading = uiState.isBlockSubmitting,
             onDismiss = { viewModel.closeBlockDialog() },
