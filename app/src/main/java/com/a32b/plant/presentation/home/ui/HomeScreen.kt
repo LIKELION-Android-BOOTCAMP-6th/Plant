@@ -4,12 +4,14 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -122,7 +124,8 @@ fun HomeScreen(
     val userName by viewModel.userName.collectAsState()
     val showPotChangeDialog by viewModel.showPotChangeDialog.collectAsState()
     val allPots by viewModel.allPots.collectAsState()
-    val tempSelectedPot by viewModel.tempSelectedPot.collectAsState()
+    //val tempSelectedPot by viewModel.tempSelectedPot.collectAsState()
+    val studyingPots by viewModel.studyingPots.collectAsState()
     val attendanceUiState by viewModel.attendanceUiState.collectAsState()
     val isOnline by viewModel.isOnline.collectAsState()
     val showAttendanceDialog by viewModel.showAttendanceDialog.collectAsState()
@@ -247,12 +250,14 @@ fun HomeScreen(
                     MainPlantCard(
                         compact = compact,
                         displayPot = displayPot,
+                        studyingPots = studyingPots,
                         hasNoPot = hasNoPot,
                         todayStudyTime = todayStudyTime,
                         levelUpProgress = uiState.levelUpProgress,
                         levelUpProgressText = uiState.levelUpProgressText,
                         levelUpReady = uiState.levelUpReady,
                         isLoading = uiState.isLoading,
+                        onSelectPot = viewModel::confirmPotChange,
                         // 화면 이동은 이 화면이 STARTED 이상일 때만 — 이동하면 이 화면은 바로 CREATED가 되어, 연타·나가는 전환 중 클릭으로 화면이 두 번 쌓이지 않는다 (#672)
                         onStartClick = dropUnlessStarted {
                             if (!hasNoPot) {
@@ -312,18 +317,28 @@ fun HomeScreen(
 
             // 화분 변경 다이얼로그
             if (showPotChangeDialog){
+//                PotChangeDialog(
+//                    pots = allPots,
+//                    selectedPot = tempSelectedPot,
+//                    onPotSelected = {
+//                        viewModel.setTempSelectedPot(it)
+//                    },
+//                    onDismiss = {
+//                        viewModel.setShowPotChangeDialog(false)
+//                    },
+//                    onConfirm ={
+//                        viewModel.confirmPotChange()
+//                    },
+//                    onCreateNewClick = dropUnlessStarted {
+//                        viewModel.setShowPotChangeDialog(false)
+//                        navController.navigate(Routes.NewBornTree)
+//                    }
+//                )
                 PotChangeDialog(
-                    pots = allPots,
-                    selectedPot = tempSelectedPot,
-                    onPotSelected = {
-                        viewModel.setTempSelectedPot(it)
-                    },
-                    onDismiss = {
-                        viewModel.setShowPotChangeDialog(false)
-                    },
-                    onConfirm ={
-                        viewModel.confirmPotChange()
-                    },
+                    pots = allPots.ifEmpty { studyingPots },
+                    currentPotId = displayPot.id,
+                    onPotClick = { pot -> viewModel.confirmPotChange(pot) },
+                    onDismiss = { viewModel.setShowPotChangeDialog(false) },
                     onCreateNewClick = dropUnlessStarted {
                         viewModel.setShowPotChangeDialog(false)
                         navController.navigate(Routes.NewBornTree)
@@ -384,10 +399,12 @@ private fun AttendanceReward.iconRes(): Int = when (this) {
 @Composable
 fun PotChangeDialog(
     pots: List<Pot>,
-    selectedPot: Pot?,
-    onPotSelected: (Pot) -> Unit,
+    currentPotId: String,
+    onPotClick: (Pot) -> Unit,
+    //selectedPot: Pot?,
+    //onPotSelected: (Pot) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
+    //onConfirm: () -> Unit,
     onCreateNewClick: () -> Unit
 ){
     AlertDialog(
@@ -435,13 +452,15 @@ fun PotChangeDialog(
                         modifier = Modifier.weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(pots) { pot ->
-                            val isSelected = pot.id == selectedPot?.id
+                        items(pots, key = { it.id }) { pot ->
+                            //val isSelected = pot.id == selectedPot?.id
+                            val isSelected = pot.id == currentPotId
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onPotSelected(pot) },
+                                    //.clickable { onPotSelected(pot) }
+                                    .clickable { onPotClick(pot) },
                                 color = potSlotContainerColor(isSelected),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -478,15 +497,15 @@ fun PotChangeDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onConfirm,
-                enabled = selectedPot != null && selectedPot != Pot.EMPTY,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Text("선택 완료", style = MaterialTheme.typography.titleMedium)
-            }
+//            Button(
+//                onClick = onConfirm,
+//                enabled = selectedPot != null && selectedPot != Pot.EMPTY,
+//                colors = ButtonDefaults.buttonColors(
+//                    containerColor = MaterialTheme.colorScheme.primary
+//                )
+//            ) {
+//                Text("선택 완료", style = MaterialTheme.typography.titleMedium)
+//            }
         },
         dismissButton = {
             TextButton(
@@ -668,6 +687,7 @@ fun HomeTopBar(
 @Composable
 fun MainPlantCard(
     displayPot: Pot,
+    studyingPots: List<Pot>,
     hasNoPot: Boolean,
     // null: 조회 중
     todayStudyTime: String?,
@@ -675,6 +695,7 @@ fun MainPlantCard(
     levelUpProgressText: String,
     levelUpReady: Boolean,
     isLoading: Boolean,
+    onSelectPot: (Pot) -> Unit,
     onStartClick: () -> Unit,
     onLevelUpClick: () -> Unit,
     onChangeOrMakeClick: () -> Unit,
@@ -682,6 +703,25 @@ fun MainPlantCard(
     // 화면 높이가 모자랄 때 여백·간격을 줄이는 모드 (#376)
     compact: Boolean = false
 ) {
+    val canSwitchPot = !hasNoPot && studyingPots.size > 1
+    val currentIndex = studyingPots.indexOfFirst { it.id == displayPot.id }.takeIf { it >= 0 } ?: 0
+
+    val switchToPrev: () -> Unit = {
+        if (canSwitchPot) {
+            val prevIndex = if (currentIndex - 1 < 0) studyingPots.lastIndex else currentIndex - 1
+            onSelectPot(studyingPots[prevIndex])
+        }
+    }
+    val switchToNext: () -> Unit = {
+        if (canSwitchPot) {
+            val nextIndex = (currentIndex + 1) % studyingPots.size
+            onSelectPot(studyingPots[nextIndex])
+        }
+    }
+
+    var areaWidthPx by remember { mutableStateOf(0) }
+    var dragAccumulatedX by remember { mutableStateOf(0f) }
+
     // 카드 높이는 HomeBodyLayout이 정해 준다 (남는 세로 공간만큼 카드가 늘어남, #566)
     // 그래서 wrapContentHeight를 쓰지 않는다: 쓰면 받은 높이를 무시하고 내용 크기로 줄어든다
     Card(
@@ -737,9 +777,76 @@ fun MainPlantCard(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .then(
+                        if (canSwitchPot) {
+                            Modifier.pointerInput(studyingPots, displayPot.id, areaWidthPx) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { dragAccumulatedX = 0f },
+                                    onDragCancel = { dragAccumulatedX = 0f },
+                                    onDragEnd = {
+                                        val threshold = areaWidthPx * 0.25f
+                                        if (threshold > 0f) {
+                                            when {
+                                                dragAccumulatedX <= -threshold -> switchToNext()
+                                                dragAccumulatedX >= threshold -> switchToPrev()
+                                            }
+                                        }
+                                        dragAccumulatedX = 0f
+                                    },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragAccumulatedX += dragAmount
+                                    }
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .then(
+                            object : LayoutModifier {
+                                override fun MeasureScope.measure(
+                                    measurable: Measurable,
+                                    constraints: Constraints
+                                ): MeasureResult {
+                                    areaWidthPx = constraints.maxWidth
+                                    val placeable = measurable.measure(constraints)
+                                    return layout(placeable.width, placeable.height) {
+                                        placeable.place(0, 0)
+                                    }
+                                }
+                            }
+                        )
+                )
+
+                if (canSwitchPot) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = "이전 화분",
+                                onClick = switchToPrev
+                            )
+                            .semantics { contentDescription = "이전 화분" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "◀",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
+                        )
+                    }
+                }
+
                 if(hasNoPot){
                     Box(
                         // 로고는 원형 배경이 칸을 꽉 채워 100dp로도 화분 칸 170dp와 보이는 크기가 비슷하므로 100dp 유지 (#476)
@@ -763,6 +870,28 @@ fun MainPlantCard(
                         modifier = Modifier
                             .shrinkableImageHeight(min = if (compact) 70.dp else 170.dp, max = 170.dp)
                     )
+                }
+
+                if (canSwitchPot) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = "다음 화분",
+                                onClick = switchToNext
+                            )
+                            .semantics { contentDescription = "다음 화분" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "▶",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(8.dp.compactIf(compact)))

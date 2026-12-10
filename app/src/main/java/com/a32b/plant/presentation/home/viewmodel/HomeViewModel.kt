@@ -38,6 +38,7 @@ import com.a32b.plant.presentation.studying.service.StudyingTimerServiceControll
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -169,9 +170,17 @@ class HomeViewModel @Inject constructor(
     private val _allPots = MutableStateFlow<List<Pot>>(emptyList())
     val allPots = _allPots.asStateFlow()
 
-    //팝업 임시 선택
-    private val _tempSelectedPot = MutableStateFlow<Pot?>(null)
-    val tempSelectedPot = _tempSelectedPot.asStateFlow()
+//    //팝업 임시 선택
+//    private val _tempSelectedPot = MutableStateFlow<Pot?>(null)
+//    val tempSelectedPot = _tempSelectedPot.asStateFlow()
+
+    // 화분 목록 미리 구독
+    private val _studyingPots = MutableStateFlow<List<Pot>>(emptyList())
+    val studyingPots = _studyingPots
+
+    private var studyingPotsJob: Job? = null
+    private var saveLastPotJob: Job? = null
+    private var lastRequestedPotId: String? = null
 
     //유저 이름 상태
     private val _userName = MutableStateFlow("")
@@ -294,9 +303,23 @@ class HomeViewModel @Inject constructor(
                 _userItem.value = user.item
 
                 selectedPotId.value = user.lastSelectedPotId
+                lastRequestedPotId = user.lastSelectedPotId
+                observeStudyingPots(user.uid)
                 // 로딩 해제는 첫 화분을 받은 뒤 loadActivePot 안에서 한다 (#487)
                 loadActivePot(uid = user.uid)
             } ?: loaded() // 현재 유저 없음: 세션 만료 처리는 ensureCurrentUserUseCase가 하고, 로딩만 해제
+        }
+    }
+
+    private fun observeStudyingPots(uid: String){
+        studyingPotsJob?.cancel()
+        studyingPotsJob = viewModelScope.launch {
+            getPotListUseCase.getStudyingPots(uid = uid)
+                .catch { e -> Log.e("HomeViewModel", "공부 중 화분 목록 구독 실패", e) }
+                .collect { pots ->
+                    _studyingPots.value = pots
+                    _allPots.value = pots
+                }
         }
     }
 
@@ -505,49 +528,99 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun setTempSelectedPot(pot: Pot) {
-        _tempSelectedPot.value = pot
-    }
+//    fun setTempSelectedPot(pot: Pot) {
+//        _tempSelectedPot.value = pot
+//    }
 
-    fun confirmPotChange() {
-        _tempSelectedPot.value?.let { selected ->
-            // 다이얼로그는 지금 화분이 선택된 채 열리므로, 바로 선택 완료를 누르면 같은 화분이다
-            // _displayPot을 바꾸기 전에 비교해야 한다 (바꾼 뒤에는 항상 같음)
-            val isSamePot = selected.id == _displayPot.value.id
-            // 화분 목록이 다시 방출될 때도 이 화분을 고르도록 먼저 바꾼다 (#582)
-            selectedPotId.value = selected.id
-            _displayPot.value = selected
-            // 다른 화분이면 새 화분의 조회가 끝나기 전에 이전 화분의 시간이 보이지 않도록 바로 조회 중으로 돌린다 (#584)
-            // 같은 화분이면 지금 값이 그 화분의 값이므로 그대로 두고 다시 조회만 한다 (숨겼다 보이는 깜빡임 방지)
-            if (!isSamePot) {
-                todayStudyTimeJob?.cancel()
-                _todayStudyTime.value = null
-            }
+//    fun confirmPotChange() {
+//        _tempSelectedPot.value?.let { selected ->
+//            // 다이얼로그는 지금 화분이 선택된 채 열리므로, 바로 선택 완료를 누르면 같은 화분이다
+//            // _displayPot을 바꾸기 전에 비교해야 한다 (바꾼 뒤에는 항상 같음)
+//            val isSamePot = selected.id == _displayPot.value.id
+//            // 화분 목록이 다시 방출될 때도 이 화분을 고르도록 먼저 바꾼다 (#582)
+//            selectedPotId.value = selected.id
+//            _displayPot.value = selected
+//            // 다른 화분이면 새 화분의 조회가 끝나기 전에 이전 화분의 시간이 보이지 않도록 바로 조회 중으로 돌린다 (#584)
+//            // 같은 화분이면 지금 값이 그 화분의 값이므로 그대로 두고 다시 조회만 한다 (숨겼다 보이는 깜빡임 방지)
+//            if (!isSamePot) {
+//                todayStudyTimeJob?.cancel()
+//                _todayStudyTime.value = null
+//            }
+//
+//            updateProgressAndCondition(selected)
+//
+//            viewModelScope.launch {
+//                safeRunCatching {
+//                    ensureCurrentUserUseCase { user ->
+//                        // 저장은 서버 응답까지 기다리므로(오프라인이면 연결될 때까지) 오늘 학습 시간을 먼저 조회한다
+//                        // 같은 화분이어도 저장은 다시 한다 (이전 저장이 거부됐다면 다시 저장하는 경로가 됨)
+//                        fetchTodayStudyTime(user.uid, selected.id, keepCurrent = isSamePot)
+//                        userRepository.updateLastSelectedPot(user.uid, selected.id)
+//                    }
+//                }.onFailure { e ->
+//                    // 화면은 selectedPotId로 선택한 화분을 유지한다. 저장이 거부되면 홈을 새로 만들 때(앱 재시작 등) 이전 화분으로 보일 수 있음
+//                    Log.e("HomeViewModel", "대표 화분 저장 실패", e)
+//                }
+//            }
+//        }
+//        setShowPotChangeDialog(false)
+//    }
 
-            updateProgressAndCondition(selected)
+    fun confirmPotChange(pot: Pot) {
+        if (pot.id.isEmpty() || pot == Pot.EMPTY) return
 
+        val isSamePot = pot.id == _displayPot.value.id
+        selectedPotId.value = pot.id
+        _displayPot.value = pot
+
+        if (!isSamePot) {
+            todayStudyTimeJob?.cancel()
+            _todayStudyTime.value = null
+        }
+
+        updateProgressAndCondition(pot)
+        _showPotChangeDialog.value = false
+
+        val uid = userRepository.currentUser.value?.uid
+        if (uid != null) {
+            fetchTodayStudyTime(uid, pot.id, keepCurrent = isSamePot)
+        } else {
             viewModelScope.launch {
                 safeRunCatching {
                     ensureCurrentUserUseCase { user ->
-                        // 저장은 서버 응답까지 기다리므로(오프라인이면 연결될 때까지) 오늘 학습 시간을 먼저 조회한다
-                        // 같은 화분이어도 저장은 다시 한다 (이전 저장이 거부됐다면 다시 저장하는 경로가 됨)
-                        fetchTodayStudyTime(user.uid, selected.id, keepCurrent = isSamePot)
-                        userRepository.updateLastSelectedPot(user.uid, selected.id)
+                        fetchTodayStudyTime(user.uid, pot.id, keepCurrent = isSamePot)
                     }
-                }.onFailure { e ->
-                    // 화면은 selectedPotId로 선택한 화분을 유지한다. 저장이 거부되면 홈을 새로 만들 때(앱 재시작 등) 이전 화분으로 보일 수 있음
-                    Log.e("HomeViewModel", "대표 화분 저장 실패", e)
                 }
             }
         }
-        setShowPotChangeDialog(false)
+        scheduleSaveLastSelectedPot(pot.id)
+    }
+
+    private fun scheduleSaveLastSelectedPot(potId: String) {
+        if (potId == lastRequestedPotId) return
+        saveLastPotJob?.cancel()
+        saveLastPotJob = viewModelScope.launch {
+            delay(1_000L)
+            if (potId == lastRequestedPotId) return@launch
+            safeRunCatching {
+                ensureCurrentUserUseCase { user ->
+                    userRepository.updateLastSelectedPot(user.uid, potId)
+                    lastRequestedPotId = potId
+                }
+            }.onFailure { e ->
+                Log.e("HomeViewModel", "대표 화분 저장 실패", e)
+            }
+        }
     }
 
     fun setShowPotChangeDialog(show: Boolean) {
-        if (!show) _tempSelectedPot.value = null // 닫을 때 초기화
-        else {
-            _tempSelectedPot.value = _displayPot.value
-            fetchStudyingPotsForDialog()
+//        if (!show) _tempSelectedPot.value = null // 닫을 때 초기화
+//        else {
+//            _tempSelectedPot.value = _displayPot.value
+//            fetchStudyingPotsForDialog()
+//        }
+        if (show && _studyingPots.value.isEmpty()) {
+            userRepository.currentUser.value?.uid?.let { observeStudyingPots(it) }
         }
 
         _showPotChangeDialog.value = show
