@@ -20,6 +20,8 @@
 디버그 빌드는 Play Integrity 대신 디버그 제공자를 쓰므로(`app/src/debug/java/com/a32b/plant/AppCheckProvider.kt`), 기기에서 만든 **디버그 토큰**을 콘솔에 등록해 "우리 앱"으로 인정받는다.
 강제가 꺼져 있는 동안은 등록하지 않아도 앱이 동작하지만, **강제가 켜지면 등록하지 않은 디버그 빌드는 Firestore·함수 요청이 거부된다.**
 
+> #846 이후 디버그 빌드는 개발 프로젝트(`plant-dev-9df02`)의 Android 앱 `com.a32b.plant.dev`에 붙는다. 디버그 토큰은 **개발 프로젝트** 콘솔에 등록한다. 강제 여부도 프로젝트마다 따로다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md)).
+
 1. 디버그 빌드를 기기(실기기·에뮬레이터)에 설치하고 실행한다
 2. Android Studio Logcat에서 `DebugAppCheckProvider`로 검색한다. 아래 줄의 `:` 뒤 값이 디버그 토큰이다
 

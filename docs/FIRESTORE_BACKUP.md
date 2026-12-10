@@ -1,7 +1,7 @@
 # Firestore 백업·복원 절차
 
 > 운영 Firestore(`plant-82b09`의 `(default)` 데이터베이스)를 실수로 지우거나 잘못 바꿨을 때 되살리는 방법 (#663).
-> Firebase 프로젝트가 `plant-82b09` 하나뿐이라 **이 프로젝트가 곧 운영 환경**이다. 아래 명령은 모두 실제 데이터에 적용된다.
+> **`plant-82b09`가 운영 환경**이다 (개발 프로젝트 `plant-dev-9df02`는 debug 빌드용, [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md)). 아래 명령은 모두 실제 데이터에 적용된다.
 >
 > ⚠️ 복원은 **기존 DB를 덮어쓰지 않고 새 데이터베이스를 만든다.** 되살린 데이터는 새 DB에서 필요한 컬렉션이나 문서만 `(default)`로 다시 옮긴다.
 

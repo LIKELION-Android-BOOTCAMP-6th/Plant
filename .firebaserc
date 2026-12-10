@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "plant-82b09"
+    "default": "plant-dev-9df02",
+    "dev": "plant-dev-9df02",
+    "prod": "plant-82b09"
   }
 }

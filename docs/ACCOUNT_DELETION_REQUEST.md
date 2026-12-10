@@ -6,7 +6,7 @@
 - 도구: `functions/scripts/deleteAccountByEmail.js` — 앱 탈퇴(`deleteAccount`)와 같은 함수(`functions/accountDeletion.js`의 `deleteUserData`·`deleteAuthUser`)로 **같은 범위**를 지운다 (지우는 것·익명화하는 것은 계정 삭제 안내 3절과 같다)
 - 순서: 접수 → 본인 확인 가(메일 발신 인증, 안 되면 다의 확인 코드) → 대상 확인(dry-run, From 주소로) → 본인 확인 나(주소 검산) → (신고·제보 요청이 있으면 6절) → 실행 → 회신. From이 아닌 주소의 계정에 대한 요청은 dry-run 없이 3절 라
 
-> ⚠️ Firebase 프로젝트는 `plant-82b09` 하나뿐이고 이것이 운영 환경이다. 스크립트는 실제 계정과 데이터를 지우며 되돌릴 수 없다 (복원은 `docs/FIRESTORE_BACKUP.md`의 백업뿐이고, 계정 하나만 되살리는 절차는 없다).
+> ⚠️ 운영 환경은 Firebase 프로젝트 `plant-82b09`다 (개발 프로젝트 `plant-dev-9df02`는 debug 빌드용, [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md)). 사용자 요청은 운영에서 처리한다. 스크립트는 실제 계정과 데이터를 지우며 되돌릴 수 없다 (복원은 `docs/FIRESTORE_BACKUP.md`의 백업뿐이고, 계정 하나만 되살리는 절차는 없다).
 
 ## 1. 준비 (처음 한 번)
 

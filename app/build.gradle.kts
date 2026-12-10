@@ -59,6 +59,10 @@ android {
         // Crashlytics 수집 기본값은 끔. release에서만 켠다 (#622). 값은 AndroidManifest의 meta-data로 들어간다
         // 빌드 타입마다 값이 있어야 매니페스트 병합이 되므로, 새 빌드 타입이 생겨도 깨지지 않게 기본값을 여기에 둔다
         manifestPlaceholders["crashlyticsCollectionEnabled"] = false
+
+        // Play 스토어 상세 화면 주소에 쓰는 패키지명 (#846). debug는 applicationId에 ".dev"가 붙어
+        // 스토어에 없는 패키지가 되므로, 실행 중인 앱의 packageName 대신 이 값(접미사 없는 운영 패키지)을 쓴다
+        buildConfigField("String", "PLAY_STORE_APPLICATION_ID", "\"$applicationId\"")
     }
 
     signingConfigs {
@@ -73,6 +77,13 @@ android {
     }
 
     buildTypes {
+        // debug는 개발 Firebase 프로젝트(plant-dev-9df02), release는 운영 프로젝트(plant-82b09)를 쓴다 (#846)
+        // 패키지명이 달라야 개발 프로젝트에 별도 앱으로 등록되고, 한 기기에 운영 앱과 같이 설치된다
+        // google-services.json은 app/src/debug/(개발)·app/src/release/(운영)에 두며, 플러그인이 빌드 타입 폴더의 파일을 먼저 쓴다
+        // 앱 이름 "Plant Dev"는 app/src/debug/res/values/strings.xml
+        debug {
+            applicationIdSuffix = ".dev"
+        }
         release {
             manifestPlaceholders["crashlyticsCollectionEnabled"] = true
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")

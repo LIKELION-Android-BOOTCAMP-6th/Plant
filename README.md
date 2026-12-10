@@ -148,8 +148,10 @@ UI (Composable) → ViewModel → Repository → DataSource (Firebase)
  
 ## ⚙️ 환경 설정
  
-- `google-services.json` 파일이 필요합니다.
-  - 새 팀원·새 PC는 debug SHA-1을 Firebase와 Android API 키 앱 제한(#664) 두 곳에 모두 추가해야 합니다 ([docs/API_KEY_OAUTH.md](docs/API_KEY_OAUTH.md#새-팀원새-pc가-생기면)).
+- `google-services.json` 파일이 필요합니다. debug 빌드는 개발 Firebase 프로젝트, release 빌드는 운영 프로젝트를 씁니다 ([docs/FIREBASE_PROJECTS.md](docs/FIREBASE_PROJECTS.md)).
+  - 개발용은 `app/src/debug/google-services.json`, 운영용은 `app/src/release/google-services.json`에 둡니다.
+  - debug 빌드는 패키지명이 `com.a32b.plant.dev`, 앱 이름이 "Plant Dev"라 운영 앱과 같은 기기에 함께 설치됩니다.
+  - 새 팀원·새 PC는 debug SHA-1을 개발 프로젝트의 Android 앱에 추가해야 Google 로그인이 됩니다 ([docs/FIREBASE_PROJECTS.md](docs/FIREBASE_PROJECTS.md#팀원이-처음-받을-때-pc마다-한-번)). 운영 프로젝트 쪽 절차는 [docs/API_KEY_OAUTH.md](docs/API_KEY_OAUTH.md#새-팀원새-pc가-생기면)입니다.
 - 로컬 키는 커밋하지 않고 별도 설정 파일로 관리합니다.
 - Firestore 복합 인덱스가 필요한 쿼리가 있으며, 최초 실행 시 Logcat에 출력되는 링크를 통해 Firebase Console에서 인덱스를 등록해야 합니다.
  

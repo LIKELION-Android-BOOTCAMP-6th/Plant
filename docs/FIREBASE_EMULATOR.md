@@ -2,6 +2,7 @@
 
 > 실제 Firebase 서버 대신 **내 PC에서** Auth·Firestore·Cloud Functions를 실행해 보는 환경 (#452).
 > 에뮬레이터로 켠 Auth·Firestore·Functions의 데이터는 실제 서버와 분리되어 있어, 마음껏 쓰고 지워도 실제 데이터·요금에 영향이 없다.
+> 앱(debug 빌드)은 에뮬레이터가 아니라 **개발 Firebase 프로젝트**(`plant-dev-9df02`)에 붙는다. 실제 서버로 확인할 때는 개발 프로젝트를 쓴다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md), #846).
 >
 > ⚠️ 단, **함수 코드에서 에뮬레이터로 켜지 않은 서비스**(Storage, Realtime Database 등)를 호출하면 **실서버로 간다.**
 > 그런 서비스를 함수에서 쓰게 되면 `firebase.json`의 `emulators`에 해당 에뮬레이터를 먼저 추가할 것. (아래 "실행 시 나오는 경고" 참고)

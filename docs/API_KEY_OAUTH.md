@@ -253,6 +253,8 @@ Google 인증 플랫폼 → 클라이언트 → 각 Android 클라이언트 상�
 
 ## 새 팀원·새 PC가 생기면
 
+> #846 이후 debug 빌드는 개발 프로젝트(`plant-dev-9df02`, 패키지 `com.a32b.plant.dev`)에 붙는다. 이 문서의 설정은 운영 프로젝트(`plant-82b09`) 기준이다. 새 PC의 debug SHA-1은 먼저 개발 프로젝트에 등록한다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#팀원이-처음-받을-때-pc마다-한-번)). 아래 절차는 그 PC로 운영 프로젝트에 붙는 빌드(로컬 릴리스 설치본 등)를 만들 때 해당한다.
+
 debug SHA-1은 PC마다 다르다. 아래 2·3번 두 곳 모두에 있어야 한다 (둘 다 없으면 실패하는 것은 반대 확인으로 봤고, 추가한 뒤 풀리는지는 확인하지 않았다). 5번은 기기마다 하는 작업으로, App Check 강제가 꺼져 있는 동안은 없어도 동작하지만 미리 해 둔다 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)).
 Firebase SHA-1과 Cloud 키는 프로젝트 설정을 바꿀 권한이 있는 사람이 등록한다.
 
@@ -260,7 +262,7 @@ Firebase SHA-1과 Cloud 키는 프로젝트 설정을 바꿀 권한이 있는 �
 2. Firebase 콘솔 → 프로젝트 설정 → Android 앱 → SHA 인증서 지문에 추가
    - Firebase에도 키 제한에도 없는 SHA-1로 서명한 빌드는 Google 로그인이 `UNREGISTERED_ON_API_CONSOLE`로 실패했다 (위 반대 확인). Firebase에 SHA-1을 등록하면 Google 인증 플랫폼에 그 SHA-1의 Android 클라이언트가 생기는 것으로 보인다 (클라이언트 이름이 `auto created by Google Service`, 미확인)
    - 그 PC의 디버그 빌드에서 로그인이 `UNREGISTERED_ON_API_CONSOLE`로 실패하면 Google 인증 플랫폼 → 클라이언트에 그 SHA-1의 Android 클라이언트가 있는지 본다. 없으면 위 "정리 후 확인"의 복구 순서대로 복원하거나 "클라이언트 만들기"로 만든다
-   - 앱이 로그인에 쓰는 값은 `google-services.json`의 웹 클라이언트 ID(`default_web_client_id`)이고, SHA-1 목록은 앱에 들어가지 않는다. 그래서 새 `google-services.json`을 받아 팀원 PC와 CI 시크릿 `GOOGLE_SERVICES_JSON`을 바꾸는 것은 필수가 아니다 (파일을 콘솔과 맞춰 두고 싶을 때만)
+   - 앱이 로그인에 쓰는 값은 `google-services.json`의 웹 클라이언트 ID(`default_web_client_id`)이고, SHA-1 목록은 앱에 들어가지 않는다. 그래서 새 `google-services.json`을 받아 팀원 PC의 운영용 파일을 바꾸는 것은 필수가 아니다 (파일을 콘솔과 맞춰 두고 싶을 때만)
 3. Cloud 콘솔 → 사용자 인증 정보 → Android 키 → 애플리케이션 제한사항에 `com.a32b.plant` + 같은 SHA-1 추가 (**빠뜨리면 그 PC 디버그 빌드만 키가 막힌다**)
 4. 3번을 저장하고 최대 5분이 지난 뒤(위 "앱 제한 적용 절차" 5번. 2번 Firebase 등록이 반영되는 시간은 미확인), 기기의 앱을 지우고 그 PC의 디버그 빌드를 새로 설치한 뒤 로그인, 게시글 좋아요 → 취소로 확인하고, 설치 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없는지 본다 (위 "확인할 것"과 같은 방법. 좋아요는 Firestore 요청이라 키 제한을 빠뜨린 것은 Logcat으로 본다)
 5. App Check 디버그 토큰 등록 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)) — 이건 SHA-1이 아니라 기기마다 한다. 앱을 지웠다 다시 설치하면 새 토큰이 나올 수 있으므로 4번 확인 뒤에 한다
