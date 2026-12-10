@@ -20,7 +20,9 @@
 디버그 빌드는 Play Integrity 대신 디버그 제공자를 쓰므로(`app/src/debug/java/com/a32b/plant/AppCheckProvider.kt`), 기기에서 만든 **디버그 토큰**을 콘솔에 등록해 "우리 앱"으로 인정받는다.
 강제가 꺼져 있는 동안은 등록하지 않아도 앱이 동작하지만, **강제가 켜지면 등록하지 않은 디버그 빌드는 Firestore·함수 요청이 거부된다.**
 
-> #846 이후 디버그 빌드는 개발 프로젝트(`plant-dev-9df02`)의 Android 앱 `com.a32b.plant.dev`에 붙는다. 디버그 토큰은 **개발 프로젝트** 콘솔에 등록한다. 강제 여부도 프로젝트마다 따로다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md)).
+> #846 이후 디버그 빌드는 개발 프로젝트(`plant-dev-9df02`)의 Android 앱 `com.a32b.plant.dev`에 붙는다. 디버그 토큰은 **개발 프로젝트** 콘솔에 등록한다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md)).
+> - Firestore 강제는 콘솔에서 켜므로 프로젝트마다 따로다
+> - 함수 강제는 코드 옵션(`enforceAppCheck: true`, 아래 "강제 진행 순서" 3번)이라, 같은 `functions/`를 배포하는 두 프로젝트에 함께 적용된다. 그래서 함수 강제를 배포하기 전에 개발 프로젝트에도 App Check 앱 등록과 디버그 토큰 등록을 끝낸다. 안 하면 디버그 빌드의 Callable 함수가 거부된다
 
 1. 디버그 빌드를 기기(실기기·에뮬레이터)에 설치하고 실행한다
 2. Android Studio Logcat에서 `DebugAppCheckProvider`로 검색한다. 아래 줄의 `:` 뒤 값이 디버그 토큰이다
@@ -100,6 +102,7 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
 2. 콘솔 App Check의 서비스별 지표에서 "확인된 요청" 비율을 본다. 확인 안 된 요청이 우리 테스터 기기에서 나오면 원인을 찾는다 (SHA 미등록, 예전 버전 앱, 디버그 토큰 미등록 등)
    - 강제 전에 `config/app`의 `minVersionCode`를 App Check가 들어간 버전 이상으로 올려, 예전 버전 사용자에게 업데이트 안내가 뜨게 한다 ([FORCE_UPDATE.md](FORCE_UPDATE.md#값을-올리는-순서-배포-시))
 3. 함수: Callable 3개(`checkAttendance`, `openBonusBoxes`, `deleteAccount`)에 `enforceAppCheck: true`를 넣어 배포한다
+   - 먼저 개발 프로젝트(`plant-dev-9df02`)에 App Check 앱 등록과 팀원 디버그 토큰 등록을 끝낸다. 이 코드는 개발 프로젝트에도 배포되기 때문이다 (#846)
 4. Firestore: 콘솔 App Check에서 Cloud Firestore 강제를 켠다
 
 문제가 생기면 **강제부터 끄고**(함수는 옵션 제거 후 재배포, Firestore는 콘솔에서 해제) 원인을 확인한다.

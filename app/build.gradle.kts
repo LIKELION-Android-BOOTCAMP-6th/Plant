@@ -78,7 +78,7 @@ android {
 
     buildTypes {
         // debug는 개발 Firebase 프로젝트(plant-dev-9df02), release는 운영 프로젝트(plant-82b09)를 쓴다 (#846)
-        // 패키지명이 달라야 개발 프로젝트에 별도 앱으로 등록되고, 한 기기에 운영 앱과 같이 설치된다
+        // 패키지명을 달리해 한 기기에 운영 앱과 같이 설치되게 한다 (개발 프로젝트에는 com.a32b.plant.dev로 등록)
         // google-services.json은 app/src/debug/(개발)·app/src/release/(운영)에 두며, 플러그인이 빌드 타입 폴더의 파일을 먼저 쓴다
         // 앱 이름 "Plant Dev"는 app/src/debug/res/values/strings.xml
         debug {
