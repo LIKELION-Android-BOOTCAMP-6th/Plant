@@ -151,7 +151,7 @@ UI (Composable) → ViewModel → Repository → DataSource (Firebase)
 - `google-services.json` 파일이 필요합니다. debug 빌드는 개발 Firebase 프로젝트, release 빌드는 운영 프로젝트를 씁니다 ([docs/FIREBASE_PROJECTS.md](docs/FIREBASE_PROJECTS.md)).
   - 개발용은 `app/src/debug/google-services.json`, 운영용은 `app/src/release/google-services.json`에 둡니다.
   - debug 빌드는 패키지명이 `com.a32b.plant.dev`, 앱 이름이 "Plant Dev"라 운영 앱과 같은 기기에 함께 설치됩니다.
-  - 새 팀원·새 PC는 debug SHA-1을 개발 프로젝트의 Android 앱에 추가해야 Google 로그인이 됩니다 ([docs/FIREBASE_PROJECTS.md](docs/FIREBASE_PROJECTS.md#팀원이-처음-받을-때-pc마다-한-번)). 운영 프로젝트에도 debug SHA-1을 등록하는 것은 #846 이전 브랜치의 debug 빌드를 쓸 때만 필요합니다 ([docs/API_KEY_OAUTH.md](docs/API_KEY_OAUTH.md#새-팀원새-pc가-생기면)).
+  - 새 팀원·새 PC는 debug SHA-1을 개발 프로젝트의 Android 앱에 추가해야 Google 로그인이 됩니다 ([docs/FIREBASE_PROJECTS.md](docs/FIREBASE_PROJECTS.md#팀원이-처음-받을-때-pc마다-한-번), 등록하지 않았을 때의 실패는 운영 프로젝트에서 확인한 동작). 운영 프로젝트에도 debug SHA-1을 등록하는 것은 #846 이전 브랜치의 debug 빌드를 쓸 때만 필요합니다 ([docs/API_KEY_OAUTH.md](docs/API_KEY_OAUTH.md#새-팀원새-pc가-생기면)). 그런 브랜치를 빌드할 때의 주의점은 [docs/FIREBASE_PROJECTS.md](docs/FIREBASE_PROJECTS.md#846이-들어가지-않은-브랜치를-빌드할-때)에 있습니다.
 - 로컬 키는 커밋하지 않고 별도 설정 파일로 관리합니다.
 - Firestore 복합 인덱스가 필요한 쿼리가 있으며, 최초 실행 시 Logcat에 출력되는 링크를 통해 Firebase Console에서 인덱스를 등록해야 합니다.
  

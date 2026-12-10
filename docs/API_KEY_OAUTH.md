@@ -253,7 +253,7 @@ Google 인증 플랫폼 → 클라이언트 → 각 Android 클라이언트 상�
 
 ## 새 팀원·새 PC가 생기면
 
-> #846 이후 debug 빌드는 개발 프로젝트(`plant-dev-9df02`, 패키지 `com.a32b.plant.dev`)에 붙는다. 이 문서의 설정은 운영 프로젝트(`plant-82b09`) 기준이다. 새 PC의 debug SHA-1은 먼저 개발 프로젝트에 등록한다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#팀원이-처음-받을-때-pc마다-한-번)). 아래 절차(debug SHA-1을 운영에 등록)는 그 PC에서 #846이 들어가지 않은 브랜치(예: release 머지 전의 main)의 debug 빌드를 운영 프로젝트에 붙여 쓸 때만 해당한다. 로컬 release 빌드는 debug 키가 아니라 이미 등록된 업로드 키로 서명된다 (위 "등록해야 하는 SHA-1" 표).
+> #846 이후 debug 빌드는 개발 프로젝트(`plant-dev-9df02`, 패키지 `com.a32b.plant.dev`)에 붙는다. 이 문서의 설정은 운영 프로젝트(`plant-82b09`) 기준이다. 새 PC의 debug SHA-1은 먼저 개발 프로젝트에 등록한다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#팀원이-처음-받을-때-pc마다-한-번)). 아래 절차(debug SHA-1을 운영에 등록)는 그 PC에서 #846이 들어가지 않은 브랜치(예: release 머지 전의 main)의 debug 빌드를 운영 프로젝트에 붙여 쓸 때만 해당한다. 그런 브랜치는 개발용 파일이 있는 PC에서 debug 빌드 자체가 실패할 수 있으니 [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#846이-들어가지-않은-브랜치를-빌드할-때)를 먼저 본다. 로컬 release 빌드는 서명 값이 설정된 PC에서 debug 키가 아니라 이미 등록된 업로드 키로 서명된다 (위 "등록해야 하는 SHA-1" 표).
 
 debug SHA-1은 PC마다 다르다. 아래 2·3번 두 곳 모두에 있어야 한다 (둘 다 없으면 실패하는 것은 반대 확인으로 봤고, 추가한 뒤 풀리는지는 확인하지 않았다). 5번은 기기마다 하는 작업으로, App Check 강제가 꺼져 있는 동안은 없어도 동작하지만 미리 해 둔다 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)).
 Firebase SHA-1과 Cloud 키는 프로젝트 설정을 바꿀 권한이 있는 사람이 등록한다.

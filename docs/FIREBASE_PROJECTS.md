@@ -24,15 +24,26 @@
 2. release를 빌드할 사람만 운영용 파일을 `app/src/release/google-services.json`에 넣는다 (예전 위치 `app/google-services.json`에 있던 파일을 옮기면 된다)
 3. 이 PC의 debug SHA-1을 **개발 프로젝트**의 Android 앱(`com.a32b.plant.dev`)에 등록한다
    - SHA-1 확인: `./gradlew :app:signingReport` → `Variant: debug`의 `SHA1`
-   - 등록하지 않으면 Google 로그인이 실패한다
+   - 등록하지 않으면 Google 로그인이 실패한다 (운영 프로젝트에서 확인한 동작. 개발 프로젝트에서 등록 전에 로그인해 보지는 않았다)
    - 등록한 뒤 `google-services.json`을 다시 받지 않아도 된다. 앱이 로그인에 쓰는 값은 웹 클라이언트 ID(`default_web_client_id`)이고 SHA-1 목록은 앱에 들어가지 않는다 ([API_KEY_OAUTH.md](API_KEY_OAUTH.md#새-팀원새-pc가-생기면) 2번과 같은 이유)
 4. App Check 디버그 토큰을 **개발 프로젝트**에 등록한다 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)). 토큰은 프로젝트마다 따로 등록한다
 
-`app/src/debug/google-services.json`이 없으면 debug 빌드가 `app/google-services.json`(운영)을 찾아 쓰다가 `No matching client found for package name 'com.a32b.plant.dev'` 오류로 실패한다.
+`app/src/debug/google-services.json`이 없으면 debug 빌드가 실패한다.
+- `app/google-services.json`(운영)이 남아 있으면 그 파일을 찾아 쓰다가 `No matching client found for package name 'com.a32b.plant.dev'`로 실패한다 (빌드로 확인)
+- 2번처럼 옮겨서 그 파일도 없으면 파일을 못 찾았다는 오류(`File google-services.json is missing`, 플러그인 코드의 문구)가 난다 (빌드로는 확인하지 않음)
+
+### #846이 들어가지 않은 브랜치를 빌드할 때
+
+develop을 아직 받지 않은 작업 브랜치나 release 머지 전의 main처럼 이 변경이 없는 브랜치는 debug 패키지가 `com.a32b.plant`다.
+- 위 절차대로 준비한 PC에서 그 브랜치를 debug로 빌드하면, 플러그인이 `app/src/debug/`의 개발용 파일을 먼저 집는데 그 파일에는 `com.a32b.plant.dev`만 있어 `No matching client found for package name 'com.a32b.plant'`로 실패한다 (빌드로 확인하지 않음. 플러그인이 빌드 타입 폴더 파일 하나만 쓰는 동작에서 나온 결과)
+- 작업 브랜치는 develop을 받으면(merge 또는 rebase) 해결된다
+- 그 브랜치의 `.gitignore`에는 `app/src/*/google-services.json`이 없어, 두 파일이 untracked로 보인다. 그 브랜치에서는 이 두 파일을 커밋하지 않는다 (`git add -A`·`git add .` 주의)
 
 ## 서버 배포 순서
 
-규칙·색인·함수·Hosting은 **개발 프로젝트에 먼저 배포해 확인한 뒤** 운영에 배포한다.
+규칙·색인·함수는 **개발 프로젝트에 먼저 배포해 확인한 뒤** 운영에 배포한다.
+
+법률 문서 Hosting은 개발 프로젝트를 거치지 않고 [LEGAL_HOSTING.md](LEGAL_HOSTING.md) 절차대로 운영에 배포한다. 앱은 debug 빌드에서도 운영 Hosting 주소를 열어(`LegalUrls`) 개발 프로젝트에 올려도 앱으로 확인할 방법이 없기 때문이다 (이슈 #846의 "Hosting도 dev 먼저"와 다르게 정함).
 
 ```bash
 # 1) 지금 어느 프로젝트를 보고 있는지 확인 (배포 전 매번)
@@ -40,21 +51,24 @@ firebase use
 
 # 2) 개발 프로젝트에 배포
 firebase deploy --only firestore:rules,firestore:indexes --project dev
-firebase deploy --only functions --project dev --force
+firebase deploy --only functions --project dev
 
 # 3) debug 빌드로 확인한 뒤 운영 프로젝트에 배포
 firebase deploy --only firestore:rules,firestore:indexes --project prod
-firebase deploy --only functions --project prod --force
+firebase deploy --only functions --project prod
 ```
 
 - **`--project`를 항상 붙인다.** 붙이지 않으면 `firebase use`로 고른 프로젝트(고른 적이 없으면 `.firebaserc`의 `default`, 즉 개발 프로젝트)에 배포된다. 별칭(`dev`·`prod`)과 프로젝트 ID 모두 쓸 수 있다
 - `default`를 개발 프로젝트로 둔 이유: `--project` 없이 실수로 배포해도 운영이 아니라 개발 프로젝트에 가게 하려는 것이다. 단 아래 경우는 운영으로 갈 수 있어 1)의 확인이 필요하다
-  - `firebase use prod`(또는 프로젝트 ID)를 실행한 적이 있는 폴더: 그 PC·그 폴더에서는 그 선택이 계속 남는다. 운영 작업이 끝나면 `firebase use dev`로 되돌린다
+  - `firebase use prod`(또는 프로젝트 ID)를 실행한 적이 있는 폴더: 그 PC의 그 폴더와 그 아래 하위 폴더(예: 메인 폴더 안에 만든 worktree)에서는 그 선택이 계속 남는다 (CLI가 상위 폴더로 올라가며 선택을 찾는다). 운영 작업이 끝나면 `firebase use dev`로 되돌린다
   - 이 변경이 들어가지 않은 브랜치(예: release 머지 전의 main): 그 브랜치의 `.firebaserc` 기본값은 운영(`plant-82b09`)이다
 - `functions/package.json`의 `npm run deploy`(`firebase deploy --only functions`)도 `--project`가 없어 위 규칙을 따른다
-- 함수 배포에는 `--force`를 붙인다. 실패 시 재시도하는 트리거 함수가 있어, 붙이지 않으면 CLI가 `Pass the --force option to deploy functions with a failure policy`로 멈춘다
-  - ⚠️ `--force`는 **지금 폴더의 코드에 없는 함수를 묻지 않고 삭제**하기도 한다 (`firebase deploy --help`: "delete Cloud Functions missing from the current working directory and bypass interactive prompts"). 운영 배포는 배포할 함수가 모두 들어 있는 최신 브랜치에서 한다
-- 프로젝트에 함수를 처음 배포하면 권한이 아직 퍼지지 않아 일부가 실패할 수 있다. 몇 분 뒤 같은 명령을 다시 실행한다 (개발 프로젝트에서 실제로 겪은 내용은 아래 "개발 프로젝트 설정 현황"의 Functions 배포 행)
+- 함수 배포에 `--force`를 기본으로 붙이지 않는다. `--force`는 **지금 폴더의 코드에 없는 함수를 묻지 않고 삭제**하기도 한다 (`firebase deploy --help`: "delete Cloud Functions missing from the current working directory and bypass interactive prompts"). 운영 배포는 배포할 함수가 모두 들어 있는 최신 브랜치에서 한다
+  - 실패 시 재시도하는 트리거 함수를 **새로** 만드는 배포(프로젝트에 처음 배포할 때 등)에서는 CLI가 확인을 받는다. 이미 재시도로 배포된 함수만 있으면 묻지 않는다 (firebase-tools 15.34.0 `lib/deploy/functions/prompts.js`)
+    - 입력을 받을 수 있는 터미널이고 AI 도구 환경 변수(`CLAUDECODE`, `CURSOR_TRACE_ID` 등)가 없으면 계속할지 묻는다
+    - 그 밖의 실행(스크립트, AI 에이전트의 셸 도구, 그 환경 변수를 물려받은 IDE 터미널 등)은 묻지 않는 모드라 `Pass the --force option to deploy functions with a failure policy`로 멈춘다 (`lib/command.js`의 `prepare`)
+  - 사람이 터미널에서 실행하다 이 오류로 멈추면 `--force` 대신 `--interactive`(`-i`, 확인 질문을 강제로 띄움)를 붙여 질문에 답하는 쪽을 먼저 쓴다. `--force`를 붙여야 할 때는 그 전에 `firebase functions:list --project …`의 목록이 `functions/index.js`의 `exports`에 모두 있는지(지워질 함수가 없는지) 확인한다
+- 프로젝트에 함수를 처음 배포하면 일부가 실패할 수 있다 (개발 프로젝트에서는 Eventarc 권한 오류와 원인 미확인 빌드 실패가 났다). 몇 분 뒤 같은 명령을 다시 실행한다 (개발 프로젝트에서 실제로 겪은 내용은 아래 "개발 프로젝트 설정 현황"의 Functions 배포 행)
 - 함수 리전은 `asia-northeast3`로 고정이다 (`functions/index.js`의 `setGlobalOptions`). Firestore 트리거는 DB와 같은 지역이어야 하므로 개발 프로젝트 Firestore도 `asia-northeast3`에 만든다
 - 에뮬레이터 테스트(`functions`·`rules-test`의 `npm test`)는 `--project demo-plant`라 두 프로젝트 어디에도 접속하지 않는다
 
@@ -72,7 +86,7 @@ firebase deploy --only functions --project prod --force
 | debug SHA-1 등록 | 진행 중 | 1대 등록. 나머지 팀원 PC마다 추가 ("팀원이 처음 받을 때" 3번) |
 | Firestore 생성 (`asia-northeast3`, Standard) | 완료 | 위치는 생성 후 바꿀 수 없다. 개발용이라 백업·PITR·삭제 보호는 꺼 둠 |
 | 규칙·색인 배포 | 완료 (2026-12-10) | `firebase deploy --only firestore:rules,firestore:indexes --project dev` |
-| Functions 배포 | 완료 (2026-12-10) | `firebase deploy --only functions --project dev --force`. `--force` 없이 실행하면 위 재시도 확인 오류로 함수를 만들기 전에 멈춤. `--force`로 처음 배포했을 때는 2개(`checkAttendance`, `deleteAccount`)만 성공하고 8개가 실패함: Firestore 트리거 5개는 Eventarc 서비스 에이전트 권한 오류(`Permission denied while using the Eventarc Service Agent`), `openBonusBoxes`와 예약 함수 2개는 `Build failed ... An unexpected error occurred`(원인 미확인). 4분 뒤 다시 배포해 8개 모두 성공. 이미지 정리 정책(1일)은 CLI가 자동 설정 |
+| Functions 배포 | 완료 (2026-12-10) | `firebase deploy --only functions --project dev --force`. 처음에 `--force` 없이 AI 에이전트의 셸 도구(입력을 받을 수 없는 실행)로 실행해 위 재시도 확인 오류로 함수를 만들기 전에 멈춤. `--force`로 처음 배포했을 때는 2개(`checkAttendance`, `deleteAccount`)만 성공하고 8개가 실패함: Firestore 트리거 5개는 Eventarc 서비스 에이전트 권한 오류(`Permission denied while using the Eventarc Service Agent`), `openBonusBoxes`와 예약 함수 2개는 `Build failed ... An unexpected error occurred`(원인 미확인). 4분 뒤 다시 배포해 8개 모두 성공. 이미지 정리 정책(1일)은 CLI가 자동 설정 |
 | 시작 데이터: `Tags` 컬렉션 | 완료 (2026-12-10) | 운영 `Tags` 32개를 같은 문서 ID로 복사 (Firestore REST API, Firebase CLI 로그인 계정). 운영에서 태그를 바꾸면 개발에도 따로 반영해야 한다 |
 | 시작 데이터: `config/app` | 미완료 | 강제 업데이트 설정 ([FORCE_UPDATE.md](FORCE_UPDATE.md)). 없어도 앱은 기존 흐름으로 동작. 강제 업데이트를 debug 빌드로 확인할 때는 운영이 아니라 이 프로젝트에 넣는다 |
 | App Check 앱 등록·디버그 토큰 | 미완료 | Firestore 강제는 프로젝트마다 콘솔에서 켜지만, 함수 강제(`enforceAppCheck`, #608)는 코드라 이 프로젝트에도 같이 배포된다. 그래서 #608 함수 강제를 배포하기 **전에** 끝내야 debug 빌드의 Callable 함수가 거부되지 않는다 ([APP_CHECK.md](APP_CHECK.md)) |
