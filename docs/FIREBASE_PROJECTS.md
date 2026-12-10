@@ -96,10 +96,12 @@ firebase deploy --only functions --project prod
 | 시작 데이터: `Tags` 컬렉션 | 완료 (2026-12-10) | 운영 `Tags` 32개를 같은 문서 ID로 복사 (Firestore REST API, Firebase CLI 로그인 계정). 운영에서 태그를 바꾸면 개발에도 따로 반영해야 한다 |
 | 시작 데이터: `config/app` | 완료 (2026-12-11) | `minVersionCode` = 1 (number), `message` 없음. Firestore REST API로 새로 만듦. 강제 업데이트 설정 ([FORCE_UPDATE.md](FORCE_UPDATE.md)). 없어도 앱은 기존 흐름으로 동작. 강제 업데이트를 debug 빌드로 확인할 때는 운영이 아니라 이 프로젝트에 넣는다 |
 | App Check 디버그 토큰 | 일부 (2026-12-11) | Z Flip 3 토큰 등록, 개발 `checkAttendance` 로그가 `"app":"VALID"`. 팀원 기기 토큰은 아직 없음. 앱의 Play Integrity 제공자 등록 여부는 확인하지 않음 (debug 빌드는 디버그 토큰만 씀). Firestore 강제는 프로젝트마다 콘솔에서 켜지만, 함수 강제(`enforceAppCheck`, #608)는 코드라 이 프로젝트에도 같이 배포된다. 그래서 #608 함수 강제를 배포하기 **전에** 끝내야 debug 빌드의 Callable 함수가 거부되지 않는다 ([APP_CHECK.md](APP_CHECK.md)) |
-| API 키 앱 제한 | 완료 (2026-12-11) | 개발 프로젝트의 Android 키에 `com.a32b.plant.dev` + 팀원 SHA-1 ([API_KEY_OAUTH.md](API_KEY_OAUTH.md) 방식). 저장 5분 뒤 Z Flip 3에 debug를 새로 설치한 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없음. 새 PC SHA-1은 Firebase와 이 키 제한 두 곳에 추가 |
+| API 키 앱 제한 | 완료 (2026-12-11) | 개발 프로젝트의 Android 키에 `com.a32b.plant.dev` + 팀원 SHA-1 3개(Firebase 등록 SHA-1과 같음, 소유자가 콘솔에서 대조) ([API_KEY_OAUTH.md](API_KEY_OAUTH.md) 방식). 동작 확인은 Z Flip 3 1대: 저장 5분 뒤 debug를 새로 설치한 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없음. 새 PC SHA-1은 Firebase와 이 키 제한 두 곳에 추가 |
 | CI 시크릿 `GOOGLE_SERVICES_JSON_DEV` | 완료 | 예전 시크릿 `GOOGLE_SERVICES_JSON`은 이 변경이 main까지 머지된 뒤 삭제한다 (그 전까지 main의 워크플로가 씀) |
 
-## 실기기 확인 (2026-12-10, Z Flip 3 Android 15)
+## 실기기 확인
+
+### debug 실기기 확인 (2026-12-10, Z Flip 3 Android 15)
 
 debug 빌드(`com.a32b.plant.dev`)를 설치해 Google 로그인 → 닉네임 → 화분 만들기 → 약 5분 공부 → 출석체크를 했다.
 
@@ -118,7 +120,7 @@ debug 빌드(`com.a32b.plant.dev`)를 설치해 Google 로그인 → 닉네임 �
 
 ### release 실기기 확인 (2026-12-11, Z Flip 3)
 
-develop(`d4159409`, #846 머지 커밋)으로 만든 로컬 release APK(업로드 키 서명)를 adb로 설치해 확인하고 지웠다. Play 설치본이 아니라 App Check(Play Integrity)는 통과하지 않는 빌드다 (강제가 꺼져 있어 요청은 통과. 로그로는 확인하지 않음).
+develop(`d4159409`, #914 머지 커밋)으로 만든 로컬 release APK(업로드 키 서명)를 adb로 설치해 확인하고 지웠다. Play 설치본이 아니고 업로드 키 SHA-256도 App Check에 없어 Play Integrity 검증은 실패하는 빌드로 본다 (2026-11-25 다른 기기의 로컬 release에서 `App attestation failed` 관찰, [APP_CHECK.md](APP_CHECK.md). 이번에는 로그로 확인하지 않았고, 두 가지 중 어느 쪽이 원인인지도 미확인). 강제가 꺼져 있어 요청은 통과한다.
 
 | 확인 항목 | 결과 | 확인 방법 |
 |---|---|---|
