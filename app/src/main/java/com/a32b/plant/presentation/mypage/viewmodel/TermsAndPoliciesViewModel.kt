@@ -1,7 +1,7 @@
 package com.a32b.plant.presentation.mypage.viewmodel
 
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.a32b.plant.core.base.BaseViewModel
 import com.a32b.plant.core.util.LegalUrls
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -14,7 +14,7 @@ sealed class TermsAndPoliciesEvent {
 }
 
 @HiltViewModel
-class TermsAndPoliciesViewModel @Inject constructor() : BaseViewModel() {
+class TermsAndPoliciesViewModel @Inject constructor() : ViewModel() {
     private val _eventChannel = Channel<TermsAndPoliciesEvent>(Channel.BUFFERED)
     val events = _eventChannel.receiveAsFlow()
 
