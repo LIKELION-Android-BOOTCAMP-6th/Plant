@@ -11,7 +11,7 @@
 | 패키지명 (`applicationId`) | `com.a32b.plant.dev` | `com.a32b.plant` |
 | 기기에 보이는 앱 이름 | Plant Dev | Plant |
 | `google-services.json` 위치 | `app/src/debug/google-services.json` | `app/src/release/google-services.json` |
-| CI 시크릿 | `GOOGLE_SERVICES_JSON_DEV` | 없음 (CI는 debug만 빌드) |
+| CI 시크릿 | `GOOGLE_SERVICES_JSON_DEV` | 없음 (CI는 debug만 빌드. 예전 `GOOGLE_SERVICES_JSON`은 main 머지 뒤 삭제 예정, 아래 설정 현황) |
 
 - 패키지명이 달라서 한 기기에 두 앱을 같이 설치할 수 있다. 로그인 상태·로컬 백업(DataStore) 같은 앱 데이터도 따로 저장된다
 - `google-services.json`은 두 파일 모두 `.gitignore`(`app/src/*/google-services.json`)에 있어 커밋되지 않는다. 팀 채널로 받는다
@@ -65,7 +65,8 @@ firebase deploy --only functions --project prod
 
 - **`--project`를 항상 붙인다.** 붙이지 않으면 `firebase use`로 고른 프로젝트(고른 적이 없으면 `.firebaserc`의 `default`, 즉 개발 프로젝트)에 배포된다. 별칭(`dev`·`prod`)과 프로젝트 ID 모두 쓸 수 있다
 - `default`를 개발 프로젝트로 둔 이유: `--project` 없이 실수로 배포해도 운영이 아니라 개발 프로젝트에 가게 하려는 것이다. 단 아래 경우는 운영으로 갈 수 있어 1)의 확인이 필요하다
-  - `firebase use prod`(또는 프로젝트 ID)를 실행한 적이 있는 폴더: 그 PC의 그 폴더와 그 아래 하위 폴더(예: 메인 폴더 안에 만든 worktree)에서는 그 선택이 계속 남는다 (CLI가 상위 폴더로 올라가며 선택을 찾는다). 운영 작업이 끝나면 `firebase use dev`로 되돌린다
+  - `firebase use prod`(또는 프로젝트 ID)를 실행한 적이 있는 레포: 선택은 실행한 폴더가 아니라 `firebase.json`이 있는 폴더(레포 루트) 기준으로 그 PC에 저장된다(`functions/` 안에서 실행해도 같다). 그래서 그 레포와 그 아래 폴더(예: 메인 폴더 안에 만든 worktree)에서 그 선택이 계속 남는다 (CLI가 상위 폴더로 올라가며 선택을 찾는다)
+    - 운영 작업이 끝나면 고를 때와 같은 폴더(메인 폴더 또는 worktree)에서 `firebase use dev`로 되돌린다. worktree에도 `firebase.json`이 있어 worktree에서 고른 선택은 worktree 기준으로 따로 저장되므로, worktree에서 되돌려도 메인 폴더의 선택은 그대로다 (firebase-tools 15.34.0 `lib/detectProjectRoot.js`·`lib/commands/use.js`, 실행으로는 확인하지 않음)
   - 이 변경이 들어가지 않은 브랜치(예: release 머지 전의 main): 그 브랜치의 `.firebaserc` 기본값은 운영(`plant-82b09`)이다
 - `functions/package.json`의 npm 스크립트 `deploy`(`firebase deploy --only functions`), `logs`(`firebase functions:log`), `shell`(`firebase functions:shell`, `start`도 이것을 실행), `serve`(`firebase emulators:start --only functions`)도 `--project`가 없어 위 규칙을 따른다. 예를 들어 고른 프로젝트가 없는 폴더에서 운영 함수 로그를 보려고 `npm run logs`를 실행하면 개발 프로젝트 로그가 나온다. 운영 로그는 `firebase functions:log --project prod`처럼 프로젝트를 붙여 본다. `serve`의 주의점은 [FIREBASE_EMULATOR.md](FIREBASE_EMULATOR.md)의 `--project demo-plant` 항목과 같다
 - 함수 배포에 `--force`를 기본으로 붙이지 않는다. `--force`는 **지금 폴더의 코드에 없는 함수를 묻지 않고 삭제**하기도 한다 (`firebase deploy --help`: "delete Cloud Functions missing from the current working directory and bypass interactive prompts"). 운영 배포는 배포할 함수가 모두 들어 있는 최신 브랜치에서 한다
@@ -119,5 +120,5 @@ debug 빌드(`com.a32b.plant.dev`)를 설치해 Google 로그인 → 닉네임 �
 
 - release 빌드, Play 스토어 배포, Crashlytics(release에서만 수집), Play Integrity App Check
 - 법률 문서 주소(`https://plant-82b09.web.app/...`)는 debug 빌드에서도 운영 Hosting 주소를 연다 (`LegalUrls`)
-- 운영 데이터를 다루는 문서([FIRESTORE_BACKUP.md](FIRESTORE_BACKUP.md), [ACCOUNT_DELETION_REQUEST.md](ACCOUNT_DELETION_REQUEST.md), [LEGAL_HOSTING.md](LEGAL_HOSTING.md))에서 운영을 대상으로 하는 명령(firebase 명령, 계정 삭제 스크립트 `deleteAccountByEmail.js`)은 `--project plant-82b09`를 명시한다. 에뮬레이터 명령은 `--project demo-plant`다. #846에서 빠져 있던 `FIRESTORE_BACKUP.md`의 `firestore:databases:list` 한 곳에 붙였고, "프로젝트가 하나뿐"·"`.firebaserc` 기본값이 운영"이라는 안내 문구를 고쳤다
+- 운영 데이터를 다루는 문서([FIRESTORE_BACKUP.md](FIRESTORE_BACKUP.md), [ACCOUNT_DELETION_REQUEST.md](ACCOUNT_DELETION_REQUEST.md), [LEGAL_HOSTING.md](LEGAL_HOSTING.md))에서 운영을 대상으로 하는 명령(firebase 명령, 계정 삭제 스크립트 `deleteAccountByEmail.js`)은 `--project plant-82b09`를 명시한다. 에뮬레이터 명령은 `--project demo-plant`다. 그동안 `--project`가 빠져 있던 `FIRESTORE_BACKUP.md`의 `firestore:databases:list` 한 곳에 붙였고, "프로젝트가 하나뿐"·"`.firebaserc` 기본값이 운영"이라는 안내 문구를 고쳤다
 - 강제 업데이트(`config/app`)를 debug로 확인하는 절차는 개발 프로젝트 기준으로 바꿨다 ([FORCE_UPDATE.md](FORCE_UPDATE.md))

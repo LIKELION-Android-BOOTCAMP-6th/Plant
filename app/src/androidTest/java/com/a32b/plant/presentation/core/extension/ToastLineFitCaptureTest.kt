@@ -19,7 +19,7 @@ import java.io.File
  *
  * Android 12부터 텍스트 토스트는 두 줄까지만 보이고 나머지는 잘린다.
  * 잘렸는지는 코드로 알 수 없어서(토스트는 SystemUI가 그림) 캡처를 눈으로 확인한다.
- * - 캡처 위치: /sdcard/Android/data/com.a32b.plant/files/toast_check/NN.png
+ * - 캡처 위치: /sdcard/Android/data/com.a32b.plant.dev/files/toast_check/NN.png (debug 빌드 기준, #846)
  * - 00번은 대조군: Android 13 실기기에서 잘렸던 #531의 예전 출석 문구. 이게 잘려 보여야 캡처가 유효하다
  * - 화면이 켜져 있어야 캡처된다 (`adb shell input keyevent KEYCODE_WAKEUP`)
  */

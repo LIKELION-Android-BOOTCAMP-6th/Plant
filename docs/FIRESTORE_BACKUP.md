@@ -62,7 +62,7 @@ DB 크기별 월 추정 (백업 + PITR만, 원래 저장 요금 제외):
 | `gcloud` (Google Cloud CLI) | 컬렉션 옮기기 (내보내기·가져오기) | PC에 설치하지 않아도 [Cloud Shell](https://shell.cloud.google.com/?project=plant-82b09)(브라우저)에 들어 있음 |
 | Node.js + `firebase-admin` | 문서 수 대조, 데이터 초기화 직전 `Tags` 개수 | Cloud Shell에 Node.js가 들어 있고, Cloud Shell에서는 로그인한 계정 권한으로 Admin SDK가 동작 |
 
-모든 명령에 `--project plant-82b09`를 붙인다. firebase 명령을 이 레포 폴더에서 `--project` 없이 실행하면 `firebase use`로 고른 프로젝트, 고른 적이 없으면 `.firebaserc`의 기본값에 실행된다. 기본값은 #846이 들어간 브랜치에서 **개발 프로젝트**(`plant-dev-9df02`), 그 전 브랜치(예: release 머지 전의 main)에서 운영이다. 레포 밖(Cloud Shell 등 `.firebaserc`가 없는 폴더)에서 고른 프로젝트도 없으면 `No currently active project`로 실패한다 (CLI 코드의 문구, 실행으로는 확인하지 않음). `gcloud` 명령은 `.firebaserc`를 읽지 않으므로 `--project=plant-82b09`를 따로 붙인다.
+모든 명령에 `--project plant-82b09`를 붙인다. firebase 명령을 이 레포 폴더에서 `--project` 없이 실행하면 `firebase use`로 고른 프로젝트, 고른 적이 없으면 `.firebaserc`의 기본값에 실행된다. 기본값은 #846이 들어간 브랜치에서 **개발 프로젝트**(`plant-dev-9df02`), 그 전 브랜치(예: release 머지 전의 main)에서 운영이다. 레포 밖(Cloud Shell 등 `.firebaserc`가 없는 폴더)에서 고른 프로젝트도 없으면 `No currently active project`로 실패한다 (CLI 코드의 문구, 실행으로는 확인하지 않음). `gcloud` 명령은 `.firebaserc`를 읽지 않으므로 `--project=plant-82b09`를 따로 붙인다 (버킷 주소로 대상이 정해지는 `gcloud storage rm`은 제외).
 
 ## 설정 확인
 
