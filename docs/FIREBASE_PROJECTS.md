@@ -65,15 +65,32 @@ firebase deploy --only functions --project prod
 | 예산 알림 | 미완료 | 체험 크레딧이 끝나면 실제 결제 수단으로 청구된다. 알림은 청구를 막지 않고 알리기만 한다 |
 | Android 앱 등록 (`com.a32b.plant.dev`) | 완료 | |
 | Authentication Google 로그인 | 완료 | 공개용 이름 `Plant Dev` |
-| debug SHA-1 등록 | 진행 중 | 팀원 PC마다 추가 ("팀원이 처음 받을 때" 3번) |
-| Firestore 생성 (`asia-northeast3`, Standard) | 미완료 | 위치는 생성 후 바꿀 수 없다 |
-| 규칙·색인 배포 | 미완료 | `firebase deploy --only firestore:rules,firestore:indexes --project dev` |
-| Functions 배포 | 미완료 | `firebase deploy --only functions --project dev` |
-| 시작 데이터: `Tags` 컬렉션 | 미완료 | 운영의 `Tags`와 같은 내용 |
+| debug SHA-1 등록 | 진행 중 | 1대 등록. 나머지 팀원 PC마다 추가 ("팀원이 처음 받을 때" 3번) |
+| Firestore 생성 (`asia-northeast3`, Standard) | 완료 | 위치는 생성 후 바꿀 수 없다. 개발용이라 백업·PITR·삭제 보호는 꺼 둠 |
+| 규칙·색인 배포 | 완료 (2026-12-10) | `firebase deploy --only firestore:rules,firestore:indexes --project dev` |
+| Functions 배포 | 완료 (2026-12-10) | `firebase deploy --only functions --project dev --force`. 첫 배포는 Eventarc 권한 대기로 트리거·예약 함수가 실패해, 4분 뒤 다시 배포해 10개 모두 생성됨. 이미지 정리 정책(1일)은 CLI가 자동 설정 |
+| 시작 데이터: `Tags` 컬렉션 | 완료 (2026-12-10) | 운영 `Tags` 32개를 같은 문서 ID로 복사 (Firestore REST API, Firebase CLI 로그인 계정). 운영에서 태그를 바꾸면 개발에도 따로 반영해야 한다 |
 | 시작 데이터: `config/app` | 미완료 | 강제 업데이트 설정 ([FORCE_UPDATE.md](FORCE_UPDATE.md)). 없어도 앱은 기존 흐름으로 동작 |
 | App Check 앱 등록·디버그 토큰 | 미완료 | 운영처럼 강제를 켜면 디버그 토큰 없는 기기는 거부된다 ([APP_CHECK.md](APP_CHECK.md)) |
 | API 키 앱 제한 | 미완료 | 개발 프로젝트의 Android 키에 `com.a32b.plant.dev` + 팀원 SHA-1 ([API_KEY_OAUTH.md](API_KEY_OAUTH.md) 방식) |
-| CI 시크릿 `GOOGLE_SERVICES_JSON_DEV` | 미완료 | 등록 전에는 PR의 Android 빌드 검사가 실패한다 |
+| CI 시크릿 `GOOGLE_SERVICES_JSON_DEV` | 완료 | 예전 시크릿 `GOOGLE_SERVICES_JSON`은 이 변경이 main까지 머지된 뒤 삭제한다 (그 전까지 main의 워크플로가 씀) |
+
+## 실기기 확인 (2026-12-10, Z Flip 3 Android 15)
+
+debug 빌드(`com.a32b.plant.dev`)를 설치해 Google 로그인 → 닉네임 → 화분 만들기 → 약 5분 공부 → 출석체크를 했다.
+
+| 확인 항목 | 결과 | 확인 방법 |
+|---|---|---|
+| 한 기기에 두 앱 | 같이 설치됨. 기존 `com.a32b.plant`(develop 디버그판)는 그대로 남음 | `pm list packages --user 0 -i com.a32b.plant` |
+| 앱 이름·패키지 | debug APK는 `com.a32b.plant.dev` / "Plant Dev", release APK는 `com.a32b.plant` / "Plant" | `aapt dump badging` |
+| Google 로그인 | 성공 (개발 프로젝트 웹 클라이언트 ID, SHA-1 1대 등록) | 개발 `users` 문서 생성 |
+| 개발 Firestore 쓰기 | `users` 1, `nicknames` 1, `pots` 1, `logs` 1 (전에는 모두 0). 화분 태그 `mid_korean` 선택됨 (복사한 `Tags` 사용) | Firestore REST 개수 세기 |
+| 운영 Firestore | `users` 22, `studying` 1, `pots` 28, `logs` 114, `posts` 26, `nicknames` 21로 설치 전(11:42Z)과 공부 기록 후(11:56Z)가 같음 | 같은 방법 |
+| Callable 함수 (출석) | 개발 `checkAttendance`가 응답, `dailyCheckThisMonth.count` = 1 | 개발 함수 로그·`users` 문서 |
+| Firestore 트리거 (보상) | 개발 `grantStudyReward`가 실행되어 기록의 `rewardStatus`를 `pending` → `none`으로 바꿈 (약 5분이라 보상 구간 미달) | 함수 로그·`logs` 문서 |
+| App Check | 개발 프로젝트에 App Check를 설정하지 않아 함수 로그에 `"app":"INVALID"` → 강제가 꺼져 있어 통과 (`Allowing request with invalid AppCheck token because enforcement is disabled`) | 개발 함수 로그 |
+
+미확인: 박스·탈퇴 Callable, release 빌드의 실기기 동작(release는 Play 설치본으로만 확인하는 기기 정책), 다른 팀원 PC의 debug 빌드.
 
 ## 운영 프로젝트에서 그대로인 것
 
