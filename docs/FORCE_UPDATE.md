@@ -37,7 +37,7 @@ Firestore `config/app` (Firebase 콘솔에서만 수정. 앱은 읽기만 가능
 
 1. 새 `versionCode`로 빌드해 비공개 테스트 트랙에 올린다
 2. Play Console에서 그 빌드가 **검토를 통과해 테스터가 받을 수 있는 상태**인지 확인한다
-3. Firebase 콘솔 → Firestore → `config/app`의 `minVersionCode`를 새 `versionCode`로 올린다 (필요하면 `message`도 바꾼다)
+3. Firebase 콘솔(운영 프로젝트 `plant-82b09`) → Firestore → `config/app`의 `minVersionCode`를 새 `versionCode`로 올린다 (필요하면 `message`도 바꾼다)
 4. 호환되지 않는 변경(규칙 배포, App Check 강제 등)을 적용한다
    - 3번 뒤에도 이미 실행 중이던 예전 앱은 다시 실행할 때까지 막히지 않으므로, 그 사이 요청이 거부될 수 있다
 

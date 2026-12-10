@@ -103,7 +103,7 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
    - 강제 전에 `config/app`의 `minVersionCode`를 App Check가 들어간 버전 이상으로 올려, 예전 버전 사용자에게 업데이트 안내가 뜨게 한다 ([FORCE_UPDATE.md](FORCE_UPDATE.md#값을-올리는-순서-배포-시))
 3. 함수: Callable 3개(`checkAttendance`, `openBonusBoxes`, `deleteAccount`)에 `enforceAppCheck: true`를 넣어 배포한다
    - 먼저 개발 프로젝트(`plant-dev-9df02`)에 App Check 앱 등록과 팀원 디버그 토큰 등록을 끝낸다. 이 코드는 개발 프로젝트에도 배포되기 때문이다 (#846)
-4. Firestore: 콘솔 App Check에서 Cloud Firestore 강제를 켠다
+4. Firestore: 콘솔(운영 프로젝트 `plant-82b09`) App Check에서 Cloud Firestore 강제를 켠다
 
 문제가 생기면 **강제부터 끄고**(함수는 옵션 제거 후 재배포, Firestore는 콘솔에서 해제) 원인을 확인한다.
 

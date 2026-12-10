@@ -16,7 +16,7 @@
 npm --prefix functions ci
 ```
 
-2. 서비스 계정 키를 받는다: Firebase 콘솔 > Settings > Service accounts 탭 > "Generate New Private Key" → "Generate Key" ([Admin SDK 설정](https://firebase.google.com/docs/admin/setup) 문서 기준. 한국어 화면의 메뉴 이름은 확인하지 않았다)
+2. 서비스 계정 키를 받는다: Firebase 콘솔(운영 프로젝트 `plant-82b09`) > Settings > Service accounts 탭 > "Generate New Private Key" → "Generate Key" ([Admin SDK 설정](https://firebase.google.com/docs/admin/setup) 문서 기준. 한국어 화면의 메뉴 이름은 확인하지 않았다)
    - 받은 JSON 파일은 **레포 밖**(예: 사용자 폴더의 별도 폴더)에 둔다. 레포 안에 두거나 커밋하지 않는다. 이 키로 Admin SDK가 운영 프로젝트의 Firebase 서버 API를 호출하며, 공식 문서도 서비스 계정 키는 매우 높은 보안 주의가 필요하다고 경고한다
    - 다 쓰고 나면 Google Cloud 콘솔에서 그 키를 삭제하고 파일도 지우는 것을 권장한다 (요청이 올 때마다 새로 받는다). 키를 삭제하는 메뉴 위치(IAM 및 관리자 > 서비스 계정 > 키 탭으로 보임)는 확인하지 않았다
    - 이 키로 운영에 접속해 스크립트를 실행해 본 적은 아직 없다 (에뮬레이터로만 확인)

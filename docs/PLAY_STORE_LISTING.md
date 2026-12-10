@@ -151,7 +151,7 @@ Plant는 공부한 시간으로 화분을 키우며 공부 습관을 만드는 �
 |------|------|------|
 | 장수·크기 | 2~8장, 긴 변이 짧은 변의 2.3배 이하, 각 변 1080px 이상. 9:16이면 추천 영역 노출 조건까지 맞음 | 필수: 2~8장, 각 변 320~3840px, 긴 변이 짧은 변의 2.3배 이하. 추천 영역 노출: 1080px 이상 4장 이상, 세로는 9:16 (정책, 2026-11-29 다시 확인). 이슈 #786 표는 2026-11-26 콘솔 화면을 보고 "16:9 또는 9:16"으로 적었다가 2026-11-29에 원문에 맞춰 고침. 2026-11-29 콘솔에 1080×2402 8장을 올렸을 때 거부되지 않음 |
 | 형식 | PNG 또는 JPEG, 24비트(알파 없음), 장당 8MB 이하 | 정책 |
-| 빌드 | release 빌드. debug 빌드로 찍으면 학습 화면의 "+1h [DEBUG]" 버튼(#590)을 찍는 동안만 지움. 화면에서 debug와 release가 다른 곳은 이 버튼뿐이라 화면 구성은 같음. 단 #846 이후 debug는 개발 프로젝트(`plant-dev-9df02`)의 데이터를 보여 주므로, 운영 데이터가 보여야 하는 장면은 release로 찍음 | 코드: `BuildConfig.DEBUG`로 그리는 UI는 `StudyingScreen.kt`의 이 버튼 하나, `app/src/debug`에는 `AppCheckProvider.kt`와 앱 이름(`res/values/strings.xml`의 `app_name`, 매니페스트 label에만 쓰여 앱 화면 안에는 안 보임)만 있음 |
+| 빌드 | release 빌드. debug 빌드로 찍으면 학습 화면의 "+1h [DEBUG]" 버튼(#590)을 찍는 동안만 지움. 화면에서 debug와 release가 다른 곳은 이 버튼뿐이라 화면 구성은 같음. 단 #846 이후 debug는 개발 프로젝트(`plant-dev-9df02`)의 데이터를 보여 주므로, 운영 데이터가 보여야 하는 장면은 release로 찍음 | 코드: `BuildConfig.DEBUG`로 그리는 UI는 `StudyingScreen.kt`의 이 버튼 하나, 레포에 있는 `app/src/debug` 파일은 `AppCheckProvider.kt`와 앱 이름(`res/values/strings.xml`의 `app_name`, 매니페스트 label에만 쓰여 앱 화면 안에는 안 보임)만 있음 |
 | 홈 "버그 제보" 버튼 | 찍는 동안만 지움. 비공개 테스트 기간용 바로가기(#349)라 정식 출시 때 없앨 예정 (팀 결정 2026-11-29, 제거 이슈는 아직 없음). 마이페이지의 "버그 제보"는 그대로 | 코드: `HomeScreen.kt`의 `onBugReportClick` |
 | 화면 모드 | 라이트 모드 (앱 기본값이 라이트) | 코드: `UserRepositoryImpl.observeDarkMode`의 기본값 `false` |
 | 데이터 | 팀이 만든 샘플 계정·샘플 데이터만. 실제 다른 사용자의 닉네임·글이 보이지 않게 | 이슈 #786 |

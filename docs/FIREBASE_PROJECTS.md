@@ -26,7 +26,12 @@
    - SHA-1 확인: `./gradlew :app:signingReport` → `Variant: debug`의 `SHA1`
    - 등록하지 않으면 Google 로그인이 실패한다 (운영 프로젝트에서 확인한 동작. 개발 프로젝트에서 등록 전에 로그인해 보지는 않았다)
    - 등록한 뒤 `google-services.json`을 다시 받지 않아도 된다. 앱이 로그인에 쓰는 값은 웹 클라이언트 ID(`default_web_client_id`)이고 SHA-1 목록은 앱에 들어가지 않는다 ([API_KEY_OAUTH.md](API_KEY_OAUTH.md#새-팀원새-pc가-생기면) 2번과 같은 이유)
-4. App Check 디버그 토큰을 **개발 프로젝트**에 등록한다 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)). 토큰은 프로젝트마다 따로 등록한다
+   - 개발 프로젝트 Android 키에 앱 제한을 건 뒤에는(아래 "개발 프로젝트 설정 현황"의 API 키 앱 제한, 아직 미완료) 그 키의 제한에도 같은 SHA-1을 추가한다 (운영과 같은 방식, 개발 프로젝트에서는 확인 전)
+4. 개발 프로젝트에 App Check 앱 등록이 끝난 뒤에는(아래 설정 현황, 아직 미완료) App Check 디버그 토큰을 **개발 프로젝트**에 등록한다 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)). 토큰은 프로젝트마다 따로 등록한다
+5. 기기에 예전 debug 앱(`com.a32b.plant`, 이름 "Plant")이 남아 있으면 지운다
+   - 패키지가 달라 새 debug 앱을 설치해도 그대로 남고, 계속 **운영 프로젝트**에 붙는다. 이름도 운영 앱과 같아 헷갈려 쓰면 운영에 테스트 데이터가 쌓인다
+   - 같은 패키지의 Play 판(release)은 서명이 달라 이 앱이 남아 있는 동안 설치되지 않는다 (Android의 일반 동작, 기기로는 확인하지 않음)
+   - 앱을 지우면 그 앱의 로그인 상태와 기기 안에 저장된 데이터도 함께 지워진다. 지우기 전에 그 앱에서 진행 중인 공부가 없는지 확인한다
 
 `app/src/debug/google-services.json`이 없으면 debug 빌드가 실패한다.
 - `app/google-services.json`(운영)이 남아 있으면 그 파일을 찾아 쓰다가 `No matching client found for package name 'com.a32b.plant.dev'`로 실패한다 (빌드로 확인)
@@ -43,7 +48,7 @@ develop을 아직 받지 않은 작업 브랜치나 release 머지 전의 main�
 
 규칙·색인·함수는 **개발 프로젝트에 먼저 배포해 확인한 뒤** 운영에 배포한다.
 
-법률 문서 Hosting은 개발 프로젝트를 거치지 않고 [LEGAL_HOSTING.md](LEGAL_HOSTING.md) 절차대로 운영에 배포한다. 앱은 debug 빌드에서도 운영 Hosting 주소를 열어(`LegalUrls`) 개발 프로젝트에 올려도 앱으로 확인할 방법이 없기 때문이다 (이슈 #846의 "Hosting도 dev 먼저"와 다르게 정함).
+법률 문서 Hosting은 개발 프로젝트를 거치지 않고 [LEGAL_HOSTING.md](LEGAL_HOSTING.md) 절차대로 운영에 배포한다. 앱은 debug 빌드에서도 운영 Hosting 주소를 열어(`LegalUrls`) 개발 프로젝트에 올려도 앱으로 확인할 방법이 없기 때문이다 (이슈 #846의 "규칙·색인·Functions·Hosting은 dev에 먼저 배포해 확인"과 다르게 정함).
 
 ```bash
 # 1) 지금 어느 프로젝트를 보고 있는지 확인 (배포 전 매번)
@@ -62,11 +67,11 @@ firebase deploy --only functions --project prod
 - `default`를 개발 프로젝트로 둔 이유: `--project` 없이 실수로 배포해도 운영이 아니라 개발 프로젝트에 가게 하려는 것이다. 단 아래 경우는 운영으로 갈 수 있어 1)의 확인이 필요하다
   - `firebase use prod`(또는 프로젝트 ID)를 실행한 적이 있는 폴더: 그 PC의 그 폴더와 그 아래 하위 폴더(예: 메인 폴더 안에 만든 worktree)에서는 그 선택이 계속 남는다 (CLI가 상위 폴더로 올라가며 선택을 찾는다). 운영 작업이 끝나면 `firebase use dev`로 되돌린다
   - 이 변경이 들어가지 않은 브랜치(예: release 머지 전의 main): 그 브랜치의 `.firebaserc` 기본값은 운영(`plant-82b09`)이다
-- `functions/package.json`의 `npm run deploy`(`firebase deploy --only functions`)도 `--project`가 없어 위 규칙을 따른다
+- `functions/package.json`의 npm 스크립트 `deploy`(`firebase deploy --only functions`), `logs`(`firebase functions:log`), `shell`(`firebase functions:shell`, `start`도 이것을 실행), `serve`(`firebase emulators:start --only functions`)도 `--project`가 없어 위 규칙을 따른다. 예를 들어 고른 프로젝트가 없는 폴더에서 운영 함수 로그를 보려고 `npm run logs`를 실행하면 개발 프로젝트 로그가 나온다. 운영 로그는 `firebase functions:log --project prod`처럼 프로젝트를 붙여 본다. `serve`의 주의점은 [FIREBASE_EMULATOR.md](FIREBASE_EMULATOR.md)의 `--project demo-plant` 항목과 같다
 - 함수 배포에 `--force`를 기본으로 붙이지 않는다. `--force`는 **지금 폴더의 코드에 없는 함수를 묻지 않고 삭제**하기도 한다 (`firebase deploy --help`: "delete Cloud Functions missing from the current working directory and bypass interactive prompts"). 운영 배포는 배포할 함수가 모두 들어 있는 최신 브랜치에서 한다
-  - 실패 시 재시도하는 트리거 함수를 **새로** 만드는 배포(프로젝트에 처음 배포할 때 등)에서는 CLI가 확인을 받는다. 이미 재시도로 배포된 함수만 있으면 묻지 않는다 (firebase-tools 15.34.0 `lib/deploy/functions/prompts.js`)
+  - 실패 시 재시도하는 트리거 함수를 **새로** 만들거나, 이미 있는 함수에 재시도를 **새로** 켜는 배포(프로젝트에 처음 배포할 때 등)에서는 CLI가 확인을 받는다. 이미 재시도로 배포된 함수만 있으면 묻지 않는다 (firebase-tools 15.34.0 `lib/deploy/functions/prompts.js`)
     - 입력을 받을 수 있는 터미널이고 AI 도구 환경 변수(`CLAUDECODE`, `CURSOR_TRACE_ID` 등)가 없으면 계속할지 묻는다
-    - 그 밖의 실행(스크립트, AI 에이전트의 셸 도구, 그 환경 변수를 물려받은 IDE 터미널 등)은 묻지 않는 모드라 `Pass the --force option to deploy functions with a failure policy`로 멈춘다 (`lib/command.js`의 `prepare`)
+    - 그 밖의 실행(스크립트, AI 에이전트의 셸 도구, 그 환경 변수를 물려받은 IDE 터미널, `--non-interactive`·`--json`을 붙인 실행 등)은 묻지 않는 모드라 `Pass the --force option to deploy functions with a failure policy`로 멈춘다 (`lib/command.js`의 `prepare`)
   - 사람이 터미널에서 실행하다 이 오류로 멈추면 `--force` 대신 `--interactive`(`-i`, 확인 질문을 강제로 띄움)를 붙여 질문에 답하는 쪽을 먼저 쓴다. `--force`를 붙여야 할 때는 그 전에 `firebase functions:list --project …`의 목록이 `functions/index.js`의 `exports`에 모두 있는지(지워질 함수가 없는지) 확인한다
 - 프로젝트에 함수를 처음 배포하면 일부가 실패할 수 있다 (개발 프로젝트에서는 Eventarc 권한 오류와 원인 미확인 빌드 실패가 났다). 몇 분 뒤 같은 명령을 다시 실행한다 (개발 프로젝트에서 실제로 겪은 내용은 아래 "개발 프로젝트 설정 현황"의 Functions 배포 행)
 - 함수 리전은 `asia-northeast3`로 고정이다 (`functions/index.js`의 `setGlobalOptions`). Firestore 트리거는 DB와 같은 지역이어야 하므로 개발 프로젝트 Firestore도 `asia-northeast3`에 만든다
@@ -114,5 +119,5 @@ debug 빌드(`com.a32b.plant.dev`)를 설치해 Google 로그인 → 닉네임 �
 
 - release 빌드, Play 스토어 배포, Crashlytics(release에서만 수집), Play Integrity App Check
 - 법률 문서 주소(`https://plant-82b09.web.app/...`)는 debug 빌드에서도 운영 Hosting 주소를 연다 (`LegalUrls`)
-- 운영 데이터를 다루는 문서([FIRESTORE_BACKUP.md](FIRESTORE_BACKUP.md), [ACCOUNT_DELETION_REQUEST.md](ACCOUNT_DELETION_REQUEST.md), [LEGAL_HOSTING.md](LEGAL_HOSTING.md))의 firebase 명령은 `--project plant-82b09`를 명시한다. #846에서 빠져 있던 `FIRESTORE_BACKUP.md`의 `firestore:databases:list` 한 곳에 붙였고, "프로젝트가 하나뿐"·"`.firebaserc` 기본값이 운영"이라는 안내 문구를 고쳤다
+- 운영 데이터를 다루는 문서([FIRESTORE_BACKUP.md](FIRESTORE_BACKUP.md), [ACCOUNT_DELETION_REQUEST.md](ACCOUNT_DELETION_REQUEST.md), [LEGAL_HOSTING.md](LEGAL_HOSTING.md))에서 운영을 대상으로 하는 명령(firebase 명령, 계정 삭제 스크립트 `deleteAccountByEmail.js`)은 `--project plant-82b09`를 명시한다. 에뮬레이터 명령은 `--project demo-plant`다. #846에서 빠져 있던 `FIRESTORE_BACKUP.md`의 `firestore:databases:list` 한 곳에 붙였고, "프로젝트가 하나뿐"·"`.firebaserc` 기본값이 운영"이라는 안내 문구를 고쳤다
 - 강제 업데이트(`config/app`)를 debug로 확인하는 절차는 개발 프로젝트 기준으로 바꿨다 ([FORCE_UPDATE.md](FORCE_UPDATE.md))
