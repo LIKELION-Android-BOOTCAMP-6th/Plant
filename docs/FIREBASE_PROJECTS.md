@@ -26,8 +26,8 @@
    - SHA-1 확인: `./gradlew :app:signingReport` → `Variant: debug`의 `SHA1`
    - 등록하지 않으면 Google 로그인이 실패한다 (운영 프로젝트에서 확인한 동작. 개발 프로젝트에서 등록 전에 로그인해 보지는 않았다)
    - 등록한 뒤 `google-services.json`을 다시 받지 않아도 된다. 앱이 로그인에 쓰는 값은 웹 클라이언트 ID(`default_web_client_id`)이고 SHA-1 목록은 앱에 들어가지 않는다 ([API_KEY_OAUTH.md](API_KEY_OAUTH.md#새-팀원새-pc가-생기면) 2번과 같은 이유)
-   - 개발 프로젝트 Android 키에 앱 제한을 건 뒤에는(아래 "개발 프로젝트 설정 현황"의 API 키 앱 제한, 아직 미완료) 그 키의 제한에도 같은 SHA-1을 추가한다 (운영과 같은 방식, 개발 프로젝트에서는 확인 전)
-4. 개발 프로젝트에 App Check 앱 등록이 끝난 뒤에는(아래 설정 현황, 아직 미완료) App Check 디버그 토큰을 **개발 프로젝트**에 등록한다 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)). 토큰은 프로젝트마다 따로 등록한다
+   - 개발 프로젝트 Android 키에도 앱 제한이 걸려 있다(2026-12-11, 아래 "개발 프로젝트 설정 현황"). Google Cloud 콘솔(프로젝트 `plant-dev-9df02`) → 사용자 인증 정보 → Android 키의 애플리케이션 제한사항에 `com.a32b.plant.dev` + 같은 SHA-1을 추가한다. 빠뜨리면 그 PC의 debug 빌드는 Firebase Installations가 `403 PERMISSION_DENIED`를 받는다 (운영 프로젝트에서 확인한 동작, [API_KEY_OAUTH.md](API_KEY_OAUTH.md#새-팀원새-pc가-생기면) 3번)
+4. 기기마다 App Check 디버그 토큰을 **개발 프로젝트**의 앱 `com.a32b.plant.dev`에 등록한다 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다) 3번의 경로). 토큰은 프로젝트마다 따로 등록한다
 5. 기기에 예전 debug 앱(`com.a32b.plant`, 이름 "Plant")이 남아 있으면 지운다
    - 패키지가 달라 새 debug 앱을 설치해도 그대로 남고, 계속 **운영 프로젝트**에 붙는다. 이름도 운영 앱과 같아 헷갈려 쓰면 운영에 테스트 데이터가 쌓인다
    - 같은 패키지의 Play 판(release)은 서명이 달라 이 앱이 남아 있는 동안 설치되지 않는다 (Android의 일반 동작, 기기로는 확인하지 않음)
@@ -80,26 +80,28 @@ firebase deploy --only functions --project prod
 
 ## 개발 프로젝트 설정 현황
 
-2026-12-10 기준. 콘솔 작업은 프로젝트 소유자가 한다.
+2026-12-11 기준. 콘솔 작업은 프로젝트 소유자가 한다.
 
 | 항목 | 상태 | 비고 |
 |---|---|---|
 | 프로젝트 생성 (`plant-dev-9df02`) | 완료 | Google 애널리틱스 연결 없음 (Firebase Management API `analyticsDetails`가 404) |
 | 요금제 Blaze | 완료 | 무료 체험 크레딧 사용 중 (만료 2027-02-04). Cloud Functions 배포에 Blaze 필요 |
-| 예산 알림 | 미완료 | 체험 크레딧이 끝나면 실제 결제 수단으로 청구된다. 알림은 청구를 막지 않고 알리기만 한다 |
+| 예산 알림 | 완료 | 매월 ₩5,000, 50%·90%·100%에서 알림 (Cloud 콘솔 결제 → 예산 및 한도의 "Firebase Project plant-dev-9df02"). 체험 크레딧이 끝나면 실제 결제 수단으로 청구된다. 알림은 청구를 막지 않고 알리기만 한다 |
 | Android 앱 등록 (`com.a32b.plant.dev`) | 완료 | |
 | Authentication Google 로그인 | 완료 | |
-| debug SHA-1 등록 | 진행 중 | 1대 등록. 나머지 팀원 PC마다 추가 ("팀원이 처음 받을 때" 3번) |
+| debug SHA-1 등록 | 완료 (2026-12-11) | 팀원 PC SHA-1을 소유자가 등록하고 개발용 `google-services.json`을 팀원에게 전달. 새 PC가 생기면 "팀원이 처음 받을 때" 3번 |
 | Firestore 생성 (`asia-northeast3`, Standard) | 완료 | 위치는 생성 후 바꿀 수 없다. 개발용이라 백업·PITR·삭제 보호는 꺼 둠 |
 | 규칙·색인 배포 | 완료 (2026-12-10) | `firebase deploy --only firestore:rules,firestore:indexes --project dev` |
 | Functions 배포 | 완료 (2026-12-10) | `firebase deploy --only functions --project dev --force`. 처음에 `--force` 없이 AI 에이전트의 셸 도구(입력을 받을 수 없는 실행)로 실행해 위 재시도 확인 오류로 함수를 만들기 전에 멈춤. `--force`로 처음 배포했을 때는 2개(`checkAttendance`, `deleteAccount`)만 성공하고 8개가 실패함: Firestore 트리거 5개는 Eventarc 서비스 에이전트 권한 오류(`Permission denied while using the Eventarc Service Agent`), `openBonusBoxes`와 예약 함수 2개는 `Build failed ... An unexpected error occurred`(원인 미확인). 4분 뒤 다시 배포해 8개 모두 성공. 이미지 정리 정책(1일)은 CLI가 자동 설정 |
 | 시작 데이터: `Tags` 컬렉션 | 완료 (2026-12-10) | 운영 `Tags` 32개를 같은 문서 ID로 복사 (Firestore REST API, Firebase CLI 로그인 계정). 운영에서 태그를 바꾸면 개발에도 따로 반영해야 한다 |
-| 시작 데이터: `config/app` | 미완료 | 강제 업데이트 설정 ([FORCE_UPDATE.md](FORCE_UPDATE.md)). 없어도 앱은 기존 흐름으로 동작. 강제 업데이트를 debug 빌드로 확인할 때는 운영이 아니라 이 프로젝트에 넣는다 |
-| App Check 앱 등록·디버그 토큰 | 미완료 | Firestore 강제는 프로젝트마다 콘솔에서 켜지만, 함수 강제(`enforceAppCheck`, #608)는 코드라 이 프로젝트에도 같이 배포된다. 그래서 #608 함수 강제를 배포하기 **전에** 끝내야 debug 빌드의 Callable 함수가 거부되지 않는다 ([APP_CHECK.md](APP_CHECK.md)) |
-| API 키 앱 제한 | 미완료 | 개발 프로젝트의 Android 키에 `com.a32b.plant.dev` + 팀원 SHA-1 ([API_KEY_OAUTH.md](API_KEY_OAUTH.md) 방식) |
+| 시작 데이터: `config/app` | 완료 (2026-12-11) | `minVersionCode` = 1 (number), `message` 없음. Firestore REST API로 새로 만듦. 강제 업데이트 설정 ([FORCE_UPDATE.md](FORCE_UPDATE.md)). 없어도 앱은 기존 흐름으로 동작. 강제 업데이트를 debug 빌드로 확인할 때는 운영이 아니라 이 프로젝트에 넣는다 |
+| App Check 디버그 토큰 | 일부 (2026-12-11) | Z Flip 3 토큰 등록, 개발 `checkAttendance` 로그가 `"app":"VALID"`. 팀원 기기 토큰은 아직 없음. 앱의 Play Integrity 제공자 등록 여부는 확인하지 않음 (debug 빌드는 디버그 토큰만 씀). Firestore 강제는 프로젝트마다 콘솔에서 켜지만, 함수 강제(`enforceAppCheck`, #608)는 코드라 이 프로젝트에도 같이 배포된다. 그래서 #608 함수 강제를 배포하기 **전에** 끝내야 debug 빌드의 Callable 함수가 거부되지 않는다 ([APP_CHECK.md](APP_CHECK.md)) |
+| API 키 앱 제한 | 완료 (2026-12-11) | 개발 프로젝트의 Android 키에 `com.a32b.plant.dev` + 팀원 SHA-1 3개(Firebase 등록 SHA-1과 같음, 소유자가 콘솔에서 대조) ([API_KEY_OAUTH.md](API_KEY_OAUTH.md) 방식). 동작 확인은 Z Flip 3 1대: 저장 5분 뒤 debug를 새로 설치한 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없음. 새 PC SHA-1은 Firebase와 이 키 제한 두 곳에 추가 |
 | CI 시크릿 `GOOGLE_SERVICES_JSON_DEV` | 완료 | 예전 시크릿 `GOOGLE_SERVICES_JSON`은 이 변경이 main까지 머지된 뒤 삭제한다 (그 전까지 main의 워크플로가 씀) |
 
-## 실기기 확인 (2026-12-10, Z Flip 3 Android 15)
+## 실기기 확인
+
+### debug 실기기 확인 (2026-12-10, Z Flip 3 Android 15)
 
 debug 빌드(`com.a32b.plant.dev`)를 설치해 Google 로그인 → 닉네임 → 화분 만들기 → 약 5분 공부 → 출석체크를 했다.
 
@@ -114,7 +116,23 @@ debug 빌드(`com.a32b.plant.dev`)를 설치해 Google 로그인 → 닉네임 �
 | Firestore 트리거 (보상) | 개발 `grantStudyReward`가 실행되어 기록의 `rewardStatus`를 `pending` → `none`으로 바꿈 (약 5분이라 보상 구간 미달) | 함수 로그·`logs` 문서 |
 | App Check | 개발 프로젝트에 App Check를 설정하지 않아 함수 로그에 `"app":"INVALID"` → 강제가 꺼져 있어 통과 (`Allowing request with invalid AppCheck token because enforcement is disabled`) | 개발 함수 로그 |
 
-미확인: 박스·탈퇴 Callable, release 빌드의 실기기 동작(release는 Play 설치본으로만 확인하는 기기 정책), 다른 팀원 PC의 debug 빌드.
+미확인: 박스·탈퇴 Callable, 다른 팀원 PC의 debug 빌드.
+
+### release 실기기 확인 (2026-12-11, Z Flip 3)
+
+develop(`d4159409`, #914 머지 커밋)으로 만든 로컬 release APK(업로드 키 서명)를 adb로 설치해 확인하고 지웠다. Play 설치본이 아니고 업로드 키 SHA-256도 App Check에 없어 Play Integrity 검증은 실패하는 빌드로 본다 (2026-11-25 다른 기기의 로컬 release에서 `App attestation failed` 관찰, [APP_CHECK.md](APP_CHECK.md). 이번에는 로그로 확인하지 않았고, 두 가지 중 어느 쪽이 원인인지도 미확인). 강제가 꺼져 있어 요청은 통과한다.
+
+| 확인 항목 | 결과 | 확인 방법 |
+|---|---|---|
+| 패키지·앱 이름·프로젝트 | `com.a32b.plant` / "Plant", 생성된 리소스의 `project_id` = `plant-82b09` | `aapt dump badging`, `processReleaseGoogleServices` 결과 |
+| 운영 데이터 | 기존 운영 계정으로 로그인하자 그 계정의 운영 화분과 다른 테스터의 운영 커뮤니티 글이 보임 (개발 프로젝트에는 게시글이 없음). 화면 확인만 하고 쓰기 동작은 하지 않음 | 기기 화면 |
+
+### 개발 API 키·App Check 확인 (2026-12-11, Z Flip 3)
+
+| 확인 항목 | 결과 | 확인 방법 |
+|---|---|---|
+| API 키 앱 제한 | 저장 5분 뒤 debug를 지우고 새로 설치한 직후 Firebase Installations `403 PERMISSION_DENIED` 없음 | Logcat |
+| App Check 디버그 토큰 | 등록 뒤 Google 로그인·출석에서 개발 `checkAttendance` 로그가 `"app":"VALID"`, `"auth":"VALID"` | 개발 함수 로그 |
 
 ## 운영 프로젝트에서 그대로인 것
 
