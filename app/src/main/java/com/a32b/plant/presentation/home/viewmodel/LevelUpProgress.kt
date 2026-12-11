@@ -1,6 +1,5 @@
 package com.a32b.plant.presentation.home.viewmodel
 
-import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.PotLevelConditions
 
@@ -31,11 +30,9 @@ internal fun buildLevelUpProgress(pot: Pot): LevelUpProgress {
     val elapsedMs = (pot.potTotalStudyingTime - startMs).coerceIn(0L, spanMs)
     val percent = elapsedMs * 100 / spanMs
 
-    val current = TimeFormatter.formatToHoursMinutes(elapsedMs)
-    val required = TimeFormatter.formatToHoursMinutes(spanMs)
     return LevelUpProgress(
         progress = elapsedMs.toFloat() / spanMs,
-        text = "$percent% ($current/$required)"
+        text = "$percent%"
     )
 }
 
