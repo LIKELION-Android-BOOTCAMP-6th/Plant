@@ -102,12 +102,15 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
 2. 콘솔 App Check의 서비스별 지표에서 "확인된 요청" 비율을 본다. 확인 안 된 요청이 우리 테스터 기기에서 나오면 원인을 찾는다 (SHA 미등록, 예전 버전 앱, 디버그 토큰 미등록 등)
    - 강제 전에 `config/app`의 `minVersionCode`를 App Check가 들어간 버전 이상으로 올려, 예전 버전 사용자에게 업데이트 안내가 뜨게 한다 ([FORCE_UPDATE.md](FORCE_UPDATE.md#값을-올리는-순서-배포-시))
 3. 함수: Callable 3개(`checkAttendance`, `openBonusBoxes`, `deleteAccount`)에 `enforceAppCheck: true`를 넣어 배포한다
+   - 코드: `functions/index.js`의 `CALLABLE_OPTIONS` (탈퇴는 `DELETE_ACCOUNT_OPTIONS`가 이 값을 이어받는다). App Check 토큰이 없거나 틀린 요청은 함수 본문 전에 `unauthenticated`(메시지 `Unauthenticated`)로 거부된다
+   - 배포는 `--project dev` → debug 빌드로 출석·박스·탈퇴 확인 → `--project prod` 순서 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md))
    - 먼저 개발 프로젝트(`plant-dev-9df02`)에 App Check 앱 등록과 팀원 디버그 토큰 등록을 끝낸다. 이 코드는 개발 프로젝트에도 배포되기 때문이다 (#846)
 4. Firestore: 콘솔(운영 프로젝트 `plant-82b09`) App Check에서 Cloud Firestore 강제를 켠다
 
-문제가 생기면 **강제부터 끄고**(함수는 옵션 제거 후 재배포, Firestore는 콘솔에서 해제) 원인을 확인한다.
+문제가 생기면 **강제부터 끄고**(함수는 `CALLABLE_OPTIONS`의 `enforceAppCheck`를 `false`로 바꿔 재배포, Firestore는 콘솔에서 해제) 원인을 확인한다.
 
 ## 로컬 에뮬레이터·CI
 
 - 앱은 Firebase 에뮬레이터에 연결하지 않는다 (`useEmulator` 없음, [FIREBASE_EMULATOR.md](FIREBASE_EMULATOR.md) 참고). 앱의 App Check 설치는 에뮬레이터 테스트(`rules-test`, `functions/test`)에 영향이 없다
+- 함수 에뮬레이터도 `enforceAppCheck`를 지켜, App Check 토큰 헤더(`X-Firebase-AppCheck`)가 없는 Callable 호출을 거부한다. 대신 토큰을 검증하지 않고 읽기만 한다(firebase-tools가 `skipTokenVerification`을 켬). 그래서 `functions/test`의 `callFunction`은 서명 없는 가짜 토큰을 기본으로 보내고, 토큰 없는 호출은 `{appCheck: false}`로 테스트한다 (`test/integration/appCheckEnforcement.test.js`). 틀린 토큰이 거부되는지는 에뮬레이터로 확인할 수 없다
 - PR CI의 `Android Build Check`는 `assembleDebug`·`testDebugUnitTest`·`assembleDebugAndroidTest`만 돌리고 앱을 실행하지 않으므로 App Check 토큰이 필요 없다
