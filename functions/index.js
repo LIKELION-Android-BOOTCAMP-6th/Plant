@@ -74,7 +74,7 @@ setGlobalOptions({
 //   개발 프로젝트에 디버그 토큰을 등록하지 않은 debug 빌드는 Callable이 거부된다
 // - 되돌릴 때는 이 값을 false로 바꿔 다시 배포한다 (docs/APP_CHECK.md "강제(enforce) 진행 순서")
 // - consumeAppCheckToken(토큰 재사용 방지)은 매 호출마다 Play Integrity를 부르므로 쓰지 않는다
-// - 함수 에뮬레이터는 App Check 토큰을 검증하지 않고(서명 확인 없이 읽기만 함) 있는지만 본다.
+// - 함수 에뮬레이터는 App Check 토큰의 서명을 검증하지 않는다.
 //   그래서 통합 테스트는 가짜 토큰을 보낸다 (test/helpers/emulator.js callFunction)
 const CALLABLE_OPTIONS = {
   enforceAppCheck: true,
