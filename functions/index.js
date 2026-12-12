@@ -66,6 +66,20 @@ setGlobalOptions({
   maxInstances: 10,
 });
 
+// Callable 함수(앱이 직접 부르는 함수) 공통 옵션 (#608)
+// enforceAppCheck: App Check 토큰이 없거나 틀린 요청을 함수 본문 실행 전에 거부한다
+//   (HttpsError "unauthenticated", 메시지 "Unauthenticated").
+//   → 로그인 토큰만으로 앱 밖(스크립트 등)에서 호출하는 것을 막는다
+// - 코드 옵션이라 같은 functions/를 배포하는 개발·운영 프로젝트에 모두 적용된다 (#846).
+//   개발 프로젝트에 디버그 토큰을 등록하지 않은 debug 빌드는 Callable이 거부된다
+// - 되돌릴 때는 이 값을 false로 바꿔 다시 배포한다 (docs/APP_CHECK.md "강제(enforce) 진행 순서")
+// - consumeAppCheckToken(토큰 재사용 방지)은 매 호출마다 Play Integrity를 부르므로 쓰지 않는다
+// - 함수 에뮬레이터는 App Check 토큰의 서명을 검증하지 않는다.
+//   그래서 통합 테스트는 가짜 토큰을 보낸다 (test/helpers/emulator.js callFunction)
+const CALLABLE_OPTIONS = {
+  enforceAppCheck: true,
+};
+
 initializeApp();
 const db = getFirestore();
 
@@ -283,7 +297,7 @@ async function openBonusBoxes(uid, count, requestId) {
   });
 }
 
-exports.openBonusBoxes = onCall(async (request) => {
+exports.openBonusBoxes = onCall(CALLABLE_OPTIONS, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
   }
@@ -388,7 +402,7 @@ async function checkAttendance(uid, nowMs) {
   });
 }
 
-exports.checkAttendance = onCall(async (request) => {
+exports.checkAttendance = onCall(CALLABLE_OPTIONS, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
   }
@@ -509,6 +523,7 @@ exports.unlockProfileLevelOnPotLevelUp = onDocumentUpdated(
 // (메일 요청을 처리하는 운영자용 스크립트도 같은 함수를 쓴다, #778)
 // - 중간에 실패하면 앱이 같은 함수를 다시 호출하고, 남은 단계부터 이어서 처리된다
 const DELETE_ACCOUNT_OPTIONS = {
+  ...CALLABLE_OPTIONS,
   // 게시글·댓글이 많은 사용자도 끝까지 처리하도록 넉넉하게 둔다
   // 바꾸면 앱의 호출 대기 시간도 함께 바꿀 것
   // (AuthRemoteDataSourceImpl.DELETE_ACCOUNT_TIMEOUT_SECONDS)
