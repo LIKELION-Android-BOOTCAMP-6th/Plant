@@ -202,9 +202,11 @@ class CallableError extends Error {
 
 // Callable은 App Check 강제(index.js CALLABLE_OPTIONS, #608)라
 // App Check 토큰이 없으면 거부된다.
-// 함수 에뮬레이터는 토큰을 검증하지 않고 JWT 모양인지만 보고 그대로 읽는다
-// (firebase-tools가 FIREBASE_DEBUG_FEATURES에 skipTokenVerification: true를 넣는다)
-// → 서명 없는 가짜 토큰으로 "앱에서 온 요청"을 흉내 낸다. sub가 App ID로 읽힌다
+// 함수 에뮬레이터는 토큰의 서명·형식을 검증하지 않고, 헤더가 비어 있지 않으면 통과시킨다
+// (firebase-tools가 FIREBASE_DEBUG_FEATURES에 skipTokenVerification: true를 넣는다.
+//  JWT 모양이 아니면 내용을 읽지 못할 뿐 거부하지 않는다)
+// → 서명 없는 가짜 토큰으로 "앱에서 온 요청"을 흉내 낸다.
+//   JWT 모양으로 만든 것은 sub가 App ID(request.app.appId)로 읽히게 하려는 것
 // ⚠️ 그래서 "틀린 토큰은 거부된다"는 에뮬레이터로 확인할 수 없다 (운영에서만 검증됨)
 const FAKE_APP_CHECK_TOKEN = [
   {alg: "none", typ: "JWT"},

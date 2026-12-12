@@ -11,12 +11,15 @@ const {
   uniqueId,
 } = require("../helpers/emulator");
 
-// SDK가 App Check 없는 요청을 거부할 때의 메시지.
+// SDK가 함수 본문 전에 요청을 거부할 때의 메시지.
+// 로그인 토큰이 틀려도 같은 메시지가 나오지만, 이 파일의 호출은 로그인 토큰이 정상이거나 없으므로
+// 이 메시지면 App Check 거부다.
 // 함수 본문의 로그인 확인("로그인이 필요합니다.")도 같은 unauthenticated라 메시지로 구분한다
 const APP_CHECK_REJECTED_MESSAGE = "Unauthenticated";
 
 /**
- * App Check 거부(unauthenticated + SDK 메시지)인지 확인하는 assert.rejects 검사 함수.
+ * SDK의 사전 거부(unauthenticated + SDK 메시지)인지 확인하는 assert.rejects 검사 함수.
+ * 이 파일에서는 App Check 거부를 뜻한다 (위 주석).
  * @param {*} error
  * @return {boolean}
  */
@@ -75,7 +78,9 @@ describe("Callable App Check 강제", () => {
     );
 
     assert.strictEqual(result.items.length, 1);
-    assert.strictEqual((await userRef.get()).get("item.box"), 0);
+    // 박스에서 박스가 나오면(확률표 BOX) 연 1개와 뽑힌 1개가 상쇄되어 1개로 남는다
+    const boxDrops = result.items.filter((item) => item === "BOX").length;
+    assert.strictEqual((await userRef.get()).get("item.box"), boxDrops);
   });
 
   it("deleteAccount: 재인증 직후라도 App Check 토큰이 없으면 거부되고 계정이 남는다", async () => {

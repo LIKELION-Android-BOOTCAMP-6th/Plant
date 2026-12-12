@@ -36,7 +36,7 @@
 4. 등록 후 앱을 **강제 종료한 뒤** 다시 실행한다
    - 서버가 토큰 교환을 거절하면(예: 등록 전 디버그 토큰) SDK가 한동안 다시 시도하지 않는다. 이 대기 상태는 앱 프로세스가 살아 있는 동안 유지되므로, 화면만 닫았다 여는 것으로는 부족할 수 있다
 
-- 앱 데이터를 지우거나 앱을 지웠다 다시 설치하면 새 토큰이 나올 수 있다. 강제 후 디버그 빌드에서 갑자기 권한 오류가 나면 logcat의 토큰이 등록한 값과 같은지 먼저 확인한다
+- 앱 데이터를 지우거나 앱을 지웠다 다시 설치하면 새 토큰이 나올 수 있다. 강제 후 디버그 빌드에서 갑자기 권한 오류가 나면(Firestore는 권한 오류, 출석·박스·탈퇴는 "인증에 실패했어요. 다시 로그인해주세요." 안내) logcat의 토큰이 등록한 값과 같은지 먼저 확인한다
 - ⚠️ 디버그 토큰은 **비밀번호처럼 다룬다.** 이 토큰과 디버그 빌드가 있으면 확인되지 않은 기기에서도 서버에 접근할 수 있다
   - 저장소·이슈·PR·채팅에 붙여 넣지 않는다
   - 유출되었거나 기기를 더 쓰지 않으면 같은 메뉴(3번의 **Manage debug tokens**)에서 바로 삭제한다
@@ -103,8 +103,8 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
    - 강제 전에 `config/app`의 `minVersionCode`를 App Check가 들어간 버전 이상으로 올려, 예전 버전 사용자에게 업데이트 안내가 뜨게 한다 ([FORCE_UPDATE.md](FORCE_UPDATE.md#값을-올리는-순서-배포-시))
 3. 함수: Callable 3개(`checkAttendance`, `openBonusBoxes`, `deleteAccount`)에 `enforceAppCheck: true`를 넣어 배포한다
    - 코드: `functions/index.js`의 `CALLABLE_OPTIONS` (탈퇴는 `DELETE_ACCOUNT_OPTIONS`가 이 값을 이어받는다). App Check 토큰이 없거나 틀린 요청은 함수 본문 전에 `unauthenticated`(메시지 `Unauthenticated`)로 거부된다
-   - 배포는 `--project dev` → debug 빌드로 출석·박스·탈퇴 확인 → `--project prod` 순서 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md))
    - 먼저 개발 프로젝트(`plant-dev-9df02`)에 App Check 앱 등록과 팀원 디버그 토큰 등록을 끝낸다. 이 코드는 개발 프로젝트에도 배포되기 때문이다 (#846)
+   - 배포는 `--project dev` → debug 빌드로 출석·박스·탈퇴 확인 → `--project prod` 순서 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md))
 4. Firestore: 콘솔(운영 프로젝트 `plant-82b09`) App Check에서 Cloud Firestore 강제를 켠다
 
 문제가 생기면 **강제부터 끄고**(함수는 `CALLABLE_OPTIONS`의 `enforceAppCheck`를 `false`로 바꿔 재배포, Firestore는 콘솔에서 해제) 원인을 확인한다.
