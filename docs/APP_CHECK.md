@@ -105,12 +105,13 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
    - 코드: `functions/index.js`의 `CALLABLE_OPTIONS` (탈퇴는 `DELETE_ACCOUNT_OPTIONS`가 이 값을 이어받는다). App Check 토큰이 없거나 틀린 요청은 함수 본문 전에 `unauthenticated`(메시지 `Unauthenticated`)로 거부된다
    - 먼저 개발 프로젝트(`plant-dev-9df02`)에 App Check 앱 등록과 팀원 디버그 토큰 등록을 끝낸다. 이 코드는 개발 프로젝트에도 배포되기 때문이다 (#846)
    - 배포는 `--project dev` → debug 빌드로 출석·박스·탈퇴 확인 → `--project prod` 순서 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md))
+   - 이 코드가 develop에 머지된 뒤 `--project prod` 배포를 하기 전까지는 운영에 함수를 전체(`--only functions`) 배포하지 않는다. 운영 배포는 최신 브랜치에서 하므로 전체 배포하면 강제도 함께 켜진다. 다른 함수만 급히 배포해야 하면 `--only functions:함수이름`으로 그 함수만 배포하고, Callable 3개는 넣지 않는다
 4. Firestore: 콘솔(운영 프로젝트 `plant-82b09`) App Check에서 Cloud Firestore 강제를 켠다
 
-문제가 생기면 **강제부터 끄고**(함수는 `CALLABLE_OPTIONS`의 `enforceAppCheck`를 `false`로 바꿔 재배포, Firestore는 콘솔에서 해제) 원인을 확인한다.
+문제가 생기면 **강제부터 끄고**(함수는 `CALLABLE_OPTIONS`의 `enforceAppCheck`를 `false`로 바꿔 재배포, Firestore는 콘솔에서 해제) 원인을 확인한다. 되돌린 코드를 PR로 올릴 때는 `functions/test/integration/appCheckEnforcement.test.js`의 거부 테스트도 함께 고친다 (강제가 꺼지면 토큰 없는 호출이 통과해 실패한다).
 
 ## 로컬 에뮬레이터·CI
 
 - 앱은 Firebase 에뮬레이터에 연결하지 않는다 (`useEmulator` 없음, [FIREBASE_EMULATOR.md](FIREBASE_EMULATOR.md) 참고). 앱의 App Check 설치는 에뮬레이터 테스트(`rules-test`, `functions/test`)에 영향이 없다
-- 함수 에뮬레이터도 `enforceAppCheck`를 지켜, App Check 토큰 헤더(`X-Firebase-AppCheck`)가 없는 Callable 호출을 거부한다. 대신 토큰을 검증하지 않고 읽기만 한다(firebase-tools가 `skipTokenVerification`을 켬). 그래서 `functions/test`의 `callFunction`은 서명 없는 가짜 토큰을 기본으로 보내고, 토큰 없는 호출은 `{appCheck: false}`로 테스트한다 (`test/integration/appCheckEnforcement.test.js`). 틀린 토큰이 거부되는지는 에뮬레이터로 확인할 수 없다
+- 함수 에뮬레이터도 `enforceAppCheck`를 지켜, App Check 토큰 헤더(`X-Firebase-AppCheck`)가 없는 Callable 호출을 거부한다. 대신 토큰의 서명을 검증하지 않고 내용만 읽는다(firebase-tools가 `FIREBASE_DEBUG_MODE`와 `skipTokenVerification`을 켬). 그래서 `functions/test`의 `callFunction`은 서명 없는 가짜 토큰을 기본으로 보내고, 토큰 없는 호출은 `{appCheck: false}`로 테스트한다 (`test/integration/appCheckEnforcement.test.js`). 서명이 틀린 토큰이 거부되는지는 에뮬레이터로 확인할 수 없다
 - PR CI의 `Android Build Check`는 `assembleDebug`·`testDebugUnitTest`·`assembleDebugAndroidTest`만 돌리고 앱을 실행하지 않으므로 App Check 토큰이 필요 없다

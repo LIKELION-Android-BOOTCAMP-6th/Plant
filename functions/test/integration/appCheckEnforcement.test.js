@@ -3,7 +3,7 @@
 // - App Check 토큰 없이 부르면 함수 본문 전에 SDK가 거부하는지 확인한다 (index.js CALLABLE_OPTIONS)
 // - 토큰이 있으면 통과하는 경우는 openBonusBoxes만 여기서 확인한다.
 //   checkAttendance·deleteAccount는 기존 테스트가 callFunction 기본값(가짜 토큰)으로 성공을 확인한다
-// - 틀린 토큰 거부는 에뮬레이터가 토큰을 검증하지 않아 확인할 수 없다 (helpers/emulator.js 주석)
+// - 서명이 틀린 토큰 거부는 에뮬레이터가 토큰의 서명을 검증하지 않아 확인할 수 없다 (helpers/emulator.js 주석)
 const {describe, it, before} = require("node:test");
 const assert = require("node:assert");
 const {
