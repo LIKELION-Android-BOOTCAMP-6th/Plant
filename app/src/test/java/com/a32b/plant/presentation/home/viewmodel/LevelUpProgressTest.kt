@@ -66,7 +66,7 @@ class LevelUpProgressTest {
             // 1ms 모자라면 레벨업 불가 → 문구가 100%로 보이지 않는다 (퍼센트 버림)
             // (바 값은 Float 정밀도 때문에 1f로 반올림될 수 있어 문구로 확인한다)
             val justBefore = buildLevelUpProgress(pot(level, requiredMs - 1))
-            assertEquals("Lv$level 직전 문구", "99% ", justBefore.text)
+            assertEquals("Lv$level 직전 문구", "99%", justBefore.text)
             assertFalse("Lv$level 직전 레벨업", checkLevelUpCondition(level, requiredMs - 1))
         }
     }
