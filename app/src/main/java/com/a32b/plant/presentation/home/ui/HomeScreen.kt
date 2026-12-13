@@ -687,7 +687,7 @@ fun HomeTopBar(
 @Composable
 fun MainPlantCard(
     displayPot: Pot,
-    studyingPots: List<Pot>,
+    studyingPots: List<Pot> = emptyList(),
     hasNoPot: Boolean,
     // null: 조회 중
     todayStudyTime: String?,
@@ -695,7 +695,7 @@ fun MainPlantCard(
     levelUpProgressText: String,
     levelUpReady: Boolean,
     isLoading: Boolean,
-    onSelectPot: (Pot) -> Unit,
+    onSelectPot: (Pot) -> Unit = {},
     onStartClick: () -> Unit,
     onLevelUpClick: () -> Unit,
     onChangeOrMakeClick: () -> Unit,
