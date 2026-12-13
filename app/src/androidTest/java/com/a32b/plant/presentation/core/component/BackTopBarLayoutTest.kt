@@ -54,7 +54,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * BackTopBar를 쓰는 화면 9곳의 상단바가 좁은 화면·큰 글꼴에서도 겹치지 않고, TabTopBar와 같은 높이인지 확인 (#645)
+ * BackTopBar를 쓰는 화면 11곳의 상단바가 좁은 화면·큰 글꼴에서도 겹치지 않고, TabTopBar와 같은 높이인지 확인 (#645)
  * (제목 글자가 작은 공부 기록 상세는 TabTopBar보다 높지 않은지만 확인, #808)
  *
  * - 화면 폭은 requiredWidth로, 글꼴 배율은 LocalDensity의 fontScale로 바꾼다 (BottomBarLargeFontTest와 같은 방식)
@@ -335,6 +335,8 @@ class BackTopBarLayoutTest {
 
         val SCENARIOS = listOf(
             simple("계정 관리"),
+            simple("의견 보내기"),
+            simple("약관 및 정책"),
             simple("버그 제보"),
             simple("개선사항 제안"),
             simple("차단 목록"),

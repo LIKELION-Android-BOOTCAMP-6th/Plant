@@ -32,7 +32,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 마이페이지 > 차단 목록 (#660) */
+/** 마이페이지 > 계정 관리 > 차단 목록 (#660) */
 @OptIn(ExperimentalCoroutinesApi::class)
 class BlockedUsersViewModelTest {
 

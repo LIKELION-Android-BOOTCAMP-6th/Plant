@@ -72,7 +72,7 @@
 
 상단은 상태바, 하단은 내비게이션 바·BottomBar·하단 버튼과 겹치는지 본다. 제스처 모드에서는 뒤로 가기 제스처가 화면의 `BackHandler`대로 동작하는지도 본다.
 
-인셋을 처리하는 곳: `MainActivity`(`Scaffold` `innerPadding` + `consumeWindowInsets`), `BottomBar`(`navigationBarsPadding`), `CommunityDetailScreen`·`CommunityPostScreen`·`BugReportScreen`·`ImprovementSuggestionScreen`·`NewBornTreeScreen`(`imePadding`), `CommunityDetailScreen`(`WindowInsets.ime`·`imeAnimationTarget`), `BackTopBar`를 쓰는 화면 9곳과 `TabTopBar`를 쓰는 화면 4곳(커뮤니티 목록·마이페이지·내 화분·리포트, 앱바 인셋은 기본값).
+인셋을 처리하는 곳: `MainActivity`(`Scaffold` `innerPadding` + `consumeWindowInsets`), `BottomBar`(`navigationBarsPadding`), `CommunityDetailScreen`·`CommunityPostScreen`·`BugReportScreen`·`ImprovementSuggestionScreen`·`NewBornTreeScreen`(`imePadding`), `CommunityDetailScreen`(`WindowInsets.ime`·`imeAnimationTarget`), `BackTopBar`를 쓰는 화면 11곳과 `TabTopBar`를 쓰는 화면 4곳(커뮤니티 목록·마이페이지·내 화분·리포트, 앱바 인셋은 기본값).
 
 - 확인 방법: 화면마다 `screencap`으로 상단(상태바 아래 시작 위치)과 하단(하단바·하단 버튼과 제스처 막대 / 3버튼 사이)을 봤다. 뒤로 가기 제스처는 `input swipe 2 1200 500 1200`(왼쪽 끝에서 안쪽으로)
 - 공통: 라이트 모드에서 상태바 아이콘은 어두운 색, 제스처 막대·3버튼은 밝은 배경 위 어두운 색으로 보임

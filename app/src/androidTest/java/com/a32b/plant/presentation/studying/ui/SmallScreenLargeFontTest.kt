@@ -226,18 +226,39 @@ class SmallScreenLargeFontTest {
         }
     }
 
-    /** 마이페이지 메뉴 버튼: 글꼴 1.0에서 50dp(수정 전과 같음), 큰 글꼴에서 글자가 버튼 안에 들어감 */
-    @Test
-    fun mypageMenuButton() {
+    /**
+     * 마이페이지 메뉴 버튼: 글꼴 1.0에서 50dp(수정 전과 같음), 큰 글꼴에서 글자가 버튼 안에 들어감
+     */
+    private fun assertMenuButton(text: String) {
         forEachCombo(content = {
-            Box(modifier = Modifier.testTag(TAG)) { ButtonTemplate(text = MENU_TEXT, onClick = {}) }
+            Box(modifier = Modifier.testTag(TAG)) { ButtonTemplate(text = text, onClick = {}) }
         }) { width, fontScale ->
             val button = composeRule.onNodeWithTag(TAG).getUnclippedBoundsInRoot()
-            val label = "폭 $width, 글꼴 $fontScale"
+            val label = "$text, 폭 $width, 글꼴 $fontScale"
             if (fontScale == 1.0f) assertEquals("$label: 버튼 높이", 50f, height(button), TOLERANCE.value)
-            assertInside(label, textBounds(MENU_TEXT), button)
-            assertNotClipped(label, MENU_TEXT)
+            assertInside(label, textBounds(text), button)
+            assertNotClipped(label, text)
         }
+    }
+
+    @Test
+    fun mypageMenuButton() {
+        assertMenuButton(MENU_TEXT)
+    }
+
+    @Test
+    fun feedbackMenuButton() {
+        assertMenuButton("의견 보내기")
+    }
+
+    @Test
+    fun termsAndPoliciesMenuButton() {
+        assertMenuButton("약관 및 정책")
+    }
+
+    @Test
+    fun blockedUsersMenuButton() {
+        assertMenuButton("차단 목록")
     }
 
     /**

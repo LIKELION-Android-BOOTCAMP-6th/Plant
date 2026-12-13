@@ -28,7 +28,7 @@ Firestore `config/app` (Firebase 콘솔에서만 수정. 앱은 읽기만 가능
 | 권한 거부 등 그 밖의 읽기 실패 | 통과 |
 
 - 캐시는 앱이 이전에 서버에서 읽은 값이다. 그래서 값을 올린 뒤 **오프라인으로만 실행한 기기**는 다음에 온라인으로 실행할 때 안내가 뜬다
-- 디버그 빌드도 같은 규칙을 따른다. 디버그에서 확인하려면 콘솔 값을 잠시 올렸다가 **반드시 원래 값으로 되돌린다** (모든 사용자에게 적용됨)
+- 디버그 빌드도 같은 규칙을 따르지만, 디버그 빌드는 **개발 프로젝트**(`plant-dev-9df02`)의 `config/app`을 읽는다 (#846, [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md)). 디버그에서 확인할 때는 개발 프로젝트의 `config/app`에 값을 넣고, 운영 값은 건드리지 않는다 (운영 값을 올리면 디버그에는 변화가 없고, 그 값보다 낮은 `versionCode`를 쓰는 실제 사용자에게 앱을 새로 실행할 때 안내가 뜬다)
 - 이 기능이 들어간 버전부터만 동작한다. 그 전 버전에는 안내를 띄울 수 없다
 
 ## 값을 올리는 순서 (배포 시)
@@ -37,7 +37,7 @@ Firestore `config/app` (Firebase 콘솔에서만 수정. 앱은 읽기만 가능
 
 1. 새 `versionCode`로 빌드해 비공개 테스트 트랙에 올린다
 2. Play Console에서 그 빌드가 **검토를 통과해 테스터가 받을 수 있는 상태**인지 확인한다
-3. Firebase 콘솔 → Firestore → `config/app`의 `minVersionCode`를 새 `versionCode`로 올린다 (필요하면 `message`도 바꾼다)
+3. Firebase 콘솔(운영 프로젝트 `plant-82b09`) → Firestore → `config/app`의 `minVersionCode`를 새 `versionCode`로 올린다 (필요하면 `message`도 바꾼다)
 4. 호환되지 않는 변경(규칙 배포, App Check 강제 등)을 적용한다
    - 3번 뒤에도 이미 실행 중이던 예전 앱은 다시 실행할 때까지 막히지 않으므로, 그 사이 요청이 거부될 수 있다
 
