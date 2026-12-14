@@ -51,7 +51,7 @@
 - 어떤 키의 SHA-256을 넣을지: **Play 앱 서명 키 모두** (2026-11-30 기준 3개, #859). Play Console 앱 서명 화면에 나오는 앱 서명 키가 3개이고(업로드 키 제외, 2026-11-26 확인, [API_KEY_OAUTH.md](API_KEY_OAUTH.md#android-oauth-클라이언트-정리-782)), Play App Signing 도움말(<https://support.google.com/googleplay/android-developer/answer/9842756>)의 "Register with API providers" 절은 양자 내성 하이브리드 서명이면 세 키(새 기기용 클래식·PQC 키, 이전 기기용 클래식 키)의 지문을 모두 API 제공업체에 등록하라고 한다. 업로드 키의 SHA-256은 등록하지 않았다 (2026-11-30 등록값에 없음, 아래 표). 같은 절은 업로드 키만 등록해서는 부족하다는 뜻이고("not just your local upload key"), 업로드 키를 넣지 말라는 내용은 없다. 업로드 키 SHA-256을 넣으면 로컬 release 빌드가 통과하는지는 확인하지 않았다 (미확인, 아래 release 빌드 문단)
   - Firebase App Check 문서(<https://firebase.google.com/docs/app-check/android/play-integrity-provider>)는 "앱 서명 인증서"의 SHA-256이라고만 적고, 어느 키인지와 몇 개를 넣는지는 적지 않는다
   - App Check가 등록한 SHA-256과 Play Integrity 판정의 인증서 값(`appIntegrity.certificateSha256Digest`, 판정 문서 기준 목록 형식)을 어떻게 맞춰 보는지는 공식 문서에 없다 (미확인)
-- Play에서 설치하지 않은 release 빌드(로컬에서 서명해 adb로 설치한 APK 등)는 #608 기준으로 Play Integrity 검증을 통과하지 못하는 것으로 보고, 강제 후에는 서버 요청이 거부될 것으로 보인다 (검증 실패(`App attestation failed`)는 2026-11-25 로컬 릴리스에서 관찰했다([API_KEY_OAUTH.md](API_KEY_OAUTH.md#로컬-릴리스-설치본-만들기)). 원인이 Play에서 설치하지 않아서인지, 등록한 SHA-256과 서명 키가 달라서인지는 확인하지 않음. 이 설치본의 서명 키인 업로드 키의 SHA-256은 App Check에 없다(아래 표). 강제 후 거부도 확인하지 않음). release 빌드를 직접 설치해 확인하는 일은 강제 전에 한다
+- Play에서 설치하지 않은 release 빌드(로컬에서 서명해 adb로 설치한 APK 등)는 #608 기준으로 Play Integrity 검증을 통과하지 못하는 것으로 보고, 강제 후에는 서버 요청이 거부될 것으로 보인다 (검증 실패(`App attestation failed`)는 2026-11-25 로컬 릴리스에서 관찰했다([API_KEY_OAUTH.md](API_KEY_OAUTH.md#로컬-릴리스-설치본-만들기)). 원인이 Play에서 설치하지 않아서인지, 등록한 SHA-256과 서명 키가 달라서인지는 확인하지 않음. 이 설치본의 서명 키인 업로드 키의 SHA-256은 App Check에 없다(아래 표). 강제 후 거부도 확인하지 않음). release 빌드를 직접 설치해 확인하는 일은 강제 전에 한다 (운영 함수는 2026-12-14부터 강제라, 이런 설치본은 출석·박스·탈퇴가 거부될 것으로 보인다. 확인하지 않음. Firestore는 아직 강제 전)
 - 토큰 유효 시간(TTL)은 앱 등록 설정에서 정한다 (기본 1시간, 30분~7일). SDK가 만료 전에 알아서 새로 받으므로 매 요청마다 Play Integrity를 부르지 않는다
 
 ### 등록된 SHA-256 (2026-11-30 확인)
@@ -105,8 +105,9 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
    - 코드: `functions/index.js`의 `CALLABLE_OPTIONS` (탈퇴는 `DELETE_ACCOUNT_OPTIONS`가 이 값을 이어받는다). App Check 토큰이 없거나 틀린 요청은 함수 본문 전에 `unauthenticated`(메시지 `Unauthenticated`)로 거부된다
    - 먼저 개발 프로젝트(`plant-dev-9df02`)에 App Check 앱 등록과 팀원 디버그 토큰 등록을 끝낸다. 이 코드는 개발 프로젝트에도 배포되기 때문이다 (#846)
    - 배포는 `--project dev` → debug 빌드로 출석·박스·탈퇴 확인 → `--project prod` 순서 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md))
-   - 이 코드가 develop에 머지된 뒤 `--project prod` 배포를 하기 전까지는 운영에 함수를 전체(`--only functions`) 배포하지 않는다. 운영 배포는 최신 브랜치에서 하므로 전체 배포하면 강제도 함께 켜진다. 다른 함수만 급히 배포해야 하면 `--only functions:함수이름`으로 그 함수만 배포하고, Callable 3개는 넣지 않는다
-   - 진행: 개발 프로젝트 배포·확인 완료 (2026-12-14, [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#함수-app-check-강제-확인-2026-12-14)). 운영 배포는 아직
+   - 진행: 개발 프로젝트 배포·확인 완료 (2026-12-14, [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#함수-app-check-강제-확인-2026-12-14))
+   - 진행: 운영 프로젝트 배포 완료 (2026-12-14 11:31Z, develop `d51c9492`, 함수 10개 모두 성공). 배포 뒤 운영 출석 호출 2건(11:37Z·11:42Z)이 모두 `"app":"VALID"`로 통과했다. 이 사이에 Play 설치본(Galaxy Note20)으로 출석했다 (로그에 uid가 없어 두 건 중 어느 것인지는 구분하지 못함)
+     - 배포 전 운영 Callable 로그: `"app":"MISSING"`은 2026-11-21까지, 2026-11-22부터는 `"app":"INVALID"` 13건(모두 `Decoding App Check token failed`, 마지막 2026-12-10 16:17Z)이 있었다. 마지막 건의 계정은 소유자가 콘솔에서 팀원 계정으로 확인했다 (나머지 12건은 계정 미확인)
 4. Firestore: 콘솔(운영 프로젝트 `plant-82b09`) App Check에서 Cloud Firestore 강제를 켠다
 
 문제가 생기면 **강제부터 끄고**(함수는 `CALLABLE_OPTIONS`의 `enforceAppCheck`를 `false`로 바꿔 재배포, Firestore는 콘솔에서 해제) 원인을 확인한다. 되돌린 코드를 PR로 올릴 때는 `functions/test/integration/appCheckEnforcement.test.js`의 거부 테스트도 함께 고친다 (강제가 꺼지면 토큰 없는 호출이 통과해 실패한다).
