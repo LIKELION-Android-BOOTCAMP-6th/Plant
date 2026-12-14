@@ -194,7 +194,7 @@ npm --prefix functions test
 | `getTriggerFreeDb()` | 트리거가 붙지 않는 테스트용 DB(`TRIGGER_FREE_DATABASE_ID`). 트리거가 바로 처리해 버려 만들 수 없는 상태(지급 실패로 남은 `pending` 기록 등)를 만들 때 쓴다. 대상 함수가 `db`를 인자로 받아야 한다 (예: `studyReward.js`) (#609) |
 | `waitForDoc(ref, predicate)` | 트리거 결과가 반영될 때까지 기다림 (기본 20초, 0.2초 간격). 문서가 없으면 `undefined`를 넘긴다 |
 | `waitFor(check)` | 문서 하나가 아닌 조건(쿼리 결과 개수 등)을 기다릴 때. `check`가 참인 값을 돌려줄 때까지 기다리며 `0`·`""`도 "아직"으로 보므로 boolean으로 돌려준다 (예: `async () => (await query.get()).size === 2`) |
-| `callFunction(name, data, {uid})` | Callable 호출. `uid`를 주면 Auth 에뮬레이터에서 그 uid로 로그인한 토큰으로 호출, 빼면 로그인 안 한 호출. ⚠️ `uid`로 부르면 **호출할 때마다 로그인하고 계정이 없으면 새로 만든다** → 계정 삭제 확인·삭제 뒤 재호출 테스트는 `signIn`으로 받은 토큰을 `{idToken}`으로 재사용 |
+| `callFunction(name, data, {uid})` | Callable 호출. `uid`를 주면 Auth 에뮬레이터에서 그 uid로 로그인한 토큰으로 호출, 빼면 로그인 안 한 호출. Callable은 App Check 강제라(#608) 기본으로 가짜 App Check 토큰을 함께 보내고, `{appCheck: false}`면 토큰 없이 호출한다. ⚠️ `uid`로 부르면 **호출할 때마다 로그인하고 계정이 없으면 새로 만든다** → 계정 삭제 확인·삭제 뒤 재호출 테스트는 `signIn`으로 받은 토큰을 `{idToken}`으로 재사용 |
 | `signIn(uid)` | ID 토큰만 따로 받을 때 (`callFunction(..., {idToken})`에 넘김) |
 | `CallableError` | Callable 실패 시 던지는 오류. `code`는 HttpsError 코드 그대로(`"not-found"` 등), `details`도 담김 |
 
