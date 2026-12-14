@@ -75,12 +75,16 @@ firebase deploy --only functions --project prod
     - 그 밖의 실행(스크립트, AI 에이전트의 셸 도구, 그 환경 변수를 물려받은 IDE 터미널, `--non-interactive`·`--json`을 붙인 실행 등)은 묻지 않는 모드라 `Pass the --force option to deploy functions with a failure policy`로 멈춘다 (`lib/command.js`의 `prepare`)
   - 사람이 터미널에서 실행하다 이 오류로 멈추면 `--force` 대신 `--interactive`(`-i`, 확인 질문을 강제로 띄움)를 붙여 질문에 답하는 쪽을 먼저 쓴다. `--force`를 붙여야 할 때는 그 전에 `firebase functions:list --project …`의 목록이 `functions/index.js`의 `exports`에 모두 있는지(지워질 함수가 없는지) 확인한다
 - 프로젝트에 함수를 처음 배포하면 일부가 실패할 수 있다 (개발 프로젝트에서는 Eventarc 권한 오류와 원인 미확인 빌드 실패가 났다). 몇 분 뒤 같은 명령을 다시 실행한다 (개발 프로젝트에서 실제로 겪은 내용은 아래 "개발 프로젝트 설정 현황"의 Functions 배포 행)
+  - 처음 배포에서 실패했던 Callable 함수는 다시 배포해 성공해도 앱이 부를 수 없을 수 있다. firebase-tools 15.34.0(`lib/deploy/functions/release/fabricator.js`)은 Callable의 공개 호출 권한을 함수를 새로 만들 때만 넣고, 이미 있는 함수를 고치는 배포에서는 넣지 않는다. 새로 만들 때 빌드가 실패하면 권한을 넣는 단계 전에 멈춘다. 첫 배포가 빌드에서 실패해도 함수는 만들어진 것으로 남아, 다시 배포하면 고치는 배포로 간다. Cloud 콘솔 → Cloud Run → 그 서비스(함수 이름 소문자) → 보안 탭에 "'allUsers'에 서비스에 대한 권한이 부여되었으므로…" 안내가 있는지 다른 Callable과 비교한다. 없으면 서비스 목록에서 그 서비스를 선택 → 권한 → 주 구성원 `allUsers`, 역할 "Cloud Run 호출자"를 추가한다 (개발 `openBonusBoxes`에서 겪음, 아래 Functions 배포 행)
+- 함수 배포가 `Loading and analyzing source code` 다음에 `Error: An unexpected error has occurred.`로 멈추면(`firebase-debug.log`에 `TypeError: fetch failed`) 같은 명령을 다시 실행한다. 이 단계에서 멈추면 함수는 바뀌지 않는다 (2026-12-14 개발 프로젝트에서 겪음, 원인 미확인)
+  - 그때는 `FUNCTIONS_DISCOVERY_TIMEOUT=60`을 붙여 다시 실행해 성공했지만, 이 변수와는 관계없는 오류로 본다. firebase-tools 15.34.0(`lib/deploy/functions/runtimes/discovery/index.js`의 `detectFromPort`)에서 이 변수는 함수 코드를 불러오는 대기 시간(기본 10초, 값은 초 단위)만 바꾸고, 이 `fetch failed`는 대기 시간과 상관없이 바로 오류가 된다 (연결 거부처럼 다시 시도하는 원인이 아닐 때)
+  - 이 변수는 오류 문구가 `User code failed to load. Cannot determine backend specification. Timeout after …`일 때 쓴다: Git Bash는 `FUNCTIONS_DISCOVERY_TIMEOUT=60 firebase deploy ...`, PowerShell은 `$env:FUNCTIONS_DISCOVERY_TIMEOUT=60` 다음 줄에 배포 명령
 - 함수 리전은 `asia-northeast3`로 고정이다 (`functions/index.js`의 `setGlobalOptions`). Firestore 트리거는 DB와 같은 지역이어야 하므로 개발 프로젝트 Firestore도 `asia-northeast3`에 만든다
 - 에뮬레이터 테스트(`functions`·`rules-test`의 `npm test`)는 `--project demo-plant`라 두 프로젝트 어디에도 접속하지 않는다
 
 ## 개발 프로젝트 설정 현황
 
-2026-12-11 기준. 콘솔 작업은 프로젝트 소유자가 한다.
+2026-12-14 기준. 콘솔 작업은 프로젝트 소유자가 한다.
 
 | 항목 | 상태 | 비고 |
 |---|---|---|
@@ -92,10 +96,10 @@ firebase deploy --only functions --project prod
 | debug SHA-1 등록 | 완료 (2026-12-11) | 팀원 PC SHA-1을 소유자가 등록하고 개발용 `google-services.json`을 팀원에게 전달. 새 PC가 생기면 "팀원이 처음 받을 때" 3번 |
 | Firestore 생성 (`asia-northeast3`, Standard) | 완료 | 위치는 생성 후 바꿀 수 없다. 개발용이라 백업·PITR·삭제 보호는 꺼 둠 |
 | 규칙·색인 배포 | 완료 (2026-12-10) | `firebase deploy --only firestore:rules,firestore:indexes --project dev` |
-| Functions 배포 | 완료 (2026-12-10) | `firebase deploy --only functions --project dev --force`. 처음에 `--force` 없이 AI 에이전트의 셸 도구(입력을 받을 수 없는 실행)로 실행해 위 재시도 확인 오류로 함수를 만들기 전에 멈춤. `--force`로 처음 배포했을 때는 2개(`checkAttendance`, `deleteAccount`)만 성공하고 8개가 실패함: Firestore 트리거 5개는 Eventarc 서비스 에이전트 권한 오류(`Permission denied while using the Eventarc Service Agent`), `openBonusBoxes`와 예약 함수 2개는 `Build failed ... An unexpected error occurred`(원인 미확인). 4분 뒤 다시 배포해 8개 모두 성공. 이미지 정리 정책(1일)은 CLI가 자동 설정 |
+| Functions 배포 | 완료 (2026-12-10) | `firebase deploy --only functions --project dev --force`. 처음에 `--force` 없이 AI 에이전트의 셸 도구(입력을 받을 수 없는 실행)로 실행해 위 재시도 확인 오류로 함수를 만들기 전에 멈춤. `--force`로 처음 배포했을 때는 2개(`checkAttendance`, `deleteAccount`)만 성공하고 8개가 실패함: Firestore 트리거 5개는 Eventarc 서비스 에이전트 권한 오류(`Permission denied while using the Eventarc Service Agent`), `openBonusBoxes`와 예약 함수 2개는 `Build failed ... An unexpected error occurred`(원인 미확인). 4분 뒤 다시 배포해 8개 모두 성공. 이미지 정리 정책(1일)은 CLI가 자동 설정. 그런데 `openBonusBoxes`는 Cloud Run 공개 호출 권한(`allUsers` "Cloud Run 호출자")이 빠져 있어 앱 호출이 함수 전에 Cloud Run에서 거부되었다 (`The request was not authorized to invoke this service`). 2026-12-14 소유자가 콘솔에서 추가했다. 추가 직후 시도(08:52Z)는 아직 거부, 약 2분 뒤(08:54Z) 박스 열기 성공. 원인: 첫 배포(함수 로그 `CreateFunction`)가 빌드에서 실패해 권한을 넣는 단계 전에 멈췄고, 다시 배포는 `UpdateFunction`으로 갔고 firebase-tools 15.34.0은 고치는 배포에서 Callable 공개 호출 권한을 넣지 않는다(`fabricator.js`, 위 배포 안내). 첫 배포에 성공한 `checkAttendance`는 콘솔에 권한이 있었고, `deleteAccount`는 앱 호출이 성공했다. 2026-12-14 #608 함수 강제 배포: 위 "unexpected error" 멈춤 뒤 `FUNCTIONS_DISCOVERY_TIMEOUT=60`을 붙여 다시 실행해 10개 모두 성공 (`--force` 불필요. 변수와는 관계없는 오류로 본다, 위 배포 안내) |
 | 시작 데이터: `Tags` 컬렉션 | 완료 (2026-12-10) | 운영 `Tags` 32개를 같은 문서 ID로 복사 (Firestore REST API, Firebase CLI 로그인 계정). 운영에서 태그를 바꾸면 개발에도 따로 반영해야 한다 |
 | 시작 데이터: `config/app` | 완료 (2026-12-11) | `minVersionCode` = 1 (number), `message` 없음. Firestore REST API로 새로 만듦. 강제 업데이트 설정 ([FORCE_UPDATE.md](FORCE_UPDATE.md)). 없어도 앱은 기존 흐름으로 동작. 강제 업데이트를 debug 빌드로 확인할 때는 운영이 아니라 이 프로젝트에 넣는다 |
-| App Check 디버그 토큰 | 일부 (2026-12-11) | Z Flip 3 토큰 등록, 개발 `checkAttendance` 로그가 `"app":"VALID"`. 팀원 기기 토큰은 아직 없음. 앱의 Play Integrity 제공자 등록 여부는 확인하지 않음 (debug 빌드는 디버그 토큰만 씀). Firestore 강제는 프로젝트마다 콘솔에서 켜지만, 함수 강제(`enforceAppCheck`, #608)는 코드라 이 프로젝트에도 같이 배포된다. 그래서 #608 함수 강제를 배포하기 **전에** 끝내야 debug 빌드의 Callable 함수가 거부되지 않는다 ([APP_CHECK.md](APP_CHECK.md)) |
+| App Check 디버그 토큰 | 완료 (2026-12-14) | Z Flip 3 포함 3개 등록 (팀원 토큰은 2026-12-14 소유자가 등록). Z Flip 3은 개발 함수 로그 `"app":"VALID"` 확인 (아래 "함수 App Check 강제 확인"). 팀원 기기는 로그로 확인하지 않음. 새 기기·재설치로 토큰이 바뀌면 다시 등록한다. 앱의 Play Integrity 제공자 등록 여부는 확인하지 않음 (debug 빌드는 디버그 토큰만 씀). Firestore 강제는 프로젝트마다 콘솔에서 켜지만, 함수 강제(`enforceAppCheck`, #608)는 코드라 이 프로젝트에도 같이 배포된다. 그래서 #608 함수 강제를 배포하기 **전에** 끝내야 debug 빌드의 Callable 함수가 거부되지 않는다 ([APP_CHECK.md](APP_CHECK.md)) |
 | API 키 앱 제한 | 완료 (2026-12-11) | 개발 프로젝트의 Android 키에 `com.a32b.plant.dev` + 팀원 SHA-1 3개(Firebase 등록 SHA-1과 같음, 소유자가 콘솔에서 대조) ([API_KEY_OAUTH.md](API_KEY_OAUTH.md) 방식). 동작 확인은 Z Flip 3 1대: 저장 5분 뒤 debug를 새로 설치한 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없음. 새 PC SHA-1은 Firebase와 이 키 제한 두 곳에 추가 |
 | CI 시크릿 `GOOGLE_SERVICES_JSON_DEV` | 완료 | 예전 시크릿 `GOOGLE_SERVICES_JSON`은 이 변경이 main까지 머지된 뒤 삭제한다 (그 전까지 main의 워크플로가 씀) |
 
@@ -116,7 +120,7 @@ debug 빌드(`com.a32b.plant.dev`)를 설치해 Google 로그인 → 닉네임 �
 | Firestore 트리거 (보상) | 개발 `grantStudyReward`가 실행되어 기록의 `rewardStatus`를 `pending` → `none`으로 바꿈 (약 5분이라 보상 구간 미달) | 함수 로그·`logs` 문서 |
 | App Check | 개발 프로젝트에 App Check를 설정하지 않아 함수 로그에 `"app":"INVALID"` → 강제가 꺼져 있어 통과 (`Allowing request with invalid AppCheck token because enforcement is disabled`) | 개발 함수 로그 |
 
-미확인: 박스·탈퇴 Callable, 다른 팀원 PC의 debug 빌드.
+미확인: 박스·탈퇴 Callable(2026-12-14 아래 "함수 App Check 강제 확인"에서 확인), 다른 팀원 PC의 debug 빌드.
 
 ### release 실기기 확인 (2026-12-11, Z Flip 3)
 
@@ -133,6 +137,21 @@ develop(`d4159409`, #914 머지 커밋)으로 만든 로컬 release APK(업로�
 |---|---|---|
 | API 키 앱 제한 | 저장 5분 뒤 debug를 지우고 새로 설치한 직후 Firebase Installations `403 PERMISSION_DENIED` 없음 | Logcat |
 | App Check 디버그 토큰 | 등록 뒤 Google 로그인·출석에서 개발 `checkAttendance` 로그가 `"app":"VALID"`, `"auth":"VALID"` | 개발 함수 로그 |
+
+### 함수 App Check 강제 확인 (2026-12-14)
+
+develop(`bf26854a`, #916 머지 커밋)의 함수를 개발 프로젝트에 배포한 뒤 확인했다. 앱은 debug 빌드(`com.a32b.plant.dev`)다.
+
+| 확인 항목 | 기기 | 결과 | 개발 함수 로그 `verifications` |
+|---|---|---|---|
+| 출석 | Z Flip 3 (토큰 등록) | 성공 (출석판 2칸 → 3칸) | `"app":"VALID"`, `"auth":"VALID"` |
+| 박스 열기 | Z Flip 3 (토큰 등록) | 처음에는 Cloud Run에서 거부(위 Functions 배포 행의 공개 호출 권한), 권한을 넣은 뒤 성공 | 성공 때 `"app":"VALID"`, `"auth":"VALID"` |
+| 탈퇴 | Z Flip 3 (토큰 등록) | 성공. 함수 로그 `회원탈퇴 완료`, 개발 Auth 계정과 `users` 문서 삭제 확인 | `"app":"VALID"`, `"auth":"VALID"` |
+| 출석 | 에뮬레이터 Medium_Phone API 36 (새로 설치, 토큰 미등록) | 거부. 앱에 "인증에 실패했어요. 다시 로그인해주세요." 토스트, 출석판 그대로 | `"app":"INVALID"`, `"auth":"VALID"`, `Callable request verification failed: AppCheck token was rejected.` |
+
+- 등록하지 않은 디버그 토큰은 `MISSING`이 아니라 `INVALID`로 기록된다
+- 박스는 테스트 계정에 상자가 없어 개발 Firestore에서 `item.box`를 1로 넣고 확인했다
+- 토큰을 등록하지 않은 기기의 박스·탈퇴는 실행하지 않았다. 세 함수는 같은 `enforceAppCheck: true`를 쓰고(`CALLABLE_OPTIONS`, 탈퇴는 이를 이어받는 `DELETE_ACCOUNT_OPTIONS`), SDK(firebase-functions 7.4.0)는 토큰이 없을 때와 틀릴 때 모두 이 값으로 거부한다. 토큰 없는 호출이 거부되는 것은 함수 에뮬레이터 통합 테스트(`appCheckEnforcement.test.js`)로 확인했다
 
 ## 운영 프로젝트에서 그대로인 것
 

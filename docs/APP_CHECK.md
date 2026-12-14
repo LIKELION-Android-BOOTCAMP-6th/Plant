@@ -18,7 +18,7 @@
 ## 디버그 토큰 등록 (팀원마다, 기기마다)
 
 디버그 빌드는 Play Integrity 대신 디버그 제공자를 쓰므로(`app/src/debug/java/com/a32b/plant/AppCheckProvider.kt`), 기기에서 만든 **디버그 토큰**을 콘솔에 등록해 "우리 앱"으로 인정받는다.
-강제가 꺼져 있는 동안은 등록하지 않아도 앱이 동작하지만, **강제가 켜지면 등록하지 않은 디버그 빌드는 Firestore·함수 요청이 거부된다.**
+강제가 꺼져 있는 동안은 등록하지 않아도 앱이 동작하지만, **강제가 켜지면 등록하지 않은 디버그 빌드는 Firestore·함수 요청이 거부된다.** 개발 프로젝트는 2026-12-14부터 함수(출석·박스·탈퇴) 강제가 켜져 있어, 등록하지 않으면 이 세 기능이 거부된다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#함수-app-check-강제-확인-2026-12-14)).
 
 > #846 이후 디버그 빌드는 개발 프로젝트(`plant-dev-9df02`)의 Android 앱 `com.a32b.plant.dev`에 붙는다. 디버그 토큰은 **개발 프로젝트** 콘솔에 등록한다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md)).
 > - Firestore 강제는 콘솔에서 켜므로 프로젝트마다 따로다
@@ -106,6 +106,7 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
    - 먼저 개발 프로젝트(`plant-dev-9df02`)에 App Check 앱 등록과 팀원 디버그 토큰 등록을 끝낸다. 이 코드는 개발 프로젝트에도 배포되기 때문이다 (#846)
    - 배포는 `--project dev` → debug 빌드로 출석·박스·탈퇴 확인 → `--project prod` 순서 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md))
    - 이 코드가 develop에 머지된 뒤 `--project prod` 배포를 하기 전까지는 운영에 함수를 전체(`--only functions`) 배포하지 않는다. 운영 배포는 최신 브랜치에서 하므로 전체 배포하면 강제도 함께 켜진다. 다른 함수만 급히 배포해야 하면 `--only functions:함수이름`으로 그 함수만 배포하고, Callable 3개는 넣지 않는다
+   - 진행: 개발 프로젝트 배포·확인 완료 (2026-12-14, [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#함수-app-check-강제-확인-2026-12-14)). 운영 배포는 아직
 4. Firestore: 콘솔(운영 프로젝트 `plant-82b09`) App Check에서 Cloud Firestore 강제를 켠다
 
 문제가 생기면 **강제부터 끄고**(함수는 `CALLABLE_OPTIONS`의 `enforceAppCheck`를 `false`로 바꿔 재배포, Firestore는 콘솔에서 해제) 원인을 확인한다. 되돌린 코드를 PR로 올릴 때는 `functions/test/integration/appCheckEnforcement.test.js`의 거부 테스트도 함께 고친다 (강제가 꺼지면 토큰 없는 호출이 통과해 실패한다).
