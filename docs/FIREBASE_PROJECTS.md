@@ -124,7 +124,7 @@ debug 빌드(`com.a32b.plant.dev`)를 설치해 Google 로그인 → 닉네임 �
 
 ### release 실기기 확인 (2026-12-11, Z Flip 3)
 
-develop(`d4159409`, #914 머지 커밋)으로 만든 로컬 release APK(업로드 키 서명)를 adb로 설치해 확인하고 지웠다. Play 설치본이 아니고 업로드 키 SHA-256도 App Check에 없어 Play Integrity 검증은 실패하는 빌드로 본다 (2026-11-25 다른 기기의 로컬 release에서 `App attestation failed` 관찰, [APP_CHECK.md](APP_CHECK.md). 이번에는 로그로 확인하지 않았고, 두 가지 중 어느 쪽이 원인인지도 미확인). 강제가 꺼져 있어 요청은 통과한다.
+develop(`d4159409`, #914 머지 커밋)으로 만든 로컬 release APK(업로드 키 서명)를 adb로 설치해 확인하고 지웠다. Play 설치본이 아니고 업로드 키 SHA-256도 App Check에 없어 Play Integrity 검증은 실패하는 빌드로 본다 (2026-11-25 다른 기기의 로컬 release에서 `App attestation failed` 관찰, [APP_CHECK.md](APP_CHECK.md). 이번에는 로그로 확인하지 않았고, 두 가지 중 어느 쪽이 원인인지도 미확인). 당시 강제가 꺼져 있어 요청은 통과했다.
 
 | 확인 항목 | 결과 | 확인 방법 |
 |---|---|---|
