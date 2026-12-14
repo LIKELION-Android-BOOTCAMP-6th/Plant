@@ -106,8 +106,9 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
    - 먼저 개발 프로젝트(`plant-dev-9df02`)에 App Check 앱 등록과 팀원 디버그 토큰 등록을 끝낸다. 이 코드는 개발 프로젝트에도 배포되기 때문이다 (#846)
    - 배포는 `--project dev` → debug 빌드로 출석·박스·탈퇴 확인 → `--project prod` 순서 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md))
    - 진행: 개발 프로젝트 배포·확인 완료 (2026-12-14, [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#함수-app-check-강제-확인-2026-12-14))
-   - 진행: 운영 프로젝트 배포 완료 (2026-12-14 11:31Z, develop `d51c9492`, 함수 10개 모두 성공). 배포 뒤 운영 출석 호출 2건(11:37Z·11:42Z)이 모두 `"app":"VALID"`로 통과했다. 이 사이에 Play 설치본(Galaxy Note20)으로 출석했다 (로그에 uid가 없어 두 건 중 어느 것인지는 구분하지 못함)
-     - 배포 전 운영 Callable 로그: `"app":"MISSING"`은 2026-11-21까지, 2026-11-22부터는 `"app":"INVALID"` 13건(모두 `Decoding App Check token failed`, 마지막 2026-12-10 16:17Z)이 있었다. 마지막 건의 계정은 소유자가 콘솔에서 팀원 계정으로 확인했다 (나머지 12건은 계정 미확인)
+   - 운영 함수 배포는 `CALLABLE_OPTIONS`에 `enforceAppCheck: true`가 있는 코드에서만 한다. 없는 코드로 배포하면 운영 Callable의 강제가 꺼진다 (예: release 머지 전 main. `.firebaserc` 기본값도 운영이다)
+   - 진행: 운영 프로젝트 배포 완료 (2026-12-14 11:31Z, develop `d51c9492`, 함수 10개 모두 성공). 배포 뒤 운영 출석 호출 2건(11:37Z·11:42Z)이 모두 `"app":"VALID"`로 통과했다. 두 건 중 하나 이상이 Play 설치본(Galaxy Note20)에서 한 출석이다 (로그에 uid가 없어 어느 것인지는 구분하지 못함)
+     - 배포 전 운영 Callable 로그: `"app":"MISSING"`은 2026-11-21까지, 2026-11-22부터는 `"app":"INVALID"` 13건(모두 `Decoding App Check token failed`, 마지막 2026-12-10 16:17Z)이 있었다 (같은 기간 대부분은 `VALID`). 마지막 건의 계정은 소유자가 콘솔에서 팀원 계정으로 확인했다 (나머지 12건은 계정 미확인)
 4. Firestore: 콘솔(운영 프로젝트 `plant-82b09`) App Check에서 Cloud Firestore 강제를 켠다
 
 문제가 생기면 **강제부터 끄고**(함수는 `CALLABLE_OPTIONS`의 `enforceAppCheck`를 `false`로 바꿔 재배포, Firestore는 콘솔에서 해제) 원인을 확인한다. 되돌린 코드를 PR로 올릴 때는 `functions/test/integration/appCheckEnforcement.test.js`의 거부 테스트도 함께 고친다 (강제가 꺼지면 토큰 없는 호출이 통과해 실패한다).

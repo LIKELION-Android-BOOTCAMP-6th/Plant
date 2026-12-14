@@ -265,7 +265,7 @@ Firebase SHA-1과 Cloud 키는 프로젝트 설정을 바꿀 권한이 있는 �
    - 앱이 로그인에 쓰는 값은 `google-services.json`의 웹 클라이언트 ID(`default_web_client_id`)이고, SHA-1 목록은 앱에 들어가지 않는다. 그래서 새 `google-services.json`을 받아 팀원 PC의 운영용 파일을 바꾸는 것은 필수가 아니다 (파일을 콘솔과 맞춰 두고 싶을 때만)
 3. Cloud 콘솔 → 사용자 인증 정보 → Android 키 → 애플리케이션 제한사항에 `com.a32b.plant` + 같은 SHA-1 추가 (**빠뜨리면 그 PC 디버그 빌드만 키가 막힌다**)
 4. 3번을 저장하고 최대 5분이 지난 뒤(위 "앱 제한 적용 절차" 5번. 2번 Firebase 등록이 반영되는 시간은 미확인), 기기의 앱을 지우고 그 PC의 디버그 빌드를 새로 설치한 뒤 로그인, 게시글 좋아요 → 취소로 확인하고, 설치 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없는지 본다 (위 "확인할 것"과 같은 방법. 좋아요는 Firestore 요청이라 키 제한을 빠뜨린 것은 Logcat으로 본다)
-5. App Check 디버그 토큰 등록 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)) — 이건 SHA-1이 아니라 기기마다 한다. 앱을 지웠다 다시 설치하면 새 토큰이 나올 수 있으므로 4번 확인 뒤에 한다
+5. App Check 디버그 토큰 등록 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)) — 이건 SHA-1이 아니라 기기마다 한다. 이 절차에서는 **운영 프로젝트**(`plant-82b09`) App Check의 `com.a32b.plant` 앱에 등록한다 (APP_CHECK.md는 개발 프로젝트에 붙는 #846 이후 debug 기준이다). 앱을 지웠다 다시 설치하면 새 토큰이 나올 수 있으므로 4번 확인 뒤에 한다
 
 같은 PC라도 SHA-1이 바뀌는 경우가 있다. `~/.android/debug.keystore`가 새로 만들어지면(폴더를 지움, 새 OS 계정 등) 위 절차를 다시 한다. Play 앱 서명 키를 업그레이드하거나 업로드 키를 재설정해 새 SHA-1이 생겨도 Firebase와 키 제한에 함께 넣는다. 앱 서명 키를 업그레이드했다면 새로 생긴 키(Play App Signing 도움말 기준 하이브리드 서명 앱은 새 클래식 키·새 PQC 키 2개)의 SHA-256을 모두 App Check에 **추가**하고, 기존 값은 지우지 않는다 (App Check에는 Play 앱 서명 키의 SHA-256을 모두 등록한다, [APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 같은 도움말의 "Upgrade your app signing key" 절(위 "다시 볼 때")은 업그레이드가 Android 17 이상 설치본에 적용되고, Android 13~16은 최신 클래식 키를 강제하며 7~12는 최신 클래식 키를 계속 인정한다고 적지만, 이전 키 지문을 지울지는 적지 않는다. 업그레이드 뒤 Android 16 이하 기기가 어느 키로 검증하는지(`74:A7…`이 계속 쓰이는지)는 확인하지 않았으므로(미확인) 남겨 둔다.
 
