@@ -1,7 +1,6 @@
 package com.a32b.plant.core.appcheck
 
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.a32b.plant.core.util.safeRunCatching
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -10,13 +9,8 @@ data class AppCheckTokenFailure(
     val exceptionClass: String,
     val message: String,
     // 예외 사슬에 Google Play 서비스 오류(ApiException)가 있으면 그 상태 코드 (Play Integrity 오류 코드)
-    val apiStatusCode: Int? = null,
+    val apiStatusCode: Int?,
 )
-
-interface AppCheckTokenSource {
-    /** 캐시된 토큰이 유효하면 그대로 쓰고, 아니면 새로 발급한다. 성공하면 null, 실패하면 그 내용. 예외를 던지지 않는다 */
-    suspend fun fetchFailure(): AppCheckTokenFailure?
-}
 
 interface AppCheckFailureReporter {
     fun report(kind: String, keys: Map<String, String>)
@@ -32,81 +26,81 @@ fun interface AppCheckClock {
     fun nowMs(): Long
 }
 
-enum class AppCheckTrigger(val key: String) {
-    APP_START("app_start"),
-    STUDYING_TIMER("studying_timer"),
-}
-
 /**
  * App Check 토큰 발급 실패를 Crashlytics 비치명 오류로 남기는 진단 도구 (#920)
  *
- * 발급이 실패해도 SDK는 오류를 던지지 않고 placeholder 토큰을 붙여 요청을 보낸다.
- * 그래서 운영 Firestore 지표에는 INVALID로 잡히는데 앱에는 기록이 남지 않는다.
- * 실패 사유와 그때의 조건을 받아 보려고, 토큰을 직접 한 번 요청해 실패하면 기록한다.
- * 앱 동작은 바꾸지 않는다 — 확인 결과와 무관하게 요청은 그대로 나간다.
+ * 운영 Firestore 지표의 INVALID 요청 원인을 찾으려고, 발급 실패 사유와 그때의 기기 상태를 받아 본다.
+ * 발급 결과는 [AppCheckTokenObserver]가 넘겨준다. 여기서는 기록만 하고 발급에는 관여하지 않는다.
  */
 @Singleton
 class AppCheckTokenMonitor @Inject constructor(
-    private val source: AppCheckTokenSource,
     private val reporter: AppCheckFailureReporter,
     private val deviceState: AppCheckDeviceStateReader,
     private val clock: AppCheckClock,
 ) {
-    private val mutex = Mutex()
     private var lastSuccessMs: Long? = null
-    // 연속 실패의 시작 시각과 횟수 — 성공하면 초기화
+    // 연속 실패의 시작 시각과 횟수, 사유별 마지막 기록 시각 — 성공하면 초기화
     private var streakStartMs: Long? = null
     private var streakCount = 0
-    private var lastReportedKind: String? = null
-    private var lastReportMs = 0L
+    private val lastReportMsByKind = mutableMapOf<String, Long>()
 
-    suspend fun check(trigger: AppCheckTrigger) = mutex.withLock {
-        val failure = source.fetchFailure()
+    /**
+     * 발급 시도 한 번의 결과를 받는다. [failure]가 null이면 성공
+     * 진단 때문에 앱이 죽지 않도록 여기서 난 예외는 밖으로 내보내지 않는다
+     */
+    @Synchronized
+    fun onTokenResult(failure: AppCheckTokenFailure?) {
+        safeRunCatching { handle(failure) }
+    }
+
+    private fun handle(failure: AppCheckTokenFailure?) {
         val now = clock.nowMs()
         if (failure == null) {
             lastSuccessMs = now
             streakStartMs = null
             streakCount = 0
-            lastReportedKind = null
-            return@withLock
+            lastReportMsByKind.clear()
+            return
         }
         val streakStart = streakStartMs ?: now.also { streakStartMs = it }
         streakCount++
         val kind = classify(failure)
-        // 같은 사유가 이어지면 간격을 두고 남긴다 — Crashlytics는 세션당 비치명 오류를 최근 8건만 보관한다
-        if (kind == lastReportedKind && now - lastReportMs < MIN_REPORT_INTERVAL_MS) return@withLock
-        lastReportedKind = kind
-        lastReportMs = now
+        // 연속 실패 안에서 사유마다 처음 한 번, 그 뒤로는 간격을 두고 남긴다
+        // Crashlytics는 세션당 비치명 오류를 8건(기본값)만 두고 오래된 것부터 지우므로 덮어쓰이는 속도를 늦춘다
+        val lastReportMs = lastReportMsByKind[kind]
+        if (lastReportMs != null && now - lastReportMs < REPEAT_INTERVAL_MS) return
+        lastReportMsByKind[kind] = now
+        // 기기 상태를 못 읽어도 사유는 남긴다
+        val state = safeRunCatching { deviceState.read() }.getOrDefault(emptyMap())
         reporter.report(
             kind,
             mapOf(
                 KEY_KIND to kind,
-                KEY_TRIGGER to trigger.key,
                 KEY_EXCEPTION to failure.exceptionClass,
                 KEY_MESSAGE to sanitize(failure.message),
                 KEY_SINCE_SUCCESS_MIN to (lastSuccessMs?.let { ((now - it) / MINUTE_MS).toString() } ?: NONE),
                 KEY_STREAK_MIN to ((now - streakStart) / MINUTE_MS).toString(),
                 KEY_STREAK_COUNT to streakCount.toString(),
-            ) + deviceState.read(),
+            ) + state,
         )
     }
 
     companion object {
-        const val MIN_REPORT_INTERVAL_MS = 10 * 60_000L
+        const val REPEAT_INTERVAL_MS = 30 * 60_000L
         private const val MINUTE_MS = 60_000L
         private const val MAX_MESSAGE_LENGTH = 300
         const val NONE = "none"
 
         const val KEY_KIND = "appcheck_kind"
-        const val KEY_TRIGGER = "appcheck_trigger"
         const val KEY_EXCEPTION = "appcheck_exception"
         const val KEY_MESSAGE = "appcheck_message"
+        // 이 프로세스에서 마지막으로 발급에 성공한 뒤 지난 분 (성공한 적이 없으면 none)
         const val KEY_SINCE_SUCCESS_MIN = "appcheck_since_success_min"
         const val KEY_STREAK_MIN = "appcheck_streak_min"
+        // 연속 실패 안에서 지금까지 실패한 발급 시도 수
         const val KEY_STREAK_COUNT = "appcheck_streak_count"
 
         const val KIND_TOO_MANY_ATTEMPTS = "too_many_attempts"
-        const val KIND_NO_PROVIDER = "no_provider"
         const val KIND_OTHER = "other"
 
         private val HTTP_CODE = Regex("""code: (\d{3})""")
@@ -114,17 +108,17 @@ class AppCheckTokenMonitor @Inject constructor(
 
         /**
          * 실패 사유 분류 (App Check SDK 19.0.2의 예외 문구 기준)
-         * - too_many_attempts: 앞선 실패로 SDK가 스스로 재시도를 미루는 중 (서버에 묻지 않음)
-         * - http_403 등: App Check 서버가 교환을 거절
          * - play_-8 등: Play Integrity 등 Google Play 서비스 단계의 오류 코드
+         * - http_403 등: App Check 서버의 오류 응답 (챌린지 요청 또는 토큰 교환 단계)
+         * - too_many_attempts: 앞선 실패로 SDK가 재시도를 미루는 중이라 서버에 묻지 않고 실패
          */
         fun classify(failure: AppCheckTokenFailure): String {
-            val message = failure.message
+            val httpCode = HTTP_CODE.find(failure.message)?.groupValues?.get(1)
             return when {
-                message.contains("Too many attempts", ignoreCase = true) -> KIND_TOO_MANY_ATTEMPTS
-                message.contains("No AppCheckProvider installed", ignoreCase = true) -> KIND_NO_PROVIDER
-                HTTP_CODE.containsMatchIn(message) -> "http_" + HTTP_CODE.find(message)!!.groupValues[1]
                 failure.apiStatusCode != null -> "play_" + failure.apiStatusCode
+                // 서버 응답 문구에 같은 말이 섞여 있어도 HTTP 오류로 분류하도록 먼저 본다
+                httpCode != null -> "http_$httpCode"
+                failure.message.contains("Too many attempts", ignoreCase = true) -> KIND_TOO_MANY_ATTEMPTS
                 else -> KIND_OTHER
             }
         }

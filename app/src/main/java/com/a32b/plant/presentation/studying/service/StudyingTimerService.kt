@@ -10,8 +10,6 @@ import android.os.IBinder
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import com.a32b.plant.R
-import com.a32b.plant.core.appcheck.AppCheckTokenMonitor
-import com.a32b.plant.core.appcheck.AppCheckTrigger
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.StudyLog
@@ -19,7 +17,6 @@ import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.usecase.studying.UpdateLocalStudyingTimeUseCase
 import com.a32b.plant.presentation.MainActivity
-import com.a32b.plant.presentation.studying.StudyingConstants.APP_CHECK_CHECK_INTERVAL_MS
 import com.a32b.plant.presentation.studying.StudyingConstants.LOCAL_BACKUP_INTERVAL_MS
 import com.a32b.plant.presentation.studying.StudyingConstants.TIME_LIMIT_NOTIFICATION_MESSAGE
 import com.a32b.plant.presentation.studying.StudyingConstants.TIME_LIMIT_TITLE
@@ -84,9 +81,6 @@ class StudyingTimerService : Service() {
     // 로그인한 유저가 없으면 쓰지 않는다 — 백그라운드에서 세션이 만료돼도 앱으로 돌아올 때까지 서비스가 돌기 때문
     @Inject lateinit var updateLocalStudyingTimeUseCase: UpdateLocalStudyingTimeUseCase
 
-    // 화면이 꺼진 채 타이머만 도는 동안의 App Check 토큰 발급 실패를 기록한다 (#920)
-    @Inject lateinit var appCheckTokenMonitor: AppCheckTokenMonitor
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -131,7 +125,6 @@ class StudyingTimerService : Service() {
             var lastNotificationMs = accumulatedMs
             // 시작·재개할 때는 학습 화면이 바로 저장하므로 첫 주기 저장은 지금부터 한 주기 뒤
             var lastSaveMs = accumulatedMs
-            var lastAppCheckMs = accumulatedMs
             while (true) {
                 delay(200)
                 val ms = StudyLog.capStudyingTime(accumulatedMs + (SystemClock.elapsedRealtime() - segmentStart))
@@ -148,11 +141,6 @@ class StudyingTimerService : Service() {
                 if (ms - lastSaveMs >= LOCAL_BACKUP_INTERVAL_MS) {
                     lastSaveMs = ms
                     saveTime(ms)
-                }
-                if (ms - lastAppCheckMs >= APP_CHECK_CHECK_INTERVAL_MS) {
-                    lastAppCheckMs = ms
-                    // 타이머 루프를 막지 않도록 따로 실행한다
-                    scope.launch { appCheckTokenMonitor.check(AppCheckTrigger.STUDYING_TIMER) }
                 }
             }
         }
