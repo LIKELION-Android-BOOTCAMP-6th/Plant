@@ -96,7 +96,7 @@ describe("보너스 박스 열기 + 보유 상한 (#886)", () => {
     );
   });
 
-  it("박스 9,999개에서 연 만큼 박스가 다시 나오면 9,999개 그대로", () => {
+  it("박스 9,999개에서 연 만큼 박스가 다시 나오면 바꿀 item 값이 없다", () => {
     const deltas = computeBonusBoxDeltas([BOX], 1);
     // 바꿀 값이 없다 → openBonusBoxes가 update를 건너뛰어 9,999개가 그대로 남는다
     assert.deepStrictEqual(deltas, {items: {}, gold: 0});
