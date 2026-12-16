@@ -73,6 +73,7 @@ class LevelUpDialogTest {
             LevelUpItemRequirement(ItemType.WATER, owned = 0, required = 35),
             LevelUpItemRequirement(ItemType.FERTILIZER, owned = 0, required = 10),
             // 보유가 상한(9,999개, #886)인 경우. 서버 지급이 이 개수에서 멈추므로 실제로 보일 가장 긴 개수
+            // (상한을 넘긴 기존 값은 11-30 데이터 초기화 뒤라 없다고 본다)
             LevelUpItemRequirement(ItemType.NUTRIENT, owned = 9999, required = 5)
         ),
         currentStudyTimeText = "149시간 59분",

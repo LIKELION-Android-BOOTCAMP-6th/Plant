@@ -39,9 +39,10 @@ describe("checkAttendance", () => {
     const userRef = db.collection("users").doc(uid);
     // 이번 달 1회 출석한 상태로 만든다 → 이번 출석이 2회차(하트 1개 보상)
     // 날짜는 오늘과 같은 달의 다른 날이면 된다 (판정은 앞 7자리 비교와 오늘 날짜와 같은지만 본다)
+    // 호출 중 날짜가 바뀌어도 같은 날이 되지 않게 오늘·내일이 될 수 없는 날을 쓴다 (1일이면 15일, 아니면 1일)
     // 호출 중 KST 기준으로 달이 바뀌면 1회차가 되어 실패할 수 있다 (매달 말일 자정 직전 실행 시)
     const todayKey = toKstDateKey(Date.now());
-    const otherDay = todayKey.endsWith("-01") ? "02" : "01";
+    const otherDay = todayKey.endsWith("-01") ? "15" : "01";
     await userRef.set({
       item: {heart: 9999, sun: 3},
       dailyCheckThisMonth: {

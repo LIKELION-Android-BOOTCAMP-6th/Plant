@@ -249,6 +249,7 @@ function drawBonusBoxOnce() {
  * @param {Object[]} drops BONUS_BOX_DROP_TABLE의 항목 목록
  * @param {number} openedCount
  * @return {Object<string, number | FirebaseFirestore.FieldValue>}
+ *   연 만큼 박스만 나오면(순증감 0, 골드 없음) 빈 객체
  */
 function buildBonusBoxUpdates(item, drops, openedCount) {
   const deltas = computeBonusBoxDeltas(drops, openedCount);
@@ -289,9 +290,13 @@ async function openBonusBoxes(uid, count, requestId) {
 
     const drops = Array.from({length: count}, drawBonusBoxOnce);
     const items = drops.map((drop) => drop.type);
-    transaction.update(
-        userRef, buildBonusBoxUpdates(userSnapshot.get("item"), drops, count),
-    );
+    const updates =
+        buildBonusBoxUpdates(userSnapshot.get("item"), drops, count);
+    // 연 만큼 박스만 나오면 바꿀 값이 없어 update를 건너뛴다 (빈 update는 오류, #886 리뷰)
+    // 결과 저장(set)은 그대로 해서 같은 requestId로 다시 불러도 다시 추첨하지 않는다
+    if (Object.keys(updates).length > 0) {
+      transaction.update(userRef, updates);
+    }
     transaction.set(openingRef, {
       count,
       items,

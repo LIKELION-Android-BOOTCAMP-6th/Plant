@@ -44,7 +44,7 @@ class ItemCountLimitDisplayTest {
     fun homeTilesReadActualCountAtLimit() {
         composeRule.setContent {
             PlantTheme(darkTheme = false) {
-                // 6칸이 가로 스크롤로 바뀌는 좁은 폭(320dp)에서도 모든 칸이 그려진다
+                // 섹션 폭 320dp: 안쪽 폭 296dp에서 칸 폭 약 46dp로 최소 폭(42dp)보다 넓어 가로 스크롤은 없다
                 Box(modifier = Modifier.requiredWidth(320.dp)) {
                     HomeItemBoxSection(item = limitItem, onItemClick = {})
                 }
