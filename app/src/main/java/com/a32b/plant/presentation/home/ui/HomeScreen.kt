@@ -123,8 +123,6 @@ fun HomeScreen(
     val displayPot by viewModel.displayPot.collectAsState()
     val userName by viewModel.userName.collectAsState()
     val showPotChangeDialog by viewModel.showPotChangeDialog.collectAsState()
-    val allPots by viewModel.allPots.collectAsState()
-    //val tempSelectedPot by viewModel.tempSelectedPot.collectAsState()
     val studyingPots by viewModel.studyingPots.collectAsState()
     val attendanceUiState by viewModel.attendanceUiState.collectAsState()
     val isOnline by viewModel.isOnline.collectAsState()
@@ -317,25 +315,8 @@ fun HomeScreen(
 
             // 화분 변경 다이얼로그
             if (showPotChangeDialog){
-//                PotChangeDialog(
-//                    pots = allPots,
-//                    selectedPot = tempSelectedPot,
-//                    onPotSelected = {
-//                        viewModel.setTempSelectedPot(it)
-//                    },
-//                    onDismiss = {
-//                        viewModel.setShowPotChangeDialog(false)
-//                    },
-//                    onConfirm ={
-//                        viewModel.confirmPotChange()
-//                    },
-//                    onCreateNewClick = dropUnlessStarted {
-//                        viewModel.setShowPotChangeDialog(false)
-//                        navController.navigate(Routes.NewBornTree)
-//                    }
-//                )
                 PotChangeDialog(
-                    pots = allPots.ifEmpty { studyingPots },
+                    pots = studyingPots,
                     currentPotId = displayPot.id,
                     onPotClick = { pot -> viewModel.confirmPotChange(pot) },
                     onDismiss = { viewModel.setShowPotChangeDialog(false) },
@@ -401,10 +382,7 @@ fun PotChangeDialog(
     pots: List<Pot>,
     currentPotId: String,
     onPotClick: (Pot) -> Unit,
-    //selectedPot: Pot?,
-    //onPotSelected: (Pot) -> Unit,
     onDismiss: () -> Unit,
-    //onConfirm: () -> Unit,
     onCreateNewClick: () -> Unit
 ){
     AlertDialog(
@@ -453,13 +431,11 @@ fun PotChangeDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(pots, key = { it.id }) { pot ->
-                            //val isSelected = pot.id == selectedPot?.id
                             val isSelected = pot.id == currentPotId
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    //.clickable { onPotSelected(pot) }
                                     .clickable { onPotClick(pot) },
                                 color = potSlotContainerColor(isSelected),
                                 shape = RoundedCornerShape(12.dp)
@@ -496,17 +472,7 @@ fun PotChangeDialog(
                 }
             }
         },
-        confirmButton = {
-//            Button(
-//                onClick = onConfirm,
-//                enabled = selectedPot != null && selectedPot != Pot.EMPTY,
-//                colors = ButtonDefaults.buttonColors(
-//                    containerColor = MaterialTheme.colorScheme.primary
-//                )
-//            ) {
-//                Text("선택 완료", style = MaterialTheme.typography.titleMedium)
-//            }
-        },
+        confirmButton = {},
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
