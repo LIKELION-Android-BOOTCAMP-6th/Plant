@@ -178,9 +178,8 @@ class HomeViewModel @Inject constructor(
     private val _studyingPots = MutableStateFlow<List<Pot>>(emptyList())
     val studyingPots = _studyingPots
 
-    private var studyingPotsJob: Job? = null
+    private var potsJob: Job? = null
     private var saveLastPotJob: Job? = null
-    private var lastRequestedPotId: String? = null
 
     //유저 이름 상태
     private val _userName = MutableStateFlow("")
@@ -303,7 +302,6 @@ class HomeViewModel @Inject constructor(
                 _userItem.value = user.item
 
                 selectedPotId.value = user.lastSelectedPotId
-                observeStudyingPots(user.uid)
                 // 로딩 해제는 첫 화분을 받은 뒤 loadActivePot 안에서 한다 (#487)
                 loadActivePot(uid = user.uid)
             } ?: loaded() // 현재 유저 없음: 세션 만료 처리는 ensureCurrentUserUseCase가 하고, 로딩만 해제
@@ -311,8 +309,8 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun observeStudyingPots(uid: String){
-        studyingPotsJob?.cancel()
-        studyingPotsJob = viewModelScope.launch {
+        potsJob?.cancel()
+        potsJob = viewModelScope.launch {
             getPotListUseCase.getStudyingPots(uid = uid)
                 .catch { e -> Log.e("HomeViewModel", "공부 중 화분 목록 구독 실패", e) }
                 .collect { pots ->
@@ -474,10 +472,15 @@ class HomeViewModel @Inject constructor(
      * collect가 끝난 뒤에도 해제해 로딩에 갇히지 않게 한다.
      */
     private fun loadActivePot(uid: String){
-        viewModelScope.launch {
+        potsJob?.cancel()
+        potsJob = viewModelScope.launch {
             safeRunCatching {
-                getActivePotUseCase(uid = uid, selectedPotId = selectedPotId)
-                    .collect { pot ->
+                getPotListUseCase.getStudyingPots(uid = uid)
+                    .collect { pots ->
+                        _studyingPots.value = pots
+                        _allPots.value = pots
+
+                        val pot = getActivePotUseCase(pots, selectedPotId.value)
                         val previousPotId = _displayPot.value.id
                         _displayPot.value = pot
                         updateProgressAndCondition(pot)
@@ -615,10 +618,6 @@ class HomeViewModel @Inject constructor(
 //            _tempSelectedPot.value = _displayPot.value
 //            fetchStudyingPotsForDialog()
 //        }
-        if (show && _studyingPots.value.isEmpty()) {
-            userRepository.currentUser.value?.uid?.let { observeStudyingPots(it) }
-        }
-
         _showPotChangeDialog.value = show
     }
 
