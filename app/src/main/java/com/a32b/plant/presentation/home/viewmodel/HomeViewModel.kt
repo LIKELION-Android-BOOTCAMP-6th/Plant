@@ -583,19 +583,10 @@ class HomeViewModel @Inject constructor(
         updateProgressAndCondition(pot)
         _showPotChangeDialog.value = false
 
-        val uid = userRepository.currentUser.value?.uid
-        if (uid != null) {
-            fetchTodayStudyTime(uid, pot.id, keepCurrent = isSamePot)
-        } else {
-            viewModelScope.launch {
-                safeRunCatching {
-                    ensureCurrentUserUseCase { user ->
-                        fetchTodayStudyTime(user.uid, pot.id, keepCurrent = isSamePot)
-                    }
-                }
-            }
+        ensureCurrentUserUseCase { user ->
+            fetchTodayStudyTime(user.uid, pot.id, keepCurrent = isSamePot)
+            scheduleSaveLastSelectedPot(pot.id)
         }
-        scheduleSaveLastSelectedPot(pot.id)
     }
 
     private fun scheduleSaveLastSelectedPot(potId: String) {
@@ -618,6 +609,11 @@ class HomeViewModel @Inject constructor(
 //            _tempSelectedPot.value = _displayPot.value
 //            fetchStudyingPotsForDialog()
 //        }
+        if (show && potsJob?.isActive != true) {
+            ensureCurrentUserUseCase { user ->
+                loadActivePot(user.uid)
+            }
+        }
         _showPotChangeDialog.value = show
     }
 
