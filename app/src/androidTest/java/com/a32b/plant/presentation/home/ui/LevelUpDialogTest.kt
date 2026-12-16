@@ -63,8 +63,7 @@ class LevelUpDialogTest {
         remainingStudyTimeText = null
     )
 
-    // 긴 경우: Lv.5 → 6 재료 5종 중 4종 부족(영양제는 보유 999개로 세 자리 개수 확인용), 학습 시간 1분 남음
-    // 보유 개수 네 자리 이상은 확인하지 않음
+    // 긴 경우: Lv.5 → 6 재료 5종 중 4종 부족(영양제는 보유 상한 9,999개로 가장 긴 개수 확인용, #886), 학습 시간 1분 남음
     private val longState = LevelUpDialogUiState(
         potId = "pot-1",
         currentLevel = 5,
@@ -73,8 +72,8 @@ class LevelUpDialogTest {
             LevelUpItemRequirement(ItemType.SUN, owned = 0, required = 30),
             LevelUpItemRequirement(ItemType.WATER, owned = 0, required = 35),
             LevelUpItemRequirement(ItemType.FERTILIZER, owned = 0, required = 10),
-            // 보유가 세 자리인 경우
-            LevelUpItemRequirement(ItemType.NUTRIENT, owned = 999, required = 5)
+            // 보유가 상한(9,999개, #886)인 경우. 서버 지급이 이 개수에서 멈추므로 실제로 보일 가장 긴 개수
+            LevelUpItemRequirement(ItemType.NUTRIENT, owned = 9999, required = 5)
         ),
         currentStudyTimeText = "149시간 59분",
         requiredStudyTimeText = "150시간",
