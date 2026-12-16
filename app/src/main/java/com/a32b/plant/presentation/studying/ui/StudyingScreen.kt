@@ -137,7 +137,7 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    // 앱 밖에서도 켜질 수 있는 안내 창(24시간 도달, 7일 경과)은 화면이 보일 때만 그린다 (#919)
+    // 앱 밖에서도 켜질 수 있는 안내 창(24시간 도달, 오류)은 화면이 보일 때만 그린다 (#919)
     val isScreenStarted = isScreenStarted()
 
     LaunchedEffect(Unit) {
@@ -359,7 +359,7 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
     if (uiState.isLoading)
         LoadingDialog()
 
-    // 공부 중 7일 경과(stopIfSessionTooOld)는 앱 밖에서도 켜질 수 있어 24시간 안내와 같이 처리한다 (#919)
+    // 오류 안내는 앱 밖에서도 켜질 수 있어(공부 중 7일 경과, 종료 저장 중 나간 뒤의 거부·실패) 24시간 안내와 같이 처리한다 (#919)
     if (uiState.error != null && isScreenStarted)
         ConfirmDialog(
             text = "${uiState.error}",

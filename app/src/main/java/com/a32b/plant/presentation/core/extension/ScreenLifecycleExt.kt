@@ -19,6 +19,11 @@ import androidx.lifecycle.compose.currentStateAsState
  * ```
  *
  * 다이얼로그가 떠 있는 채로 화면이 안 보이게 되면 창만 닫혔다가 돌아올 때 다시 만들어진다. onDismiss는 불리지 않아 표시 상태는 그대로다.
+ *
+ * 쓸 때 주의:
+ * - 화면 함수 본문에서 부른다. Compose `Dialog` 안의 [LocalLifecycleOwner]는 화면이 아니라 Activity다
+ * - NavHost에서 다른 화면으로 나가는 전환 중인 화면도 false다 (navigation 2.9.8 `updateBackStackLifecycle` 주석 기준, 직접 확인하지 않음)
+ * - 창이 다시 만들어지면 창 안에서 `remember`로 들고 있던 값(스크롤 위치 등)은 처음부터 다시 시작한다. 유지할 값은 ViewModel에 둔다
  */
 @Composable
 fun isScreenStarted(): Boolean {

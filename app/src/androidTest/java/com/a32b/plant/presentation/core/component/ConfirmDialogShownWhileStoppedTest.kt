@@ -97,17 +97,25 @@ class ConfirmDialogShownWhileStoppedTest {
     }
 
     // 화면을 끈 동안 켜진 경우 — 이슈 재현 경로(화면 끔 → 24시간 도달 → 화면 켬)에 더 가깝다
+    // 화면 잠금이 없는 에뮬레이터용 — 잠금(PIN·패턴)이 걸린 기기는 wm dismiss-keyguard로 풀리지 않아 실패한다
     @Test
     fun dialogTurnedOnWhileScreenOffIsCreatedAfterWakeUp() {
         val scenario = activityRule.scenario
 
         shell("input keyevent KEYCODE_SLEEP")
-        SystemClock.sleep(SCREEN_SWITCH_WAIT_MS)
-        scenario.onActivity { isShown = true }
-        SystemClock.sleep(STOPPED_WAIT_MS)
-        shell("input keyevent KEYCODE_WAKEUP")
-        shell("wm dismiss-keyguard")
-        SystemClock.sleep(SCREEN_SWITCH_WAIT_MS)
+        try {
+            // 화면이 실제로 안 보이게 된 뒤에 켠다 — 꺼지지 않았으면 "보는 중" 테스트와 같아지므로 실패시킨다
+            waitUntil("화면을 껐는데 화면이 안 보이는 상태(STARTED 미만)가 되지 않음") {
+                !scenario.state.isAtLeast(Lifecycle.State.STARTED)
+            }
+            scenario.onActivity { isShown = true }
+            SystemClock.sleep(STOPPED_WAIT_MS)
+        } finally {
+            // 중간에 실패해도 화면이 꺼진 채 남아 다음 테스트까지 실패하지 않게 한다
+            shell("input keyevent KEYCODE_WAKEUP")
+            shell("wm dismiss-keyguard")
+        }
+        waitUntil("화면을 켰는데 RESUMED로 돌아오지 않음") { scenario.state == Lifecycle.State.RESUMED }
         waitForFrames()
 
         assertDialogCreatedWhileVisibleWithSize()
@@ -168,13 +176,23 @@ class ConfirmDialogShownWhileStoppedTest {
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()
     }
 
+    /** [condition]이 참이 될 때까지 기다린다. [STATE_WAIT_TIMEOUT_MS] 안에 안 되면 [message]로 실패. 메인 스레드 밖에서 부른다 */
+    private fun waitUntil(message: String, condition: () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + STATE_WAIT_TIMEOUT_MS
+        while (!condition()) {
+            if (SystemClock.uptimeMillis() > deadline) throw AssertionError(message)
+            SystemClock.sleep(STATE_POLL_INTERVAL_MS)
+        }
+    }
+
     private fun shell(command: String) {
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
     }
 
     private companion object {
         const val STOPPED_WAIT_MS = 2_000L
-        const val SCREEN_SWITCH_WAIT_MS = 1_500L
+        const val STATE_WAIT_TIMEOUT_MS = 10_000L
+        const val STATE_POLL_INTERVAL_MS = 100L
         const val FRAME_WAIT_MS = 1_000L
     }
 }
