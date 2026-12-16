@@ -32,6 +32,7 @@ const {
 const {
   ATTENDANCE_STATUS,
   computeBonusBoxDeltas,
+  computeItemCountValues,
   computeUnlockedProfileLevel,
   decideAttendance,
   isStaleStudying,
@@ -200,6 +201,7 @@ exports.retryPendingStudyRewards = onSchedule(
 //   boxOpenings는 보안 규칙에 match가 없어 앱이 읽거나 쓸 수 없다 (Admin SDK만 사용)
 //   회원탈퇴 시 deleteUserData의 recursiveDelete(users/{uid})가 함께 지운다
 // - 박스에서 박스가 나오면 순증감(뽑힌 박스 수 - 연 박스 수)으로 반영한다
+// - 재료·박스는 순증감에 보유 상한(#886, 종류별 9,999개)을 적용한 값을 저장한다. 골드는 상한 없음
 
 // 확률 표 (원본은 서버. 앱 ItemType에는 표시용 이름·가격만 있다)
 // type: 앱 ItemType 이름(응답으로 보냄), weight: 1000분율(합 1000), field: users.item 필드 키
@@ -241,17 +243,17 @@ function drawBonusBoxOnce() {
 
 /**
  * 뽑힌 목록으로 users/{uid} 갱신 값을 만든다. 연 박스 수만큼 item.box를 줄인다.
- * 증감량 계산(순증감 0인 필드 제외 포함)은 calculations.js의 computeBonusBoxDeltas가 한다.
+ * 증감량 계산(순증감 0인 필드 제외 포함)은 calculations.js의 computeBonusBoxDeltas가,
+ * 보유 상한 적용(#886)은 computeItemCountValues가 한다.
+ * @param {*} item 트랜잭션에서 읽은 사용자 문서의 item 값
  * @param {Object[]} drops BONUS_BOX_DROP_TABLE의 항목 목록
  * @param {number} openedCount
- * @return {Object<string, FirebaseFirestore.FieldValue>}
+ * @return {Object<string, number | FirebaseFirestore.FieldValue>}
  */
-function buildBonusBoxUpdates(drops, openedCount) {
-  const updates = {};
-  Object.entries(computeBonusBoxDeltas(drops, openedCount))
-      .forEach(([path, delta]) => {
-        updates[path] = FieldValue.increment(delta);
-      });
+function buildBonusBoxUpdates(item, drops, openedCount) {
+  const deltas = computeBonusBoxDeltas(drops, openedCount);
+  const updates = computeItemCountValues(item, deltas.items);
+  if (deltas.gold > 0) updates.gold = FieldValue.increment(deltas.gold);
   return updates;
 }
 
@@ -287,7 +289,9 @@ async function openBonusBoxes(uid, count, requestId) {
 
     const drops = Array.from({length: count}, drawBonusBoxOnce);
     const items = drops.map((drop) => drop.type);
-    transaction.update(userRef, buildBonusBoxUpdates(drops, count));
+    transaction.update(
+        userRef, buildBonusBoxUpdates(userSnapshot.get("item"), drops, count),
+    );
     transaction.set(openingRef, {
       count,
       items,
@@ -391,7 +395,10 @@ async function checkAttendance(uid, nowMs) {
       "dailyCheckThisMonth.lastCheckedAt": Timestamp.fromMillis(nowMs),
     };
     if (reward && reward.item) {
-      updates[`item.${reward.item}`] = FieldValue.increment(reward.amount);
+      // 보유 상한(#886)을 적용한 값을 저장한다
+      Object.assign(updates, computeItemCountValues(
+          userSnapshot.get("item"), {[reward.item]: reward.amount},
+      ));
     }
     if (reward && reward.gold) {
       updates.gold = FieldValue.increment(reward.gold);

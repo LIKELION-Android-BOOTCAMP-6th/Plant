@@ -6,8 +6,9 @@
 // 트리거와 보정이 겹치는 상황도 직접 만들 수 있어 따로 뺐다
 // → Firestore 인스턴스(db)는 인자로 받는다 (initializeApp 하지 않음)
 const logger = require("firebase-functions/logger");
-const {FieldValue} = require("firebase-admin/firestore");
-const {computeStudyReward} = require("./calculations");
+const {
+  computeItemCountValues, computeStudyReward,
+} = require("./calculations");
 
 /**
  * 학습 기록 하나의 보상을 지급한다. 여러 번 실행해도 1번만 지급된다.
@@ -49,11 +50,14 @@ async function grantStudyReward(db, uid, potId, logId) {
       return;
     }
 
-    const itemUpdates = {"item.box": FieldValue.increment(reward.box)};
+    // 보유 상한(#886)을 적용한 값을 저장한다 (읽은 user 문서 기준 → 트랜잭션이라 동시 실행에도 안전)
+    const itemDeltas = {box: reward.box};
     reward.items.forEach((item) => {
-      itemUpdates[`item.${item}`] = FieldValue.increment(1);
+      itemDeltas[item] = 1;
     });
-    transaction.update(userRef, itemUpdates);
+    transaction.update(
+        userRef, computeItemCountValues(userSnapshot.get("item"), itemDeltas),
+    );
     transaction.update(logRef, {rewardStatus: "granted", reward});
   });
 }

@@ -317,4 +317,18 @@ describe("retryPendingStudyRewards", () => {
     assert.strictEqual(result.retried, 0);
     assert.strictEqual((await read(otherRef)).rewardStatus, "pending");
   });
+
+  it("보정 지급에도 보유 상한 9,999개를 적용한다 (#886)", async () => {
+    const userRef = retryDb.collection("users").doc(uniqueId("user"));
+    await userRef.set({item: {heart: 9999, box: 9998}});
+    const {logRef} = await seedPendingLog({userRef});
+
+    const result = await retryPendingStudyRewards(retryDb, futureNowMs());
+
+    assert.strictEqual(result.retried, 1);
+    assert.strictEqual((await read(logRef)).rewardStatus, "granted");
+    assert.deepStrictEqual(
+        (await read(userRef)).item, {heart: 9999, box: 9999},
+    );
+  });
 });

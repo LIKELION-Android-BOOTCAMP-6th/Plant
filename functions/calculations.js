@@ -7,6 +7,47 @@ const {Timestamp} = require("firebase-admin/firestore");
 const HOUR_MS = 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
+// 재료·보너스 박스 보유 상한 (#886)
+// ---------------------------------------------------------------------------
+// users.item의 각 필드(heart·sun·water·fertilizer·nutrient·box)는 종류별로 이 개수까지만 가진다.
+// 넘는 양은 버린다. 골드(users.gold)에는 적용하지 않는다.
+// 보상을 주는 함수(학습 보상·박스 열기·출석)는 트랜잭션 안에서 사용자 문서를 읽고
+// FieldValue.increment 대신 이 상한을 적용한 값을 저장한다
+const ITEM_COUNT_LIMIT = 9999;
+
+/**
+ * 가진 개수에 증감량을 더한 값에 보유 상한을 적용한다.
+ * - 늘어날 때: 상한까지만 늘린다. 이미 상한 이상이면 가진 값 그대로 (줄이지 않음)
+ * - 줄어들 때(박스 열기): 상한 없이 그대로 뺀다
+ * @param {*} owned 지금 가진 개수 (없거나 숫자가 아니면 0으로 본다)
+ * @param {number} delta 증감량
+ * @return {number} 저장할 개수
+ */
+function applyItemCountLimit(owned, delta) {
+  // FieldValue.increment도 숫자가 아닌 값은 0으로 보고 더한다
+  const current = typeof owned === "number" && Number.isFinite(owned) ?
+    owned : 0;
+  if (delta <= 0) return current + delta;
+  if (current >= ITEM_COUNT_LIMIT) return current;
+  return Math.min(current + delta, ITEM_COUNT_LIMIT);
+}
+
+/**
+ * 필드별 증감량으로 users/{uid}에 저장할 item 값(필드 경로 → 개수)을 만든다.
+ * @param {*} item 사용자 문서의 item 값 (없거나 맵이 아니면 모든 필드를 0으로 본다)
+ * @param {Object<string, number>} itemDeltas 예: {heart: 1, box: 2}
+ * @return {Object<string, number>} 예: {"item.heart": 4, "item.box": 9999}
+ */
+function computeItemCountValues(item, itemDeltas) {
+  const owned = item !== null && typeof item === "object" ? item : {};
+  const values = {};
+  Object.entries(itemDeltas).forEach(([field, delta]) => {
+    values[`item.${field}`] = applyItemCountLimit(owned[field], delta);
+  });
+  return values;
+}
+
+// ---------------------------------------------------------------------------
 // 학습 보상 (#453)
 // ---------------------------------------------------------------------------
 
@@ -43,11 +84,13 @@ function computeStudyReward(studyingTime) {
 // ---------------------------------------------------------------------------
 
 /**
- * 뽑힌 목록으로 users/{uid}에 더할 값(필드 경로 → 증감량)을 만든다.
- * 연 박스 수만큼 item.box를 줄이고, 순증감이 0인 필드는 넣지 않는다.
+ * 뽑힌 목록으로 users/{uid}의 item 필드별 증감량과 더할 골드를 만든다.
+ * 연 박스 수만큼 box를 줄이고(박스에서 박스가 나오면 순증감), 순증감이 0인 필드는 넣지 않는다.
+ * item 증감량에는 computeItemCountValues로 보유 상한(#886)을 적용해 저장한다.
  * @param {Object[]} drops BONUS_BOX_DROP_TABLE의 항목 목록
  * @param {number} openedCount
- * @return {Object<string, number>} 예: {"item.box": -2, "gold": 600}
+ * @return {{items: Object<string, number>, gold: number}}
+ *   예: {items: {box: -2, heart: 1}, gold: 600}
  */
 function computeBonusBoxDeltas(drops, openedCount) {
   const itemCounts = {box: -openedCount};
@@ -59,13 +102,12 @@ function computeBonusBoxDeltas(drops, openedCount) {
     if (drop.gold) gold += drop.gold;
   });
 
-  const deltas = {};
+  const items = {};
   Object.entries(itemCounts).forEach(([field, count]) => {
     // 박스를 연 만큼 다시 뽑으면 순증감 0 → 쓰지 않는다
-    if (count !== 0) deltas[`item.${field}`] = count;
+    if (count !== 0) items[field] = count;
   });
-  if (gold > 0) deltas.gold = gold;
-  return deltas;
+  return {items, gold};
 }
 
 // ---------------------------------------------------------------------------
@@ -153,6 +195,9 @@ function isStaleStudying(updatedAt, cutoffMs) {
 }
 
 module.exports = {
+  ITEM_COUNT_LIMIT,
+  applyItemCountLimit,
+  computeItemCountValues,
   STUDY_REWARD_TIERS,
   computeStudyReward,
   computeBonusBoxDeltas,
