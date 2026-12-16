@@ -7,7 +7,7 @@ sealed class AppError : Throwable() {
 
     data class Network(override val message: String = "인터넷 연결이 원활하지 않아요. 네트워크를 확인해주세요.") : AppError()
     // 함수의 UNAUTHENTICATED는 로그인 문제와 App Check 거부를 구분하지 못한다.
-    // App Check는 다시 로그인해도 풀리지 않고 앱을 다시 실행해 토큰을 새로 받아야 하므로 재실행을 먼저 안내한다 (#608)
+    // App Check 거부는 다시 로그인해도 풀리지 않으므로 앱 재실행을 먼저 안내한다 (#608)
     data class Auth(override val message: String = "요청을 확인하지 못했어요. 앱을 다시 실행하거나 다시 로그인해 주세요.") : AppError()
     data class UnknownUser(override val message: String = "사용자 정보를 가져오지 못했어요. 다시 로그인해 주세요.") : AppError()
     data class Server(override val message: String = "서버에 오류가 발생했어요.") : AppError()
