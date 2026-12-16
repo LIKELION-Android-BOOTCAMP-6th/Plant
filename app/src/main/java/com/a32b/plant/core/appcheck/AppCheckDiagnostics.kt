@@ -37,9 +37,12 @@ class AppCheckTokenObserver @Inject constructor(
                 provider.token.also { task ->
                     // 리스너에서는 결과만 넘기고, 기록은 앱 scope에서 한다
                     task.addOnCompleteListener(DIRECT_EXECUTOR) { done ->
-                        if (done.isCanceled) return@addOnCompleteListener
-                        val failure = done.exception?.toAppCheckTokenFailure()
-                        scope.launch { monitor.onTokenResult(failure) }
+                        safeRunCatching {
+                            if (!done.isCanceled) {
+                                val failure = done.exception?.toAppCheckTokenFailure()
+                                scope.launch { monitor.onTokenResult(failure) }
+                            }
+                        }
                     }
                 }
             }
@@ -103,12 +106,15 @@ class AndroidAppCheckDeviceStateReader @Inject constructor(
         // ConnectivityManager.RESTRICT_BACKGROUND_STATUS_* 값. 1 꺼짐, 2 이 앱은 예외, 3 데이터 절약 모드로 백그라운드 데이터 제한
         putSafely("appcheck_data_saver") { connectivity.restrictBackgroundStatus }
 
-        val network = safeRunCatching { connectivity.activeNetwork }.getOrNull()
-        val capabilities = safeRunCatching { network?.let { connectivity.getNetworkCapabilities(it) } }.getOrNull()
-        // 기본 네트워크가 없거나 이 앱에 막혀 있으면 none
+        val networkRead = safeRunCatching {
+            connectivity.activeNetwork.let { it to it?.let(connectivity::getNetworkCapabilities) }
+        }
+        val (network, capabilities) = networkRead.getOrDefault(null to null)
+        // 기본 네트워크가 없거나 이 앱에 막혀 있으면 none, 읽지 못했으면 error
         put(
             "appcheck_network",
             when {
+                networkRead.isFailure -> READ_ERROR
                 capabilities == null -> AppCheckTokenMonitor.NONE
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> "validated"
                 else -> "not_validated"
