@@ -30,7 +30,7 @@ sealed class BlockedUsersEvent {
     data class ShowToast(val message: String) : BlockedUsersEvent()
 }
 
-/** 마이페이지 > 차단 목록 (#660) */
+/** 마이페이지 > 계정 관리 > 차단 목록 (#660) */
 @HiltViewModel
 class BlockedUsersViewModel @Inject constructor(
     private val observeBlockedUsersUseCase: ObserveBlockedUsersUseCase,

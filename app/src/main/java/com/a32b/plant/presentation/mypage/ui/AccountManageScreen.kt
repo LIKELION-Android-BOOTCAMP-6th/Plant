@@ -27,6 +27,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavController
 import com.a32b.plant.R
 import com.a32b.plant.core.navigation.Routes
@@ -162,6 +163,11 @@ fun AccountManageScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            ButtonTemplate(
+                text = "차단 목록",
+                enabled = !deleteUiState.isLoading,
+                onClick = dropUnlessStarted { navController.navigate(Routes.BlockedUsers) }
+            )
             ButtonTemplate(
                 text = "회원탈퇴",
                 enabled = !deleteUiState.isLoading,

@@ -200,6 +200,20 @@ class CallableError extends Error {
   }
 }
 
+// Callable은 App Check 강제(index.js CALLABLE_OPTIONS, #608)라
+// App Check 토큰이 없으면 거부된다.
+// 함수 에뮬레이터는 토큰의 서명을 검증하지 않는다
+// (firebase-tools가 skipTokenVerification을 켜서 내용만 읽는다)
+// → 서명 없는 가짜 토큰으로 "앱에서 온 요청"을 흉내 낸다.
+//   JWT 모양으로 만든 것은 sub가 App ID(request.app.appId)로 읽히게 하려는 것
+// ⚠️ 그래서 "서명이 틀린 토큰은 거부된다"는 에뮬레이터로 확인할 수 없다
+//    (실제 Firebase 프로젝트(개발·운영)에 배포해야 확인 가능)
+const FAKE_APP_CHECK_TOKEN = [
+  {alg: "none", typ: "JWT"},
+  {sub: "1:000000000000:android:emulator-test"},
+].map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+    .join(".") + ".";
+
 /**
  * Callable 함수를 호출해 result를 돌려준다. 실패하면 CallableError를 던진다.
  * ⚠️ uid로 부르면 호출할 때마다 signIn을 하고, Auth 에뮬레이터는 계정이 없으면 새로 만든다.
@@ -210,12 +224,16 @@ class CallableError extends Error {
  * @param {Object} [options]
  * @param {string} [options.uid] 이 uid로 로그인해 호출. 없으면 로그인하지 않은 호출
  * @param {string} [options.idToken] 이미 받은 토큰으로 호출 (uid보다 우선)
+ * @param {boolean} [options.appCheck] false면 App Check 토큰 없이 호출 (기본 true)
  * @return {Promise<*>}
  */
-async function callFunction(name, data = {}, {uid, idToken} = {}) {
+async function callFunction(
+    name, data = {}, {uid, idToken, appCheck = true} = {},
+) {
   const token = idToken || (uid ? await signIn(uid) : null);
   const headers = {"Content-Type": "application/json"};
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (appCheck) headers["X-Firebase-AppCheck"] = FAKE_APP_CHECK_TOKEN;
 
   const url = `http://${FUNCTIONS_HOST}/${PROJECT_ID}/${REGION}/${name}`;
   const response = await fetch(url, {

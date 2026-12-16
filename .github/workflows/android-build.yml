@@ -21,8 +21,10 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Create google-services.json
-        run: echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
+      # 아래 Gradle 단계는 모두 debug 빌드라 개발 프로젝트(plant-dev-9df02) 파일만 만든다 (#846)
+      # debug는 applicationId가 com.a32b.plant.dev라 운영 파일로는 빌드되지 않는다. 운영 파일(release용)은 CI에 두지 않는다
+      - name: Create google-services.json (debug, 개발 프로젝트)
+        run: echo '${{ secrets.GOOGLE_SERVICES_JSON_DEV }}' > app/src/debug/google-services.json
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- debug 빌드 앱 이름: 같은 기기에 설치한 운영 앱(Plant)과 구분한다 (#846). main의 app_name을 덮어쓴다 -->
+    <string name="app_name">Plant Dev</string>
+</resources>

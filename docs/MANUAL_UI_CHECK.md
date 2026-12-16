@@ -28,7 +28,7 @@
   - 원인은 오래된 WebView로 보임(미확인). WebView 업데이트는 Play 스토어 로그인이 필요해 풀 수 없었다
   - API 28 이미지의 기본 WebView·Chrome은 `69.0.3497.100`
   - 앱 코드의 `SDK_INT` 분기(2절 표, 29·33 기준)는 API 28도 26과 같은 쪽을 탄다(29 미만이라 이미지 저장 버튼 숨김, 33 미만이라 스플래시 13 미만 분기). 다만 `enableEdgeToEdge`(androidx.activity 1.13.0)는 28부터 다른 구현(`EdgeToEdgeApi28`, 화면 컷아웃 모드 설정 추가)을 써서 26과 같지 않다(테마의 `windowLightNavigationBar` 차이는 아래 2절 참고, 스플래시 창에 한정될 수 있음). 26의 시스템 바 배치는 로그인 전 화면까지만 확인했고, minSdk(26)에서 로그인 뒤 화면의 크래시 여부도 확인하지 못한다
-- App Check는 강제가 꺼져 있어(2026-11-30 기준, #608) 새 에뮬레이터도 디버그 토큰 등록 없이 동작한다 (강제를 켜기 전이라는 전제. 켜면 새 에뮬레이터 토큰 등록 필요)
+- App Check: 개발 프로젝트의 Callable 함수(출석·박스·탈퇴)는 강제가 켜져 있다 (2026-12-14 개발 프로젝트 배포, #608). 새 에뮬레이터는 디버그 토큰을 개발 프로젝트에 등록해야 이 세 기능이 된다 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)). 등록하지 않으면 `AppError.Auth` 안내 토스트와 함께 거부된다 (2026-12-14 Medium_Phone(API 36)에서 출석으로 확인. 토스트 문구는 그 뒤 PR #921에서 바뀜. 같은 기기에서 로그인·닉네임 설정·홈 화면은 동작했다)
 
 ## 2. 버전마다 동작이 갈리는 코드 (화면에 드러나는 것)
 
@@ -72,7 +72,7 @@
 
 상단은 상태바, 하단은 내비게이션 바·BottomBar·하단 버튼과 겹치는지 본다. 제스처 모드에서는 뒤로 가기 제스처가 화면의 `BackHandler`대로 동작하는지도 본다.
 
-인셋을 처리하는 곳: `MainActivity`(`Scaffold` `innerPadding` + `consumeWindowInsets`), `BottomBar`(`navigationBarsPadding`), `CommunityDetailScreen`·`CommunityPostScreen`·`BugReportScreen`·`ImprovementSuggestionScreen`·`NewBornTreeScreen`(`imePadding`), `CommunityDetailScreen`(`WindowInsets.ime`·`imeAnimationTarget`), `BackTopBar`를 쓰는 화면 9곳과 `TabTopBar`를 쓰는 화면 4곳(커뮤니티 목록·마이페이지·내 화분·리포트, 앱바 인셋은 기본값).
+인셋을 처리하는 곳: `MainActivity`(`Scaffold` `innerPadding` + `consumeWindowInsets`), `BottomBar`(`navigationBarsPadding`), `CommunityDetailScreen`·`CommunityPostScreen`·`BugReportScreen`·`ImprovementSuggestionScreen`·`NewBornTreeScreen`(`imePadding`), `CommunityDetailScreen`(`WindowInsets.ime`·`imeAnimationTarget`), `BackTopBar`를 쓰는 화면 11곳과 `TabTopBar`를 쓰는 화면 4곳(커뮤니티 목록·마이페이지·내 화분·리포트, 앱바 인셋은 기본값).
 
 - 확인 방법: 화면마다 `screencap`으로 상단(상태바 아래 시작 위치)과 하단(하단바·하단 버튼과 제스처 막대 / 3버튼 사이)을 봤다. 뒤로 가기 제스처는 `input swipe 2 1200 500 1200`(왼쪽 끝에서 안쪽으로)
 - 공통: 라이트 모드에서 상태바 아이콘은 어두운 색, 제스처 막대·3버튼은 밝은 배경 위 어두운 색으로 보임

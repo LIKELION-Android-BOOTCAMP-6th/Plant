@@ -79,6 +79,7 @@ import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingDialog
 import com.a32b.plant.presentation.core.component.ProfileImage
+import com.a32b.plant.presentation.core.extension.isScreenStarted
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.core.type.StudyingGoalCheckMode
 import com.a32b.plant.presentation.studying.NotificationAccess
@@ -136,6 +137,8 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    // 앱 밖에서도 켜질 수 있는 안내 창(24시간 도달, 오류)은 화면이 보일 때만 그린다 (#919)
+    val isScreenStarted = isScreenStarted()
 
     LaunchedEffect(Unit) {
         viewModel.event.collect { event ->
@@ -340,7 +343,8 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
             )
         }
         // 24시간 도달 안내 (#623) — 앱 밖에서 도달했어도 돌아왔을 때 볼 수 있게 닫을 때까지 유지
-        if (uiState.isTimeLimitNoticeShown) {
+        // 앱 밖에서 도달하면 창은 돌아왔을 때 만든다 (#919)
+        if (uiState.isTimeLimitNoticeShown && isScreenStarted) {
             ConfirmDialog(
                 text = TIME_LIMIT_TITLE,
                 semiText = TIME_LIMIT_MESSAGE,
@@ -355,7 +359,8 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
     if (uiState.isLoading)
         LoadingDialog()
 
-    if (uiState.error != null)
+    // 오류 안내는 앱 밖에서도 켜질 수 있어(공부 중 7일 경과, 종료 저장 중 나간 뒤의 거부·실패) 24시간 안내와 같이 처리한다 (#919)
+    if (uiState.error != null && isScreenStarted)
         ConfirmDialog(
             text = "${uiState.error}",
             semiText = "메인 화면으로 이동해요.",

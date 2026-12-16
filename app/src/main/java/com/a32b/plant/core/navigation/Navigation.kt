@@ -22,8 +22,10 @@ import com.a32b.plant.presentation.feedback.ui.ImprovementSuggestionScreen
 import com.a32b.plant.presentation.home.ui.HomeScreen
 import com.a32b.plant.presentation.mypage.ui.AccountManageScreen
 import com.a32b.plant.presentation.mypage.ui.BlockedUsersScreen
+import com.a32b.plant.presentation.mypage.ui.FeedbackMenuScreen
 import com.a32b.plant.presentation.mypage.ui.MyPageScreen
 import com.a32b.plant.presentation.mypage.ui.OpenSourceLicenseScreen
+import com.a32b.plant.presentation.mypage.ui.TermsAndPoliciesScreen
 import com.a32b.plant.presentation.pot.ui.NewBornTreeScreen
 import com.a32b.plant.presentation.pot.ui.PotListScreen
 import com.a32b.plant.presentation.report.ReportScreen
@@ -81,6 +83,8 @@ fun PlantAppNavigation(navController: NavHostController, viewModel: SplashViewMo
                 )
             }
             composable<Routes.Mypage> { MyPageScreen(navController) }
+            composable<Routes.FeedbackMenu> { FeedbackMenuScreen(navController) }
+            composable<Routes.TermsAndPolicies> { TermsAndPoliciesScreen(navController) }
             composable<Routes.AccountManage> { AccountManageScreen(navController) }
             composable<Routes.OpenSourceLicense> { OpenSourceLicenseScreen(navController) }
             composable<Routes.BlockedUsers> { BlockedUsersScreen(navController) }

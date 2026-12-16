@@ -1,7 +1,7 @@
 # Firestore 백업·복원 절차
 
 > 운영 Firestore(`plant-82b09`의 `(default)` 데이터베이스)를 실수로 지우거나 잘못 바꿨을 때 되살리는 방법 (#663).
-> Firebase 프로젝트가 `plant-82b09` 하나뿐이라 **이 프로젝트가 곧 운영 환경**이다. 아래 명령은 모두 실제 데이터에 적용된다.
+> **`plant-82b09`가 운영 환경**이다 (개발 프로젝트 `plant-dev-9df02`는 debug 빌드용, [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md)). 아래 명령은 모두 실제 데이터에 적용된다.
 >
 > ⚠️ 복원은 **기존 DB를 덮어쓰지 않고 새 데이터베이스를 만든다.** 되살린 데이터는 새 DB에서 필요한 컬렉션이나 문서만 `(default)`로 다시 옮긴다.
 
@@ -62,7 +62,7 @@ DB 크기별 월 추정 (백업 + PITR만, 원래 저장 요금 제외):
 | `gcloud` (Google Cloud CLI) | 컬렉션 옮기기 (내보내기·가져오기) | PC에 설치하지 않아도 [Cloud Shell](https://shell.cloud.google.com/?project=plant-82b09)(브라우저)에 들어 있음 |
 | Node.js + `firebase-admin` | 문서 수 대조, 데이터 초기화 직전 `Tags` 개수 | Cloud Shell에 Node.js가 들어 있고, Cloud Shell에서는 로그인한 계정 권한으로 Admin SDK가 동작 |
 
-모든 명령에 `--project plant-82b09`를 붙인다. `.firebaserc`의 기본값도 `plant-82b09`이지만, 다른 폴더에서 실행할 때를 대비해 명시한다.
+모든 명령에 `--project plant-82b09`를 붙인다. firebase 명령을 이 레포 폴더에서 `--project` 없이 실행하면 `firebase use`로 고른 프로젝트, 고른 적이 없으면 `.firebaserc`의 기본값에 실행된다. 기본값은 #846이 들어간 브랜치에서 **개발 프로젝트**(`plant-dev-9df02`), 그 전 브랜치(예: release 머지 전의 main)에서 운영이다. 레포 밖(Cloud Shell 등 `.firebaserc`가 없는 폴더)에서 고른 프로젝트도 없으면 `No currently active project`로 실패한다 (CLI 코드의 문구, 실행으로는 확인하지 않음). `gcloud` 명령은 `.firebaserc`를 읽지 않으므로 `--project=plant-82b09`를 따로 붙인다 (버킷 주소로 대상이 정해지는 `gcloud storage rm`은 제외).
 
 ## 설정 확인
 
@@ -109,7 +109,7 @@ firebase firestore:databases:clone "projects/plant-82b09/databases/(default)" pr
 
 - 원본·대상 DB를 **전체 경로**(`projects/plant-82b09/databases/...`)로 적는다. `"(default)" restore-20261118`처럼 ID만 적으면 `Error parsing database name` 오류가 난다
 - `--snapshot-time`은 UTC로, 분 단위(초는 `00`)로 적는다. 한국 시간 14:30이면 `05:30:00Z`
-- `HTTP Error: 503, Deadline expired` 오류가 나면 `firebase firestore:databases:list`로 새 DB가 생기지 않았는지 확인하고 같은 명령을 다시 실행한다 (2026-11-18 테스트 때 첫 시도에서 이 오류가 났고, DB가 생기지 않아 다시 실행해서 성공했다)
+- `HTTP Error: 503, Deadline expired` 오류가 나면 `firebase firestore:databases:list --project plant-82b09`로 새 DB가 생기지 않았는지 확인하고 같은 명령을 다시 실행한다 (2026-11-18 테스트 때 첫 시도에서 이 오류가 났고, DB가 생기지 않아 다시 실행해서 성공했다)
 - "PITR 시작 시점"보다 이전, 또는 7일보다 오래된 시점은 지정할 수 없다
 
 ### 두 방법 공통

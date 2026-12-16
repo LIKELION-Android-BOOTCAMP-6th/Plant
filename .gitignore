@@ -15,6 +15,8 @@
 local.properties
 # 파이어베이스
 app/google-services.json
+# 빌드 타입별 설정 파일: debug는 개발 프로젝트, release는 운영 프로젝트 (#846)
+app/src/*/google-services.json
 /.idea
 
 # 릴리스 서명 키 (#621) — 비밀번호는 local.properties에만 둔다

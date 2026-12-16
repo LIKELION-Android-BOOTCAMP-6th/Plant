@@ -6,7 +6,7 @@
 - 도구: `functions/scripts/deleteAccountByEmail.js` — 앱 탈퇴(`deleteAccount`)와 같은 함수(`functions/accountDeletion.js`의 `deleteUserData`·`deleteAuthUser`)로 **같은 범위**를 지운다 (지우는 것·익명화하는 것은 계정 삭제 안내 3절과 같다)
 - 순서: 접수 → 본인 확인 가(메일 발신 인증, 안 되면 다의 확인 코드) → 대상 확인(dry-run, From 주소로) → 본인 확인 나(주소 검산) → (신고·제보 요청이 있으면 6절) → 실행 → 회신. From이 아닌 주소의 계정에 대한 요청은 dry-run 없이 3절 라
 
-> ⚠️ Firebase 프로젝트는 `plant-82b09` 하나뿐이고 이것이 운영 환경이다. 스크립트는 실제 계정과 데이터를 지우며 되돌릴 수 없다 (복원은 `docs/FIRESTORE_BACKUP.md`의 백업뿐이고, 계정 하나만 되살리는 절차는 없다).
+> ⚠️ 운영 환경은 Firebase 프로젝트 `plant-82b09`다 (개발 프로젝트 `plant-dev-9df02`는 debug 빌드용, [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md)). 사용자 요청은 운영에서 처리한다. 스크립트는 실제 계정과 데이터를 지우며 되돌릴 수 없다 (복원은 `docs/FIRESTORE_BACKUP.md`의 백업뿐이고, 계정 하나만 되살리는 절차는 없다).
 
 ## 1. 준비 (처음 한 번)
 
@@ -16,7 +16,7 @@
 npm --prefix functions ci
 ```
 
-2. 서비스 계정 키를 받는다: Firebase 콘솔 > Settings > Service accounts 탭 > "Generate New Private Key" → "Generate Key" ([Admin SDK 설정](https://firebase.google.com/docs/admin/setup) 문서 기준. 한국어 화면의 메뉴 이름은 확인하지 않았다)
+2. 서비스 계정 키를 받는다: Firebase 콘솔(운영 프로젝트 `plant-82b09`) > Settings > Service accounts 탭 > "Generate New Private Key" → "Generate Key" ([Admin SDK 설정](https://firebase.google.com/docs/admin/setup) 문서 기준. 한국어 화면의 메뉴 이름은 확인하지 않았다)
    - 받은 JSON 파일은 **레포 밖**(예: 사용자 폴더의 별도 폴더)에 둔다. 레포 안에 두거나 커밋하지 않는다. 이 키로 Admin SDK가 운영 프로젝트의 Firebase 서버 API를 호출하며, 공식 문서도 서비스 계정 키는 매우 높은 보안 주의가 필요하다고 경고한다
    - 다 쓰고 나면 Google Cloud 콘솔에서 그 키를 삭제하고 파일도 지우는 것을 권장한다 (요청이 올 때마다 새로 받는다). 키를 삭제하는 메뉴 위치(IAM 및 관리자 > 서비스 계정 > 키 탭으로 보임)는 확인하지 않았다
    - 이 키로 운영에 접속해 스크립트를 실행해 본 적은 아직 없다 (에뮬레이터로만 확인)

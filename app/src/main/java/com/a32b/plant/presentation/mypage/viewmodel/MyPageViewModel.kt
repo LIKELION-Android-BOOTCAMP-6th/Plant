@@ -2,7 +2,6 @@ package com.a32b.plant.presentation.mypage.viewmodel
 
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.core.base.BaseViewModel
-import com.a32b.plant.core.util.LegalUrls
 import com.a32b.plant.core.util.TimeFormatter.formatToHoursMinutes
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.result.onFailure
@@ -45,7 +44,6 @@ data class MyPageUiState(
 
 sealed class MyPageEvent {
     object NavigateToSignIn : MyPageEvent()// 로그인화면 보내기용 ************
-    data class OpenUrl(val url: String) : MyPageEvent()
     data class ShowToast(val message: String, val isLong: Boolean) : MyPageEvent()
 }
 
@@ -191,18 +189,6 @@ class MyPageViewModel @Inject constructor(
         viewModelScope.launch {
             signOutUseCase.invokeWithTokenClear()
             _eventChannel.send(MyPageEvent.NavigateToSignIn)
-        }
-    }
-
-    fun onPrivacyPolicyClick() {
-        viewModelScope.launch {
-            _eventChannel.send(MyPageEvent.OpenUrl(LegalUrls.PRIVACY_POLICY))
-        }
-    }
-
-    fun onTermsOfServiceClick() {
-        viewModelScope.launch {
-            _eventChannel.send(MyPageEvent.OpenUrl(LegalUrls.TERMS_OF_SERVICE))
         }
     }
 }
