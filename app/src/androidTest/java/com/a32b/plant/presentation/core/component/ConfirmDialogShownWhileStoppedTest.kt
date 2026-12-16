@@ -38,8 +38,9 @@ import org.junit.runner.RunWith
  * 학습 화면의 24시간 도달 안내가 이 경우다 — 앱 밖에서 24시간에 도달하면 안내 상태가 켜지고, 알림을 눌러 돌아온다.
  * 학습 화면과 같이 [isScreenStarted]로 감싸, 창이 화면이 보이는 동안에만 만들어지는지와 돌아온 뒤 창 크기가 있는지를 본다.
  *
- * Compose 테스트 규칙(createAndroidComposeRule)을 쓰지 않는다 — 규칙은 recomposition을 테스트 시계로 돌려서,
- * 화면이 안 보이는 동안에는 상태를 바꿔도 다시 그리지 않는다. 실제 앱처럼 다시 그려지게 Activity에 직접 내용을 넣고,
+ * Compose 테스트 규칙(createAndroidComposeRule)을 쓰지 않는다 — 규칙을 쓰면 화면이 안 보이는 동안 상태를 바꿔도
+ * 다이얼로그가 만들어지지 않아, [isScreenStarted] 조건이 없어도 통과했다 (API 33 에뮬레이터에서 확인.
+ * 규칙이 recomposition을 테스트 시계로 돌리기 때문으로 보임, 미확인). 실제 앱처럼 다시 그려지게 Activity에 직접 내용을 넣고,
  * 다이얼로그 창은 [WindowInspector]로 찾는다 (API 29 이상).
  */
 @RunWith(AndroidJUnit4::class)
