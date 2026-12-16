@@ -303,7 +303,6 @@ class HomeViewModel @Inject constructor(
                 _userItem.value = user.item
 
                 selectedPotId.value = user.lastSelectedPotId
-                lastRequestedPotId = user.lastSelectedPotId
                 observeStudyingPots(user.uid)
                 // 로딩 해제는 첫 화분을 받은 뒤 loadActivePot 안에서 한다 (#487)
                 loadActivePot(uid = user.uid)
@@ -597,15 +596,12 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun scheduleSaveLastSelectedPot(potId: String) {
-        if (potId == lastRequestedPotId) return
         saveLastPotJob?.cancel()
         saveLastPotJob = viewModelScope.launch {
             delay(1_000L)
-            if (potId == lastRequestedPotId) return@launch
             safeRunCatching {
                 ensureCurrentUserUseCase { user ->
                     userRepository.updateLastSelectedPot(user.uid, potId)
-                    lastRequestedPotId = potId
                 }
             }.onFailure { e ->
                 Log.e("HomeViewModel", "대표 화분 저장 실패", e)
