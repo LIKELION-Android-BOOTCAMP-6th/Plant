@@ -21,6 +21,9 @@ object StudyingConstants {
     // 서버 정리 기준(functions/index.js STUDYING_STALE_MS)과 앱의 유령 숨김 기준(ObserveStudyingUsersUseCase.STALE_THRESHOLD_MS)은
     // 이 주기의 2배 이상으로 둔다 — 주기에 가깝거나 짧으면 갱신이 조금만 늦어도(네트워크 지연·잠깐 끊김) 공부 중인 사람이 지워지거나 숨겨진다
     const val STUDYING_USER_UPDATE_INTERVAL_MS = 10 * 60_000L
+    // 공부 중 App Check 토큰 발급 확인 주기 (#920) — 토큰이 유효하면 네트워크 요청 없이 끝난다
+    // 만료가 5분 안으로 남았을 때만 새로 발급하므로 Play Integrity 한도(앱 인스턴스당 분당 토큰 5개)와는 거리가 멀다
+    const val APP_CHECK_CHECK_INTERVAL_MS = 5 * 60_000L
     // 세션 하나에 기록할 수 있는 최대 학습 시간(StudyLog.MAX_STUDYING_TIME_MS)의 시간 단위 표시용 (#623)
     const val MAX_STUDYING_HOURS = StudyLog.MAX_STUDYING_TIME_MS / (60 * 60 * 1000L)
     // 최대 학습 시간에 도달해 타이머를 일시정지했을 때 안내 (#623) — 제목은 학습 화면 안내 창과 알림에 같이 쓴다
