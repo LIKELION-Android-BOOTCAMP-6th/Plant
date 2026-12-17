@@ -31,6 +31,13 @@ enum class PotType(
             .toInstant().toEpochMilli(),
     );
 
+    /**
+     * 그 시각에 상점에서 파는 종류인지 (#890). 기본 종류는 팔지 않는다.
+     * 서버 isPotTypeOnSale(functions/potTypes.js)과 같은 기준이다 (판매 마지막 시각까지 포함)
+     */
+    fun isOnSale(nowMillis: Long): Boolean =
+        price != null && (saleEndsAtMillis == null || nowMillis <= saleEndsAtMillis)
+
     companion object {
         /** 기본 종류 id (DEFAULT.id와 같은 값). 이동 경로 인자 기본값처럼 상수가 필요한 곳에서 쓴다 */
         const val DEFAULT_ID = "default"

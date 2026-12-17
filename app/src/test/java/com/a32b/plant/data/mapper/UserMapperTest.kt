@@ -60,6 +60,14 @@ class UserMapperTest {
     }
 
     @Test
+    fun dailyGoldClaimedDateIsReadButNeverSaved() {
+        // 받은 날은 서버(claimDailyGold)만 쓴다. 회원가입 규칙은 없음·null만 받는다 (#890)
+        assertEquals("2026-12-18", UserDto(dailyGoldClaimedDate = "2026-12-18").toDomain().dailyGoldClaimedDate)
+        assertNull(UserDto().toDomain().dailyGoldClaimedDate)
+        assertNull(User.create().copy(dailyGoldClaimedDate = "2026-12-18").toDto().dailyGoldClaimedDate)
+    }
+
+    @Test
     fun updatedUserUnlockedProfileLevelIsPreservedWhenSaved() {
         val dto = User.create().copy(unlockedProfileLevel = 3).toDto()
 

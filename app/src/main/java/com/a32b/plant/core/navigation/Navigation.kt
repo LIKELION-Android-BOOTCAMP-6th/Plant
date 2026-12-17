@@ -20,6 +20,7 @@ import com.a32b.plant.presentation.community.ui.CommunityPostScreen
 import com.a32b.plant.presentation.feedback.ui.BugReportScreen
 import com.a32b.plant.presentation.feedback.ui.ImprovementSuggestionScreen
 import com.a32b.plant.presentation.home.ui.HomeScreen
+import com.a32b.plant.presentation.shop.ui.ShopScreen
 import com.a32b.plant.presentation.mypage.ui.AccountManageScreen
 import com.a32b.plant.presentation.mypage.ui.BlockedUsersScreen
 import com.a32b.plant.presentation.mypage.ui.FeedbackMenuScreen
@@ -110,6 +111,7 @@ fun PlantAppNavigation(navController: NavHostController, viewModel: SplashViewMo
             composable<Routes.CommunityActivity> { CommunityActivityScreen(navController) }
             composable<Routes.BugReport> { BugReportScreen(navController) }
             composable<Routes.ImprovementSuggestion> { ImprovementSuggestionScreen(navController) }
+            composable<Routes.Shop> { ShopScreen(navController) }
         }
     }
 }

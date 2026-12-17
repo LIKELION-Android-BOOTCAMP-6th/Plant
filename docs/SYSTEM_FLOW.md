@@ -307,12 +307,18 @@ SplashViewModel.checkAuthLogin()
 │   ├─ 같은 requestId 재시도 → 다시 추첨하지 않고 이전 결과 반환            │
 │   └─ 뽑힌 목록 응답 → UI에 드롭 결과 표시 (온라인 전용)                   │
 │                                                                       │
-│   상점 구매                                                            │
-│   ├─ Gold 잔액 확인 → Firestore Transaction으로 Gold 차감 + 아이템 증가   │
-│   │                                                                   │
+│   상점 (홈 상단 상점 아이콘 → ShopScreen, #890)                          │
+│   ├─ [구매] → PurchaseShopProductUseCase → Callable purchaseShopItem    │
+│   ├─ 서버 Transaction: 잔액·9,999개 상한·가진 종류·판매 기간 확인         │
+│   │   → Gold 차감 + 재료 증가 / ownedPotTypes 추가                       │
+│   │   + shopPurchases/{requestId}에 기록 (같은 requestId는 한 번만)      │
+│   ├─ [매일 100골드] → Callable claimDailyGold (KST 하루 1번, 서버 날짜)  │
+│   └─ 골드·보유 수는 유저 문서 구독으로 화면에 반영 (온라인 전용)           │
+│                                                                       │
 │   Gold 수급 경로:                                                      │
 │   ├─ 보너스박스 드롭                                                    │
 │   ├─ 출석체크 보상                                                      │
+│   ├─ 상점 매일 골드 (#890)                                              │
 │   └─ 목표 달성 보상 (기획 미정)                                          │
 │                                                                       │
 │   ※ 티어별 보상표, 확률, 가격표 등 상세는 PRD 참조                         │

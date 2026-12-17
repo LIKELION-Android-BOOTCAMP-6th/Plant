@@ -35,6 +35,7 @@ function appNewUser(overrides = {}) {
     unlockedProfileLevel: 0,
     ownedPotTypes: null,
     unlockedProfileLevels: null,
+    dailyGoldClaimedDate: null,
     ...overrides,
   };
 }
@@ -198,6 +199,20 @@ describe("보상·재화·학습 시간 잠금 (#532)", () => {
       await assertFails(setDoc(bobRef(), appNewUser({unlockedProfileLevels: {cactus1: 1}})));
       await assertFails(setDoc(bobRef(), appNewUser({unlockedProfileLevels: {cactus1: 0}})));
       await assertFails(setDoc(bobRef(), appNewUser({ownedPotTypes: "xmas1"})));
+    });
+
+    it("매일 골드 받은 날은 없음·null로만 만들 수 있고 앱이 바꿀 수 없다 (#890)", async () => {
+      const {dailyGoldClaimedDate, ...withoutClaimedDate} = appNewUser();
+      assert.strictEqual(dailyGoldClaimedDate, null);
+      await assertSucceeds(setDoc(bobRef(), withoutClaimedDate));
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await deleteDoc(doc(context.firestore(), "users", BOB));
+      });
+      await assertFails(setDoc(bobRef(), appNewUser({dailyGoldClaimedDate: "2026-12-18"})));
+
+      // 받은 날을 지우거나 예전 날로 바꾸면 같은 날 다시 받을 수 있으므로 앱 수정은 거부한다
+      await assertFails(updateDoc(aliceRef(), {dailyGoldClaimedDate: "2000-01-01"}));
+      await assertFails(updateDoc(aliceRef(), {dailyGoldClaimedDate: deleteField()}));
     });
 
     it("아이템·출석 값의 형식이 다르거나 모르는 키가 있으면 만들 수 없다", async () => {

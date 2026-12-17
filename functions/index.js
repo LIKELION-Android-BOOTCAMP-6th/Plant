@@ -40,6 +40,14 @@ const {
 } = require("./calculations");
 // 화분 종류 표·판별 (#889)
 const {profileUnlockTarget} = require("./potTypes");
+// 상점 구매·매일 골드 판정 (#890)
+const {
+  DAILY_GOLD_AMOUNT,
+  DAILY_GOLD_STATUS,
+  decideDailyGold,
+  decideShopPurchase,
+  parseShopPurchaseRequest,
+} = require("./shop");
 // 탈퇴 데이터 삭제는 운영자용 스크립트(scripts/deleteAccountByEmail.js)도 쓰도록 따로 뺐다 (#778)
 const {deleteAuthUser, deleteUserData} = require("./accountDeletion");
 // 학습 보상 지급·보정은 기준 시각을 넣어 테스트하려고 따로 뺐다 (#609)
@@ -428,6 +436,145 @@ exports.checkAttendance = onCall(CALLABLE_OPTIONS, async (request) => {
     // 원인은 로그로만 남긴다 (내부 정보 노출 방지)
     logger.error("출석 처리 실패", error, {uid: request.auth.uid});
     throw new HttpsError("internal", "출석 처리 실패");
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 상점 구매 (#890)
+// ---------------------------------------------------------------------------
+// 보안 규칙상 앱은 골드·재료·ownedPotTypes를 바꿀 수 없으므로 이 함수가 구매를 처리한다.
+// - 온라인 전용: 오프라인에서는 호출이 실패하고 앱이 네트워크 안내를 보여준다
+// - 한 트랜잭션에서 잔액·보유 상한·가진 종류·판매 기간 확인 → 골드 차감 → 재료 증가/종류 해금 → 기록 저장을 한다
+//   판정과 저장할 값 계산은 shop.js의 decideShopPurchase
+// - 멱등: 처리한 요청을 users/{uid}/shopPurchases/{requestId}에 저장한다.
+//   같은 requestId로 다시 호출하면
+//   (응답을 받지 못해 앱이 재시도) 다시 차감하지 않고 저장된 결과를 돌려준다 (openBonusBoxes와 같은 방식)
+//   shopPurchases는 보안 규칙에 match가 없어 앱이 읽거나 쓸 수 없다 (Admin SDK만 사용)
+//   회원탈퇴 시 deleteUserData의 recursiveDelete(users/{uid})가 함께 지운다
+// - 거절(골드 부족·상한·이미 가짐·판매 기간 밖)은 기록하지 않는다 → 같은 requestId로 다시 불러도 다시 판정한다
+// - 가격·판매 기간은 서버 값(shop.js SHOP_ITEMS, potTypes.js POT_TYPES)이 기준이다
+
+/**
+ * 구매를 처리한다. 같은 requestId는 한 번만 처리한다.
+ * @param {string} uid
+ * @param {{kind: string, id: string, quantity: number, requestId: string}}
+ *   purchase parseShopPurchaseRequest 결과
+ * @param {number} nowMs 서버 시각(ms)
+ * @return {Promise<{kind: string, id: string, quantity: number, cost: number}>}
+ */
+async function purchaseShopItem(uid, purchase, nowMs) {
+  const userRef = db.collection("users").doc(uid);
+  const purchaseRef = userRef.collection("shopPurchases")
+      .doc(purchase.requestId);
+
+  return db.runTransaction(async (transaction) => {
+    const [purchaseSnapshot, userSnapshot] = await Promise.all([
+      transaction.get(purchaseRef),
+      transaction.get(userRef),
+    ]);
+    if (purchaseSnapshot.exists) {
+      logger.info("이미 처리된 상점 구매 요청",
+          {uid, requestId: purchase.requestId});
+      const saved = purchaseSnapshot.data();
+      return {
+        kind: saved.kind,
+        id: saved.id,
+        quantity: saved.quantity,
+        cost: saved.cost,
+      };
+    }
+    if (!userSnapshot.exists) {
+      throw new HttpsError("not-found", "사용자 정보를 찾을 수 없어요.");
+    }
+
+    const decision =
+        decideShopPurchase(userSnapshot.data(), purchase, nowMs);
+    if (decision.rejection) {
+      throw new HttpsError(decision.rejection.code, decision.rejection.message);
+    }
+    const result = {
+      kind: purchase.kind,
+      id: purchase.id,
+      quantity: purchase.quantity,
+      cost: decision.cost,
+    };
+    transaction.update(userRef, decision.updates);
+    transaction.set(purchaseRef, {
+      ...result,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return result;
+  });
+}
+
+exports.purchaseShopItem = onCall(CALLABLE_OPTIONS, async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+  }
+  const purchase = parseShopPurchaseRequest(request.data);
+  if (purchase === null) {
+    throw new HttpsError("invalid-argument", "잘못된 요청이에요.");
+  }
+
+  try {
+    return await purchaseShopItem(request.auth.uid, purchase, Date.now());
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    // 원인은 로그로만 남긴다 (내부 정보 노출 방지)
+    logger.error("상점 구매 실패", error, {uid: request.auth.uid});
+    throw new HttpsError("internal", "상점 구매 실패");
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 매일 골드 받기 (#890)
+// ---------------------------------------------------------------------------
+// 상점의 "눌러서 100골드 받기". 하루(KST) 한 번 서버 시각 기준으로 지급한다 (출석 #531과 같은 날짜 기준)
+// - 받은 날을 users.dailyGoldClaimedDate("yyyy-MM-dd", KST)에 저장한다.
+//   앱은 쓸 수 없다 (서버만 씀)
+// - 한 트랜잭션에서 확인 → 지급을 한다 → 연타·재시도·응답 유실 후 재요청에도 하루 1번만 지급
+// - 이미 받은 경우는 오류가 아니라 결과(status: ALREADY_CLAIMED)로 돌려준다
+// - 나중에 광고 시청으로 바꿀 때는 AdMob 보상형 광고 서버 확인(SSV)이 필요하다 (이슈 #890)
+
+/**
+ * 오늘 골드를 지급한다. 하루에 여러 번 호출해도 1번만 지급된다.
+ * @param {string} uid
+ * @param {number} nowMs 서버 시각(ms)
+ * @return {Promise<{status: string, amount: number}>}
+ */
+async function claimDailyGold(uid, nowMs) {
+  const userRef = db.collection("users").doc(uid);
+
+  return db.runTransaction(async (transaction) => {
+    const userSnapshot = await transaction.get(userRef);
+    if (!userSnapshot.exists) {
+      throw new HttpsError("not-found", "사용자 정보를 찾을 수 없어요.");
+    }
+    const {status, todayKey} =
+        decideDailyGold(userSnapshot.get("dailyGoldClaimedDate"), nowMs);
+    if (status !== DAILY_GOLD_STATUS.SUCCESS) {
+      return {status, amount: 0};
+    }
+    transaction.update(userRef, {
+      gold: FieldValue.increment(DAILY_GOLD_AMOUNT),
+      dailyGoldClaimedDate: todayKey,
+    });
+    return {status, amount: DAILY_GOLD_AMOUNT};
+  });
+}
+
+exports.claimDailyGold = onCall(CALLABLE_OPTIONS, async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+  }
+
+  try {
+    return await claimDailyGold(request.auth.uid, Date.now());
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    // 원인은 로그로만 남긴다 (내부 정보 노출 방지)
+    logger.error("매일 골드 지급 실패", error, {uid: request.auth.uid});
+    throw new HttpsError("internal", "매일 골드 지급 실패");
   }
 });
 
