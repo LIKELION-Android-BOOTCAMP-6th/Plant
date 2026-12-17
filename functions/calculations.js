@@ -90,7 +90,7 @@ function computeStudyReward(studyingTime) {
  * @param {Object[]} drops BONUS_BOX_DROP_TABLE의 항목 목록
  * @param {number} openedCount
  * @return {{items: Object<string, number>, gold: number}}
- *   예: {items: {box: -2, heart: 1}, gold: 600}
+ *   예: {items: {box: -3, heart: 1}, gold: 600}
  */
 function computeBonusBoxDeltas(drops, openedCount) {
   const itemCounts = {box: -openedCount};
