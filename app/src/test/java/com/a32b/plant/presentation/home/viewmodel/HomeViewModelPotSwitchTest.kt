@@ -27,10 +27,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -43,7 +45,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelPotSwitchTest {
 
-    private val dispatcher = UnconfinedTestDispatcher()
+    private val dispatcher = StandardTestDispatcher()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -110,6 +112,7 @@ class HomeViewModelPotSwitchTest {
 
         env.viewModel.confirmPotChange(potB)
         advanceTimeBy(999L)
+        runCurrent()
 
         assertTrue(env.users.savedLastPotIds.isEmpty())
     }
@@ -120,8 +123,11 @@ class HomeViewModelPotSwitchTest {
 
         env.viewModel.confirmPotChange(potB)
         advanceTimeBy(400L)
+        runCurrent()
+
         env.viewModel.confirmPotChange(potA)
         advanceTimeBy(1_000L)
+        runCurrent()
 
         assertEquals(listOf("pot-a"), env.users.savedLastPotIds)
     }
@@ -132,8 +138,11 @@ class HomeViewModelPotSwitchTest {
 
         env.viewModel.confirmPotChange(potB)
         advanceTimeBy(1_000L)
+        runCurrent()
+
         env.viewModel.confirmPotChange(potC)
         advanceTimeBy(1_000L)
+        runCurrent()
 
         assertEquals(listOf("pot-b", "pot-c"), env.users.savedLastPotIds)
     }
