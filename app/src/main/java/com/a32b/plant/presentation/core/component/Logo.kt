@@ -19,7 +19,7 @@ import com.a32b.plant.R
  * logo_plant.png는 위에 스톱워치 꼭지가 있어, 원 부분의 중심이 이미지 중심보다 아래에 있다 (#680)
  * 500px 이미지에서 원이 가장 넓은 줄(폭 340px)이 258~301px → 원 중심 약 280px, 이미지 중심 250px보다 30px(6%) 아래
  * (Pillow로 알파 채널 128 초과 픽셀의 줄별 폭을 재서 확인)
- * PNG는 화분 이미지 매핑 기본값(PlantLevelExt)으로도 쓰이므로 파일은 그대로 두고, 여기서만 위로 옮긴다
+ * PNG는 다른 곳에서도 쓸 수 있으므로 파일은 그대로 두고, 여기서만 위로 옮긴다
  */
 private const val LOGO_CIRCLE_CENTER_OFFSET_RATIO = 0.06f
 

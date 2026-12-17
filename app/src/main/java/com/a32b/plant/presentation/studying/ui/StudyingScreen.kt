@@ -153,6 +153,7 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                         time = event.time,
                         potId = event.potId,
                         level = uiState.level,
+                        potType = uiState.potType,
                         sessionId = event.sessionId,
                         isSavePending = event.isSavePending
                     )){

@@ -1,5 +1,8 @@
 package com.a32b.plant.presentation.studying.ui
 
+import com.a32b.plant.domain.model.PotImage
+import com.a32b.plant.domain.type.PotType
+import com.a32b.plant.presentation.core.component.PotGrowthImage
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -60,7 +63,6 @@ import com.a32b.plant.presentation.core.component.ConfettiOverlay
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingDialog
-import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.StudyGoalItem
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.core.extension.showToast
@@ -73,7 +75,7 @@ fun StudyResultScreen(navController: NavController, viewModel: StudyResultViewMo
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val capture = captureBitmap {
-        StudyResultContent(uiState.timestamp, uiState.tag, uiState.title, uiState.log, uiState.completed, uiState.level, uiState.time, reward = null, scrollable = false)
+        StudyResultContent(uiState.timestamp, uiState.tag, uiState.title, uiState.log, uiState.completed, uiState.level, uiState.time, reward = null, scrollable = false, potType = uiState.potType)
     }
     var showConfetti by remember { mutableStateOf(true) }
 
@@ -112,7 +114,7 @@ fun StudyResultScreen(navController: NavController, viewModel: StudyResultViewMo
                         }
                     }
 
-                    StudyResultContent(uiState.timestamp, uiState.tag, uiState.title, uiState.log, uiState.completed, uiState.level, uiState.time, uiState.reward)
+                    StudyResultContent(uiState.timestamp, uiState.tag, uiState.title, uiState.log, uiState.completed, uiState.level, uiState.time, uiState.reward, potType = uiState.potType)
 
                 }
 
@@ -146,7 +148,9 @@ fun StudyResultContent(
     level: String,
     time: Long,
     reward: StudyRewardUi?,
-    scrollable: Boolean = true
+    scrollable: Boolean = true,
+    // 화분 종류 (#889). 공유 이미지에도 같은 그림이 들어간다
+    potType: PotType = PotType.DEFAULT
 ) {
     val screenModifier = if (scrollable) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
     val scrollState = rememberScrollState()
@@ -192,7 +196,7 @@ fun StudyResultContent(
 
                     Spacer(modifier = Modifier.height(16.dp))
                     // 화분 이미지는 Lv6까지 담느라 화분 폭이 영역의 약 41%라서, 영역을 키워 화분이 작아 보이지 않게 함
-                    ProfileImage(level, 200)
+                    PotGrowthImage(potType = potType, level = PotImage.parse(level).level, size = 200)
                     Spacer(modifier = Modifier.height(16.dp))
 
                     // 카드 안쪽 폭보다 길면 한 줄에 들어가는 크기까지만 줄임 (최대 displayMedium 크기, #673)

@@ -9,16 +9,25 @@ import com.a32b.plant.domain.model.Tag
 import com.a32b.plant.domain.repository.PotRepository
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
+import com.a32b.plant.domain.type.PotType
+import com.a32b.plant.domain.usecase.pot.ObserveSelectablePotTypesUseCase
 import com.a32b.plant.domain.util.PotNameRule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class NewBornTreeViewModel @Inject constructor(private val potRepository: PotRepository) : BaseViewModel() {
+class NewBornTreeViewModel @Inject constructor(
+    private val potRepository: PotRepository,
+    observeSelectablePotTypesUseCase: ObserveSelectablePotTypesUseCase,
+) : BaseViewModel() {
 
     private val currentUid: String get() = CurrentUser.uid
 
@@ -32,6 +41,23 @@ class NewBornTreeViewModel @Inject constructor(private val potRepository: PotRep
 
     private val _errorMessage = MutableStateFlow<String>("")
     val errorMessage = _errorMessage.asStateFlow()
+
+    //3. 화분 종류 (#889): 기본 + 산 종류 중에서 고른다
+    val selectablePotTypes: StateFlow<List<PotType>> = observeSelectablePotTypesUseCase()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, listOf(PotType.DEFAULT))
+
+    private val _pickedPotType = MutableStateFlow(PotType.DEFAULT)
+
+    /** 고른 종류. 고를 수 있는 목록에서 빠지면(목록 갱신 등) 기본 종류로 돌아간다 */
+    val selectedPotType: StateFlow<PotType> = combine(_pickedPotType, selectablePotTypes) { picked, selectable ->
+        if (picked in selectable) picked else PotType.DEFAULT
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PotType.DEFAULT)
+
+    fun selectPotType(type: PotType) {
+        // 저장 중에는 바꾸지 않는다 (저장에 쓴 종류와 화면이 달라지지 않게)
+        if (_isUploading.value) return
+        _pickedPotType.value = type
+    }
 
     init {
         fetchTags()
@@ -66,7 +92,7 @@ class NewBornTreeViewModel @Inject constructor(private val potRepository: PotRep
         _isUploading.value = true
         viewModelScope.launch {
             // 이름 변경과 같은 규칙으로 앞뒤 공백을 지운 뒤 저장 (#563)
-            val result = potRepository.addPot(currentUid, tag, PotNameRule.normalize(name))
+            val result = potRepository.addPot(currentUid, tag, PotNameRule.normalize(name), selectedPotType.value)
             _isUploading.value = false
 
             result.onSuccess { saveResult ->

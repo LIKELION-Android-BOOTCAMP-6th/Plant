@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.studying.viewmodel
 
+import com.a32b.plant.domain.type.PotType
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
@@ -63,6 +64,8 @@ data class StudyingUiState(
     val tag: String,
     val title: String,
     val level: String,
+    // 화분 종류 id (#889). 결과 화면으로 그대로 넘긴다
+    val potType: String = PotType.DEFAULT_ID,
     val timer: Long = 0L,
     val isStudying: Boolean = false, //스톱워치 가동을 위한 공부중 여부 체크
     val buttonText: String = "일시정지",
@@ -130,7 +133,8 @@ class StudyingViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(StudyingUiState(
         tag = savedStateHandle["tagName"] ?: "",
         title = savedStateHandle["title"] ?: "",
-        level = savedStateHandle["level"] ?: ""
+        level = savedStateHandle["level"] ?: "",
+        potType = savedStateHandle["potType"] ?: PotType.DEFAULT_ID
         )
     )
     val uiState = _uiState.asStateFlow()

@@ -1,5 +1,6 @@
 package com.a32b.plant.data.source.remote.pot
 
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.data.model.PotDto
 import com.a32b.plant.data.model.StudyLogDto
 import com.a32b.plant.domain.model.Tag
@@ -11,7 +12,7 @@ import java.util.Date
 interface PotRemoteDataSource {
     fun getPots(uid: String): Flow<List<PotDto>>
     /** 화분 생성 쓰기를 시작하고, 서버 반영을 나타내는 Task를 돌려준다. (오프라인이면 Task가 끝나지 않음, #640) */
-    fun addPot(uid: String, tag: Tag, name: String): Task<Void>
+    fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Task<Void>
     suspend fun getPotsOnce(uid: String): GetPotsOnceResult
     suspend fun getTodayStudyLogs(uid: String, potId: String, startOfToday: Date): List<StudyLogDto>
 

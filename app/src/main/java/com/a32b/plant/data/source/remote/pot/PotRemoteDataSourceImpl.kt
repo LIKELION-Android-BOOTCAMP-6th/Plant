@@ -1,5 +1,6 @@
 package com.a32b.plant.data.source.remote.pot
 
+import com.a32b.plant.domain.type.PotType
 import android.util.Log
 import com.a32b.plant.data.firestore.getPreferringCache
 import com.a32b.plant.data.model.PotDto
@@ -53,7 +54,7 @@ class PotRemoteDataSourceImpl @Inject constructor(
 
     // 새로운 화분 추가 — 기다리지 않고 Task를 그대로 돌려준다 (기다리는 시간은 Repository가 정함, #640)
     // 문서 ID를 기기에서 만들므로 오프라인이어도 기기 캐시에 바로 반영된다
-    override fun addPot(uid: String, tag: Tag, name: String): Task<Void> {
+    override fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Task<Void> {
         val newDocRef = db.collection("users").document(uid).collection("pots").document()
         val newPotDto = PotDto(
             id = newDocRef.id,
@@ -64,7 +65,9 @@ class PotRemoteDataSourceImpl @Inject constructor(
             // createdAt = null, 자동으로 생성시에 서버 시간으로 채워짐
             createdAt = null,
             completedAt = null,
-            isCompleted = false
+            isCompleted = false,
+            // 기본 종류도 "default"로 적는다 (#889). 기본 외 종류는 산 종류만 보안 규칙이 받는다
+            potType = potType.id
         )
         return newDocRef.set(newPotDto)
     }

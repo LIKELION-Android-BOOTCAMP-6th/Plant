@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.pot.ui
 
+import com.a32b.plant.domain.type.PotType
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
@@ -54,6 +55,7 @@ class PotGridItemLayoutTest {
                                 potName = potName,
                                 tagName = tagName,
                                 potLevel = 3,
+                                potType = PotType.DEFAULT,
                                 totalStudyingTime = TIME_MILLIS,
                                 onClick = {}
                             )

@@ -1,5 +1,9 @@
 package com.a32b.plant.presentation.pot.viewmodel
 
+import com.a32b.plant.domain.type.PotType
+import com.a32b.plant.domain.model.User
+import com.a32b.plant.fake.FakeUserRepository
+import com.a32b.plant.domain.usecase.pot.ObserveSelectablePotTypesUseCase
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.di.CurrentUser
 import com.a32b.plant.di.UserModel
@@ -61,8 +65,70 @@ class NewBornTreeViewModelTest {
         assertEquals(listOf<String?>(null), notices)
     }
 
+    @Test
+    fun `산 종류가 없으면 기본 종류만 고를 수 있고 기본 종류로 만든다 (#889)`() = runPotTest { repository, viewModel ->
+        assertEquals(listOf(PotType.DEFAULT), viewModel.selectablePotTypes.value)
+
+        viewModel.createPot(TAG, "화분") {}
+        runCurrent()
+
+        assertEquals(listOf(PotType.DEFAULT), repository.addedPotTypes)
+    }
+
+    @Test
+    fun `산 종류를 골라 만들 수 있다 (#889)`() = runTypeTest(listOf("xmas1", "cactus1")) { repository, viewModel, _ ->
+        // PotType 순서(기본이 맨 앞)
+        assertEquals(listOf(PotType.DEFAULT, PotType.CACTUS1, PotType.XMAS1), viewModel.selectablePotTypes.value)
+
+        viewModel.selectPotType(PotType.XMAS1)
+        assertEquals(PotType.XMAS1, viewModel.selectedPotType.value)
+        viewModel.createPot(TAG, "트리") {}
+        runCurrent()
+
+        assertEquals(listOf(PotType.XMAS1), repository.addedPotTypes)
+    }
+
+    @Test
+    fun `앱이 모르는 종류 id는 목록에 넣지 않는다 (#889)`() = runTypeTest(listOf("cactus9", "sunflower1")) { _, viewModel, _ ->
+        assertEquals(listOf(PotType.DEFAULT, PotType.SUNFLOWER1), viewModel.selectablePotTypes.value)
+    }
+
+    @Test
+    fun `고른 종류가 목록에서 빠지면 기본 종류로 돌아간다 (#889)`() = runTypeTest(listOf("bamboo1")) { repository, viewModel, users ->
+        viewModel.selectPotType(PotType.BAMBOO1)
+        assertEquals(PotType.BAMBOO1, viewModel.selectedPotType.value)
+
+        users.currentUser.value = users.currentUser.value?.copy(ownedPotTypes = emptyList())
+        runCurrent()
+
+        assertEquals(PotType.DEFAULT, viewModel.selectedPotType.value)
+        viewModel.createPot(TAG, "화분") {}
+        runCurrent()
+        assertEquals(listOf(PotType.DEFAULT), repository.addedPotTypes)
+    }
+
+    @Test
+    fun `저장 중에는 종류를 바꿀 수 없다 (#889)`() = runTypeTest(listOf("cactus1")) { repository, viewModel, _ ->
+        val gate = CompletableDeferred<Unit>()
+        repository.addPotGate = gate
+
+        viewModel.createPot(TAG, "화분") {}
+        runCurrent()
+        viewModel.selectPotType(PotType.CACTUS1)
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(PotType.DEFAULT, viewModel.selectedPotType.value)
+        assertEquals(listOf(PotType.DEFAULT), repository.addedPotTypes)
+    }
+
     private fun runPotTest(
         block: suspend TestScope.(FakePotRepository, NewBornTreeViewModel) -> Unit
+    ) = runTypeTest(ownedPotTypes = emptyList()) { repository, viewModel, _ -> block(repository, viewModel) }
+
+    private fun runTypeTest(
+        ownedPotTypes: List<String>,
+        block: suspend TestScope.(FakePotRepository, NewBornTreeViewModel, FakeUserRepository) -> Unit
     ) = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         try {
@@ -73,10 +139,11 @@ class NewBornTreeViewModelTest {
                 tagsFlow = flowOf(listOf(TAG)),
                 addPotResult = Result.Success(SaveResult.Saved)
             )
-            val viewModel = NewBornTreeViewModel(repository)
-            runCurrent()   // 태그 구독
+            val users = FakeUserRepository(User.create().copy(uid = UID, ownedPotTypes = ownedPotTypes))
+            val viewModel = NewBornTreeViewModel(repository, ObserveSelectablePotTypesUseCase(users))
+            runCurrent()   // 태그·종류 구독
 
-            block(repository, viewModel)
+            block(repository, viewModel, users)
 
             viewModel.viewModelScope.cancel()
         } finally {

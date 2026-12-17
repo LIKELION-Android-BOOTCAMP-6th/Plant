@@ -26,5 +26,9 @@ data class PotDto(
     @get:PropertyName("lastStudiedAt") @set:PropertyName("lastStudiedAt")
     var lastStudiedAt: Timestamp? = null,
     @get:PropertyName("potLevel") @set:PropertyName("potLevel")
-    var potLevel: Int = 0
+    var potLevel: Int = 0,
+    // 화분 종류 id (#889). 없거나 "default"면 기본 화분 (배포된 1.0.2 이하 앱이 만든 화분은 필드가 없다)
+    // 새 화분은 항상 값을 넣는다. 만든 뒤에는 보안 규칙이 바꾸지 못하게 막는다
+    @get:PropertyName("potType") @set:PropertyName("potType")
+    var potType: String? = null
 )

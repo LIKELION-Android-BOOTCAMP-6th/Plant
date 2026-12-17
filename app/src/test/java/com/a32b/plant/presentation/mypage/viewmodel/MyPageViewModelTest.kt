@@ -227,7 +227,7 @@ class MyPageViewModelTest {
 
             viewModel.getImageLevelList()
 
-            assertEquals(listOf(0, 1, 2), viewModel.uiState.value.levelList)
+            assertEquals(listOf("0", "1", "2"), viewModel.uiState.value.levelList)
         } finally {
             Dispatchers.resetMain()
         }
@@ -242,12 +242,12 @@ class MyPageViewModelTest {
             val viewModel = createViewModel(users)
 
             viewModel.getImageLevelList()
-            assertEquals(listOf(0, 1, 2), viewModel.uiState.value.levelList)
+            assertEquals(listOf("0", "1", "2"), viewModel.uiState.value.levelList)
 
             users.currentUser.value = null
             viewModel.getImageLevelList()
 
-            assertEquals(listOf(0), viewModel.uiState.value.levelList)
+            assertEquals(listOf("0"), viewModel.uiState.value.levelList)
         } finally {
             Dispatchers.resetMain()
         }

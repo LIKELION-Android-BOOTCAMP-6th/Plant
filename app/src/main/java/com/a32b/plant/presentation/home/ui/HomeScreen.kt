@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.home.ui
 
+import com.a32b.plant.presentation.core.component.PotGrowthImage
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -90,7 +91,6 @@ import com.a32b.plant.domain.type.StudyingSessionStatus
 import com.a32b.plant.domain.usecase.item.OpenBonusBoxUseCase
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
-import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.getLogoImage
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.core.extension.showToast
@@ -262,7 +262,8 @@ fun HomeScreen(
                                         tagId = displayPot.tagId,
                                         tagName = displayPot.tagName,
                                         title = displayPot.name.ifEmpty { "공부 목표" },
-                                        level = "Lv.${displayPot.potLevel}"
+                                        level = "Lv.${displayPot.potLevel}",
+                                        potType = displayPot.potType.id
                                     ))
                             }
                         },
@@ -757,8 +758,9 @@ fun MainPlantCard(
                     // 간격 모드 최소 높이: 40dp면 화분 폭이 약 16dp밖에 안 돼 70dp(화분 폭 약 29dp)로 키운다 (#476)
                     // → 예전 Lv0 이미지(화분 폭 = 이미지의 약 72%)를 40dp 칸에 그렸을 때와 같은 폭을 기준으로 삼음
                     // → 대신 세로가 아주 짧은 화면에서는 그만큼(최대 30dp) 바깥 스크롤이 더 생긴다 (HomeBodyLayout 4번 참고)
-                    ProfileImage(
-                        level = "Lv.${displayPot.potLevel}",
+                    PotGrowthImage(
+                        potType = displayPot.potType,
+                        level = displayPot.potLevel,
                         size = 170,
                         modifier = Modifier
                             .shrinkableImageHeight(min = if (compact) 70.dp else 170.dp, max = 170.dp)

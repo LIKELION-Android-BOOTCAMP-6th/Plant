@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.mypage.ui
 
+import com.a32b.plant.domain.model.PotImage
 import android.widget.Toast
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -390,7 +391,28 @@ fun ProfileRow(
 // 프로필 편집 다이얼로그 화분 이미지 배치
 @Composable
 fun SetImages(
-    levelList: List<Int>,
+    levelList: List<String>,
+    selectedImageLevel: String,
+    onImageClick: (String) -> Unit
+) {
+    // 종류별로 묶어 보여 준다 (#889). 기본 화분만 있으면 예전처럼 종류 이름 없이 그린다
+    val groups = levelList.groupBy { PotImage.parse(it).type }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        groups.forEach { (type, levels) ->
+            if (groups.size > 1) {
+                Text(
+                    text = type.displayName,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+            SetImageRow(levels, selectedImageLevel, onImageClick)
+        }
+    }
+}
+
+@Composable
+private fun SetImageRow(
+    levelList: List<String>,
     selectedImageLevel: String,
     onImageClick: (String) -> Unit
 ) {
@@ -400,20 +422,21 @@ fun SetImages(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         maxItemsInEachRow = 3
     ) {
+        // level: 저장할 profileImg 값 ("3", "cactus1:2", #889)
         levelList.forEach { level ->
-            val removeTextResult = level.toString()
             Box(
                 modifier = Modifier
                     .size(60.dp)
                     .clip(CircleShape)
                     .border(
-                        width = if (selectedImageLevel == removeTextResult || selectedImageLevel == "lv.$removeTextResult") 5.dp else 0.dp,
+                        // 예전 형식("lv.3")으로 저장된 값도 같은 그림으로 표시한다
+                        width = if (selectedImageLevel == level || selectedImageLevel == "lv.$level") 5.dp else 0.dp,
                         color = MaterialTheme.colorScheme.primary,
                         shape = CircleShape
                     )
-                    .clickable { onImageClick(removeTextResult) }
+                    .clickable { onImageClick(level) }
             ) {
-                ProfileImage(level = removeTextResult, size = 60)
+                ProfileImage(level = level, size = 60)
             }
         }
     }
