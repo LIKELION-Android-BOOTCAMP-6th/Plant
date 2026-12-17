@@ -525,10 +525,12 @@ class HomeViewModel @Inject constructor(
         if (pot.id.isEmpty() || pot == Pot.EMPTY) return
 
         val isSamePot = pot.id == _displayPot.value.id
+        // 화분 목록이 다시 방출될 때도 이 화분을 고르도록 먼저 바꾼다 (#582)
         selectedPotId.value = pot.id
         _displayPot.value = pot
 
         if (!isSamePot) {
+            // 다른 화분이면 새 화분 조회가 끝나기 전에 이전 화분의 시간이 보이지 않도록 조회 중으로 돌린다 (#584)
             todayStudyTimeJob?.cancel()
             _todayStudyTime.value = null
         }
