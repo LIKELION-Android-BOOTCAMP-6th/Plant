@@ -5,6 +5,7 @@ import com.a32b.plant.domain.model.ReportPeriodData
 import com.a32b.plant.domain.model.ReportPotLogs
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.fake.FakeReportRepository
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -99,7 +100,8 @@ class GetReportCacheUseCasesTest {
                 completedAt = null,
                 isCompleted = false,
                 lastStudiedAt = null,
-                potLevel = 0
+                potLevel = 0,
+                potType = PotType.DEFAULT
             ),
             logs = listOf(
                 StudyLog(

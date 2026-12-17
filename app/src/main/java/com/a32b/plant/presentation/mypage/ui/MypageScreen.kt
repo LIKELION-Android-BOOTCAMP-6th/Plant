@@ -402,7 +402,7 @@ fun SetImages(
             if (groups.size > 1) {
                 Text(
                     text = type.displayName,
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
             SetImageRow(levels, selectedImageLevel, onImageClick)

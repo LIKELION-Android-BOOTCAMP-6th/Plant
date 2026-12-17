@@ -7,11 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZonedDateTime
 
-/** 화분 종류 표 (#889). 서버 functions/potTypes.js와 같은 값인지 확인한다 */
+/**
+ * 화분 종류 표 (#889). 설계 표(docs/POT_TYPES.md)와 같은 값인지 확인한다
+ * 서버 functions/potTypes.js와는 자동으로 비교하지 않는다. 값을 바꿀 때 손으로 함께 맞춘다
+ */
 class PotTypeTest {
 
     @Test
-    fun `종류 id와 가격은 서버 표와 같다`() {
+    fun `종류 id와 가격은 설계 표와 같다`() {
         assertEquals(
             mapOf("default" to null, "cactus1" to 3000, "sunflower1" to 3000, "bamboo1" to 3000, "xmas1" to 5000),
             PotType.entries.associate { it.id to it.price }

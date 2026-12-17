@@ -95,9 +95,9 @@ data class User(
     // 기본 화분의 프로필 해금 레벨
     val unlockedProfileLevel: Int,
     // 산 화분 종류 id 목록 (#889, 서버만 씀). 기본 종류는 들어 있지 않다
-    val ownedPotTypes: List<String> = emptyList(),
+    val ownedPotTypes: List<String>,
     // 기본 외 종류의 프로필 해금 레벨 (#889, 서버만 씀). 키가 없으면 0
-    val unlockedProfileLevels: Map<String, Int> = emptyMap()
+    val unlockedProfileLevels: Map<String, Int>
 ) {
     companion object{
         fun create() = User(
@@ -115,7 +115,9 @@ data class User(
             ),
             item = Item(0,0,0,0,0,0),
             activeSessionToken = null,
-            unlockedProfileLevel = 0
+            unlockedProfileLevel = 0,
+            ownedPotTypes = emptyList(),
+            unlockedProfileLevels = emptyMap()
         )
     }
 }

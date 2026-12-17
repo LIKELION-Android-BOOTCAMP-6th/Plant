@@ -310,9 +310,9 @@ private fun PotTypeSelector(
                     )
                     Text(
                         text = type.displayName,
-                        style = MaterialTheme.typography.labelMedium,
-                        textAlign = TextAlign.Center,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        // 고른 종류는 테두리로만 표시한다. 글자를 primary로 바꾸면 surfaceVariant 배경에서 잘 안 보인다 (다크 모드 확인)
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center
                     )
                 }
             }

@@ -18,7 +18,7 @@ data class Pot(
     val lastStudiedAt: Long?,
     val potLevel: Int,
     // 화분 종류 (#889). 옛 화분·앱이 모르는 종류는 기본 화분
-    val potType: PotType = PotType.DEFAULT,
+    val potType: PotType,
     ) {
 
     companion object {
@@ -32,7 +32,8 @@ data class Pot(
             completedAt = null,
             isCompleted = false,
             lastStudiedAt = null,
-            potLevel = 0
+            potLevel = 0,
+            potType = PotType.DEFAULT
         )
     }
 }

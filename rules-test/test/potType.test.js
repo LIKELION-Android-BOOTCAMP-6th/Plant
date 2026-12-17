@@ -6,7 +6,7 @@
 const {describe, it, before, after, beforeEach} = require("node:test");
 const assert = require("node:assert");
 const {assertFails, assertSucceeds} = require("@firebase/rules-unit-testing");
-const {arrayUnion, doc, getDoc, serverTimestamp, setDoc, updateDoc} = require("firebase/firestore");
+const {arrayUnion, deleteField, doc, getDoc, serverTimestamp, setDoc, updateDoc} = require("firebase/firestore");
 const {ALICE, createTestEnv, seed, levelUpBatch} = require("../helpers");
 
 const HOUR = 60 * 60 * 1000;
@@ -129,6 +129,16 @@ describe("화분 종류 (#889)", () => {
       await seedAlice({ownedPotTypes: ["cactus1", "xmas1"]});
       await assertFails(updateDoc(doc(asAlice(), "users", ALICE, "pots", "pot1"), {potType: "xmas1"}));
       await assertFails(updateDoc(doc(asAlice(), "users", ALICE, "pots", "pot1"), {potType: "default"}));
+    });
+
+    it("종류를 지우거나 종류 없이 문서를 덮어쓸 수 없다", async () => {
+      const potRef = doc(asAlice(), "users", ALICE, "pots", "pot1");
+      await assertFails(updateDoc(potRef, {potType: deleteField()}));
+      // 이미 있는 문서에 setDoc하면 수정이다. 다른 값은 그대로 두고 potType만 빠진 문서로 덮어쓴다
+      await assertFails(setDoc(potRef, {
+        name: "선인장 화분", potTotalStudyingTime: 10 * HOUR, potLevel: 0, isCompleted: false,
+      }));
+      assert.strictEqual((await readPot("pot1")).potType, "cactus1");
     });
 
     it("이름 변경·레벨업에 끼워 바꿀 수 없다", async () => {
