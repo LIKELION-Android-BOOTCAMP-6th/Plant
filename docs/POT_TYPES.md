@@ -93,12 +93,14 @@
 
 ## 앱
 
-- 종류 정의 한 곳: id, 이름, 가격, 한정 여부·판매 기간, 레벨별 그림
-- `profileImg` 만들기·해석 함수 한 곳. 지금 흩어진 곳(`ProfileImage.kt`, `MypageScreen.kt:404`의 `level.toString()`, `UpdateProfileUseCase`)이 이 함수를 쓴다
-- `PotDto.potType`, `UserDto.ownedPotTypes`·`unlockedProfileLevels` (가입 시 null)
-- 화분 그림 컴포넌트를 프로필 그림(`ProfileImage`)과 나눈다. 화분이 보이는 곳(홈 카드, 내 화분, 학습 결과, 새 화분)에 종류를 넘긴다
-- 프로필 후보: 기본 `0..unlockedProfileLevel` + 가진 종류마다 `0..unlockedProfileLevels[id]`
-- 새 화분 만들기: 기본 + 가진 종류 중에서 고른다
+- 종류 정의: `domain/type/PotType.kt` (id, 이름, 가격, 한정 여부·판매 기간). 레벨별 그림은 `presentation/core/extension/PotTypeExt.kt`의 `potResId`
+- `profileImg` 만들기·해석: `domain/model/PotImage.kt` (`toProfileImg`, `parse`). 프로필 그림을 그리는 곳은 모두 `ProfileImage`를 거쳐 이 함수로 읽는다
+- `PotDto.potType`(새 화분은 항상 씀, 기본은 `"default"`), `UserDto.ownedPotTypes`·`unlockedProfileLevels` (회원가입 때 null로 보냄)
+- 화분 그림은 `PotGrowthImage(potType, level)`, 프로필 그림은 `ProfileImage(profileImg)`로 나눴다. 화분이 보이는 곳(홈 카드, 내 화분, 학습 결과·공유 이미지, 새 화분)에 종류를 넘긴다
+  - 이동 경로 `Studying`·`StudyResult`에 `potType`(종류 id, 기본값 `"default"`)을 더했다. 기본값은 업데이트 전에 저장된 화면 상태를 복원할 때를 위한 것이다
+- 프로필 후보(`GetProfileImageLevelListUseCase`): 기본 `0..unlockedProfileLevel` + 가진 종류마다 `0..unlockedProfileLevels[id]`. 편집 창은 종류가 둘 이상이면 종류 이름으로 묶어 보여 준다
+- 새 화분 만들기(`ObserveSelectablePotTypesUseCase`): 기본 + 가진 종류 중에서 고른다. 가진 종류가 없으면 고르는 칸이 보이지 않는다(예전 화면 그대로)
+- 앱이 모르는 종류(앱보다 새 종류)는 화분·프로필 모두 기본 화분 그림으로 그리고, 고르는 목록에는 넣지 않는다
 
 ## 배포된 앱(1.0.2 이하)과의 호환
 
@@ -131,4 +133,4 @@
   - 차단 목록: 18자 `profileImg` 통과, 21자 거부
   - 유저 수정: `ownedPotTypes`·`unlockedProfileLevels`를 앱이 쓰면 거부
 - functions: 기본·종류 있는 화분·잘못된 `potType`의 해금 갱신 (`test/integration/unlockProfileLevel.test.js`), 종류 표·id 형식·판매 기간 (`test/unit/potTypes.test.js`)
-- 앱 단위 테스트: `profileImg` 만들기·해석 (옛 형식, 빈 값, 모르는 id, 형식 오류)
+- 앱 단위 테스트: `profileImg` 만들기·해석 (옛 형식, 빈 값, 모르는 id, 형식 오류, `PotImageTest`), 종류 표 (`PotTypeTest`), 변환 (`PotMapperTest`, `UserMapperTest`), 프로필 후보 (`GetProfileImageLevelListUseCaseTest`), 새 화분 종류 고르기 (`NewBornTreeViewModelTest`)
