@@ -1,5 +1,16 @@
 package com.a32b.plant.presentation.pot.ui
 
+import com.a32b.plant.presentation.core.extension.potResId
+import com.a32b.plant.domain.type.PotType
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,7 +46,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavController
-import com.a32b.plant.R
 import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.presentation.pot.viewmodel.NewBornTreeViewModel
 import androidx.compose.runtime.setValue
@@ -56,6 +66,8 @@ fun NewBornTreeScreen(navController: NavController,
     val context = LocalContext.current
     val tags by viewModel.dbTags.collectAsState()
     val isUploading by viewModel.isUploading.collectAsState()
+    val selectablePotTypes by viewModel.selectablePotTypes.collectAsState()
+    val selectedPotType by viewModel.selectedPotType.collectAsState()
 
     var selectedTag by remember { mutableStateOf<Tag?>(null) }
     var potName by remember {mutableStateOf("")}
@@ -140,12 +152,24 @@ fun NewBornTreeScreen(navController: NavController,
                         contentAlignment = Alignment.Center
                     ){
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            // 고른 종류의 lv0 그림 (#889)
                             Image(
-                                painter = painterResource(R.drawable.ic_pot_lv0),
+                                painter = painterResource(selectedPotType.potResId(0)),
                                 contentDescription = null,
                                 modifier = Modifier.size(170.dp)
                             )
                         }
+                    }
+                }
+                // 화분 종류 선택 (#889): 산 종류가 있을 때만 보인다 (기본 화분만 있으면 예전 화면 그대로)
+                if (selectablePotTypes.size > 1) {
+                    item {
+                        PotTypeSelector(
+                            types = selectablePotTypes,
+                            selected = selectedPotType,
+                            enabled = !isUploading,
+                            onSelect = viewModel::selectPotType
+                        )
                     }
                 }
                 // 태그 출력
@@ -239,4 +263,59 @@ fun checkEnable(selectedTag:Tag?, potName:String, isUploading: Boolean): Boolean
     }
     return false
 
+}
+
+/** 새 화분 종류 고르기 (#889). 종류마다 lv0 그림과 이름을 가로로 늘어놓는다 */
+@Composable
+private fun PotTypeSelector(
+    types: List<PotType>,
+    selected: PotType,
+    enabled: Boolean,
+    onSelect: (PotType) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+        Text(
+            "화분 종류", style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            types.forEach { type ->
+                val isSelected = type == selected
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .width(80.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(
+                            width = if (isSelected) 3.dp else 0.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            shape = MaterialTheme.shapes.medium
+                        )
+                        .selectable(
+                            selected = isSelected,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(type) }
+                        )
+                        .padding(vertical = 8.dp)
+                ) {
+                    Image(
+                        painter = painterResource(type.potResId(0)),
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp)
+                    )
+                    Text(
+                        text = type.displayName,
+                        // 고른 종류는 테두리로만 표시한다. 글자를 primary로 바꾸면 surfaceVariant 배경에서 잘 안 보인다 (다크 모드 확인)
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
 }

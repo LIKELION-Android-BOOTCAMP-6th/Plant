@@ -32,7 +32,8 @@ data class MyPageUiState(
     val nickname: String = "",
     val profileImg: String = "",
     val isUpdateSuccess: Boolean = false,
-    val levelList: List<Int> = emptyList(), // 프로필 편집 - 화분 이미지 띄우기 위해 쓰이는 레벨 리스트
+    // 프로필 편집 - 고를 수 있는 화분 그림. 값은 저장할 profileImg 문자열 ("3", "cactus1:2", #889)
+    val levelList: List<String> = emptyList(),
     val isDarkMode: Boolean = false,
     val isDarkModeUpdating: Boolean = false,
     val isLoading: Boolean = false,
@@ -98,14 +99,14 @@ class MyPageViewModel @Inject constructor(
         }
     }
 
-    // 저장된 해금 레벨까지 프로필 이미지 후보를 가져온다.
+    // 해금한 화분 그림(기본 + 산 종류)을 프로필 이미지 후보로 가져온다.
     fun getImageLevelList() {
         getProfileImageLevelListUseCase()
-            .onSuccess { levelList ->
-                _uiState.update { it.copy(levelList = levelList) }
+            .onSuccess { images ->
+                _uiState.update { it.copy(levelList = images.map { image -> image.toProfileImg() }) }
             }
             .onFailure {
-                _uiState.update { it.copy(levelList = listOf(0)) }
+                _uiState.update { it.copy(levelList = listOf("0")) }
             }
     }
 

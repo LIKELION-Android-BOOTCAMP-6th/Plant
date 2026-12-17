@@ -1,15 +1,17 @@
 ## 📐 데이터 모델
 
 > **최초 작성일**: 2026-09-09
-> **최종 수정일**: 2026-11-12
+> **최종 수정일**: 2026-12-17
 
 ### users
 ```
 users
 └── {uid}
     ├── nickname: String
-    ├── profileImg: String               ← 고른 프로필 이미지 레벨 "0"~"6" (숫자 문자열). 가입 시 ""(선택 전)로만 생성. 바꿀 때만 규칙 검사: "0"~"6"이고 unlockedProfileLevel(없으면 0) 이하 (#602). 예전 형식 "lv.N"은 화면에서 읽기만 함. 게시글·댓글·공부 중 표시에 복사된 값은 해금 레벨을 검사하지 않음 (공부 중 표시는 문자열인지만, 게시글·댓글은 검사 없음)
-    ├── unlockedProfileLevel: Int       ← 프로필 이미지 해금 최고 레벨 0~6. 가입 시 0, 필드가 없으면 0으로 읽음 (#475). 화분 레벨업 시 트리거(functions unlockProfileLevelOnPotLevelUp)가 min(max(기존 값, 새 레벨), 6)으로 갱신, 내려가지 않음 (#598). 앱은 수정 불가 (#532)
+    ├── profileImg: String               ← 고른 프로필 이미지. 기본 화분은 레벨 "0"~"6" (숫자 문자열), 다른 종류는 "<종류 id>:<0~6>" (예: "cactus1:3", #889). 가입 시 ""(선택 전)로만 생성. 바꿀 때만 규칙 검사: 기본은 unlockedProfileLevel(없으면 0) 이하 (#602), 다른 종류는 ownedPotTypes에 있고 unlockedProfileLevels[id](없으면 0) 이하. 예전 형식 "lv.N"은 화면에서 읽기만 함. 게시글·댓글·공부 중 표시·차단 목록에 복사된 값은 해금 레벨을 검사하지 않음 (공부 중 표시는 문자열인지만, 차단 목록은 20자 이하, 게시글·댓글은 검사 없음). 형식은 POT_TYPES.md
+    ├── unlockedProfileLevel: Int       ← 기본 화분의 프로필 이미지 해금 최고 레벨 0~6. 가입 시 0, 필드가 없으면 0으로 읽음 (#475). 기본 화분 레벨업 시 트리거(functions unlockProfileLevelOnPotLevelUp)가 min(max(기존 값, 새 레벨), 6)으로 갱신, 내려가지 않음 (#598). 앱은 수정 불가 (#532)
+    ├── unlockedProfileLevels: Map<String, Int>?  ← 기본 외 종류의 프로필 해금 최고 레벨 0~6 (키: 종류 id, 없는 키는 0). 그 종류 화분이 레벨업하면 같은 트리거가 같은 계산으로 갱신. 가입 시 null (배포된 1.0.2 이하 앱으로 가입했으면 필드 없음), 앱은 수정 불가 (#889)
+    ├── ownedPotTypes: List<String>?     ← 산 화분 종류 id (기본 종류 "default"는 넣지 않음, 없으면 빈 목록). 상점 구매 함수(#890)만 씀. 가입 시 null (배포된 1.0.2 이하 앱으로 가입했으면 필드 없음), 앱은 수정 불가 (#889)
     ├── lastSelectedPotId: String
     ├── isFirstLogin: Boolean?
     ├── totalStudyTime: Long             ← 학습 기록 저장 batch에서만 증가 (#453), 기록 삭제·화분 삭제 batch에서만 감소 (#455)
@@ -55,6 +57,7 @@ users
             ├── lastStudySessionId: String?   ← 마지막 저장 세션 ID (#453)
             ├── lastDeletedLogId: String?     ← 마지막으로 삭제한 기록 ID (학습 시간 차감 검증, #455)
             ├── potLevel: Int                 ← 0으로 생성, 레벨업 batch에서만 +1 (최대 6, 조건 표는 LevelUpCondition.kt, #456)
+            ├── potType: String?              ← 화분 종류 id. 없거나 "default"면 기본 화분. 생성 때만 정하고 바꿀 수 없음. 기본이 아니면 users.ownedPotTypes에 있어야 생성 가능 (#889, POT_TYPES.md)
             │
             └── logs                          ← 화분을 삭제하면 onPotDeleted 트리거가 함께 삭제 (#455)
                 └── {logId}                   ← 학습 세션 ID (같은 세션은 한 번만 저장, #453)

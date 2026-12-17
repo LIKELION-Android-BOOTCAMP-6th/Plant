@@ -1,5 +1,7 @@
 package com.a32b.plant.presentation.pot.ui
 
+import com.a32b.plant.domain.type.PotType
+import com.a32b.plant.presentation.core.component.PotGrowthImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,7 +26,6 @@ import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.type.PotSortType
 import com.a32b.plant.presentation.core.component.LoadableScreen
-import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TabTopBar
 import com.a32b.plant.presentation.pot.viewmodel.PotListViewModel
 import com.a32b.plant.presentation.theme.potCardName
@@ -126,6 +127,7 @@ fun PotListScreen(
                             potName = pot.name,
                             tagName = pot.tagName,
                             potLevel = pot.potLevel,
+                            potType = pot.potType,
                             totalStudyingTime = pot.potTotalStudyingTime,
                             onClick = dropUnlessStarted {
                                 navController.navigate(Routes.StudyPlanDetail(potId = pot.id))
@@ -143,6 +145,7 @@ fun PotGridItem(
     potName: String,
     tagName: String,
     potLevel: Int,
+    potType: PotType,
     totalStudyingTime: Long,
     onClick: () -> Unit
 ) {
@@ -166,8 +169,9 @@ fun PotGridItem(
                 // Lv6은 그림이 이미지 위아래 끝까지 차 있어 카드 윗변·레벨 글자와 붙지 않도록 여백을 둔다
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
             ) {
-                ProfileImage(
-                    level = "Lv.$potLevel",
+                PotGrowthImage(
+                    potType = potType,
+                    level = potLevel,
                     size = imageSize
                 )
                 Spacer(modifier = Modifier.height(4.dp))

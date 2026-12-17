@@ -1,5 +1,6 @@
 package com.a32b.plant.domain.repository
 
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.Tag
@@ -16,8 +17,9 @@ interface PotRepository {
     /**
      * 화분 생성 (#640). 오프라인이면 기기 캐시에 바로 반영되고 [SaveResult.Pending]을 반환한다
      * (연결되면 전송됨, 재전송 금지)
+     * [potType]은 기본 종류이거나 유저가 산 종류여야 한다 (아니면 보안 규칙이 거부, #889)
      */
-    suspend fun addPot(uid: String, tag: Tag, name: String): Result<SaveResult>
+    suspend fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Result<SaveResult>
     suspend fun getUserPotById(uid: String, potId: String): Pot?
     suspend fun updatePotName(uid: String, potId: String, newName: String): Result<SaveResult>
 

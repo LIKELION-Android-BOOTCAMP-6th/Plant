@@ -4,6 +4,7 @@ import com.a32b.plant.core.extension.toLong
 import com.a32b.plant.core.extension.toTimestamp
 import com.a32b.plant.data.model.PotDto
 import com.a32b.plant.domain.model.Pot
+import com.a32b.plant.domain.type.PotType
 
 fun PotDto.toDomain(): Pot = Pot(
     id = id,
@@ -15,7 +16,8 @@ fun PotDto.toDomain(): Pot = Pot(
     completedAt = completedAt.toLong(),
     isCompleted = isCompleted,
     lastStudiedAt = lastStudiedAt.toLong(),
-    potLevel = potLevel
+    potLevel = potLevel,
+    potType = PotType.fromId(potType)
 )
 
 fun Pot.toDto(): PotDto = PotDto(
@@ -28,5 +30,6 @@ fun Pot.toDto(): PotDto = PotDto(
     completedAt = if(isCompleted) completedAt.toTimestamp() else null,
     isCompleted = isCompleted,
     lastStudiedAt = lastStudiedAt.toTimestamp(),
-    potLevel = potLevel
+    potLevel = potLevel,
+    potType = potType.id
 )

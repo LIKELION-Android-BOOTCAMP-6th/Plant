@@ -1,5 +1,6 @@
 package com.a32b.plant.fake
 
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.StudyLog
@@ -31,6 +32,8 @@ class FakePotRepository(
 ) : PotRepository {
     /** addPot 호출 기록 (uid, tag, name) */
     val addedPots = mutableListOf<Triple<String, Tag, String>>()
+    /** addPot에 넘긴 화분 종류 (#889), addedPots와 같은 순서 */
+    val addedPotTypes = mutableListOf<PotType>()
 
     /** 넣으면 addPot이 게이트가 완료될 때까지 끝나지 않는다 (저장 대기 재현) */
     var addPotGate: CompletableDeferred<Unit>? = null
@@ -67,9 +70,10 @@ class FakePotRepository(
 
     override fun getPots(uid: String): Flow<List<Pot>> = pots ?: error("Unused")
     override fun getAvailableTags(): Flow<List<Tag>> = tagsFlow ?: error("Unused")
-    override suspend fun addPot(uid: String, tag: Tag, name: String): Result<SaveResult> {
+    override suspend fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Result<SaveResult> {
         val result = addPotResult ?: error("Unused")
         addedPots += Triple(uid, tag, name)
+        addedPotTypes += potType
         addPotGate?.await()
         return result
     }

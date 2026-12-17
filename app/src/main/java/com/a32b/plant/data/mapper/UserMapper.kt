@@ -43,7 +43,9 @@ fun UserDto.toDomain() : User = User(
     monthCheck = monthCheck.toDomain(),
     item = item.toDomain(),
     activeSessionToken = activeSessionToken,
-    unlockedProfileLevel = unlockedProfileLevel ?: 0
+    unlockedProfileLevel = unlockedProfileLevel ?: 0,
+    ownedPotTypes = ownedPotTypes.orEmpty(),
+    unlockedProfileLevels = unlockedProfileLevels.orEmpty()
 )
 
 fun User.toDto(): UserDto = UserDto(
@@ -57,5 +59,8 @@ fun User.toDto(): UserDto = UserDto(
     monthCheck = monthCheck.toDto(),
     item = item.toDto(),
     activeSessionToken = activeSessionToken,
-    unlockedProfileLevel = unlockedProfileLevel
+    unlockedProfileLevel = unlockedProfileLevel,
+    // 서버만 쓰는 필드라 앱이 값을 보내지 않는다 (이 변환은 회원가입에서만 쓴다)
+    ownedPotTypes = null,
+    unlockedProfileLevels = null
 )

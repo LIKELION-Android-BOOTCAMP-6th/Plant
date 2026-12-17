@@ -1,5 +1,6 @@
 package com.a32b.plant.data.repository
 
+import com.a32b.plant.domain.type.PotType
 import android.util.Log
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.firestore.WriteResult
@@ -55,11 +56,11 @@ class PotRepositoryImpl @Inject constructor(
             // 이때 서버가 PERMISSION_DENIED를 반환하는데, 처리하지 않으면 앱 전체가 죽는다.
             .catch { e -> Log.e("PotRepository", "화분 목록 구독 실패: ${e.message}", e) }
 
-    override suspend fun addPot(uid: String, tag: Tag, name: String): Result<SaveResult> =
+    override suspend fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Result<SaveResult> =
         safeRunCatching {
             // 이름 변경과 같은 방식 (#640): 오프라인이면 응답이 오지 않으므로 시간 초과(Pending)는 "전송 대기"로 처리한다.
             // 기기 캐시에는 이미 반영됐고 연결되면 전송되므로, 같은 쓰기를 다시 보내지 않는다.
-            potRemoteDataSource.addPot(uid, tag, name)
+            potRemoteDataSource.addPot(uid, tag, name, potType)
                 .awaitServerWrite(WRITE_TIMEOUT)
         }.fold(
             onSuccess = { write ->
