@@ -107,7 +107,14 @@ describe("users/{uid}/blocks", () => {
       await assertFails(block(asAlice(), ALICE, BOB, blockData({nickname: 1})));
       await assertFails(block(asAlice(), ALICE, BOB, blockData({profileImg: null})));
       await assertFails(block(asAlice(), ALICE, BOB, blockData({nickname: "가".repeat(51)})));
-      await assertFails(block(asAlice(), ALICE, BOB, blockData({profileImg: "1".repeat(11)})));
+      await assertFails(block(asAlice(), ALICE, BOB, blockData({profileImg: "1".repeat(21)})));
+    });
+
+    it("화분 종류 프로필 \"<id>:<레벨>\"을 20자까지 받는다 (#889)", async () => {
+      await assertSucceeds(block(asAlice(), ALICE, BOB, blockData({profileImg: "sunflower1:6"})));
+      // 종류 id 최대 16자 + ":" + 레벨 = 18자
+      await assertSucceeds(block(asAlice(), ALICE, BOB, blockData({profileImg: "a".repeat(15) + "1:6"})));
+      await assertSucceeds(block(asAlice(), ALICE, BOB, blockData({profileImg: "1".repeat(20)})));
     });
 
     it("예전 형식 값(빈 닉네임, lv.N 프로필)도 받는다", async () => {

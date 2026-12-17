@@ -373,8 +373,9 @@ service cloud.firestore {
     //   nickname·profileImg: updateProfile,
     //   lastSelectedPotId: updateLastSelectedPot, activeSessionToken: updateSessionToken
     // 그 외 필드는 모두 거부한다 (목록에 없는 새 필드도 거부)
-    //   - gold, item.*, dailyCheckThisMonth, unlockedProfileLevel: 서버(Cloud Functions, Admin SDK라 규칙 무관)만 쓴다
-    //     학습 보상(grantStudyReward), 출석(checkAttendance), 보너스 박스(openBonusBoxes), 해금 레벨(unlockProfileLevelOnPotLevelUp)
+    //   - gold, item.*, dailyCheckThisMonth, unlockedProfileLevel(s), ownedPotTypes: 서버(Cloud Functions, Admin SDK라 규칙 무관)만 쓴다
+    //     학습 보상(grantStudyReward), 출석(checkAttendance), 보너스 박스(openBonusBoxes), 해금 레벨(unlockProfileLevelOnPotLevelUp),
+    //     산 화분 종류(상점 구매 함수, #890)
     //   - 학습 시간·완료 수·학습 저장/완료/삭제/레벨업 표시 필드: 아래 batch 검증으로만 바꿀 수 있다
     function userProfileFieldsOnly() {
       return changedKeys().hasOnly(['nickname', 'profileImg', 'lastSelectedPotId', 'isFirstLogin', 'consentedAt', 'activeSessionToken']);
@@ -395,16 +396,58 @@ service cloud.firestore {
           newValue('consentedAt', null) == request.time);
     }
 
-    // 프로필 이미지 값 검사 (#602) — 해금한 레벨(unlockedProfileLevel) 이하의 이미지만 쓸 수 있다
-    // 앱은 프로필 편집 후보를 0..unlockedProfileLevel로만 보여주고(GetProfileImageLevelListUseCase),
-    // 고른 레벨을 숫자 문자열 "0"~"6"으로 저장한다 (MypageScreen의 level.toString())
-    // - 형식: 한 자리 "0"~"6"만 (정규식을 먼저 확인해 int() 변환 오류가 나지 않게 한다)
+    // 화분 종류 id 형식 (#889): 소문자 이름 + 번호, 16자 이하 (예: "cactus1", "xmas1")
+    // 기본 종류 "default"는 이 형식이 아니며, 화분의 potType에만 쓰인다 (docs/POT_TYPES.md)
+    function isPotTypeId(value) {
+      return value is string && value.size() <= 16 && value.matches('[a-z]+[0-9]+');
+    }
+
+    // 유저가 그 종류를 샀는지 (#889) — ownedPotTypes는 상점 구매 함수(#890)만 쓴다
+    // 가입 시 null로 만들어지는 문서도 있어서 목록인지 먼저 확인한다
+    function ownsPotType(user, potType) {
+      let owned = user.get('ownedPotTypes', null);
+      return owned is list && owned.hasAny([potType]);
+    }
+
+    // 새 화분의 종류 (#889): 없음(null, 배포된 앱이 만든 화분)·"default"는 기본 종류, 그 외에는 산 종류만
+    // 기본 종류면 유저 문서를 읽지 않는다 (|| 단락 평가)
+    // 화분을 만든 뒤에는 수정 경로마다 바꿀 수 있는 필드가 정해져 있어 potType을 바꿀 수 없다
+    function isValidNewPotType(userId, potType) {
+      return potType == null || potType == 'default' ||
+        (isPotTypeId(potType) && ownsPotType(get(userPath(userId)).data, potType));
+    }
+
+    // 가입 시 서버 전용 필드의 초기값 (#889): 앱 DTO는 null로 보낸다
+    function isNullOrEmptyList(value) {
+      return value == null || (value is list && value.size() == 0);
+    }
+
+    function isNullOrEmptyMap(value) {
+      return value == null || (value is map && value.size() == 0);
+    }
+
+    // 기본 외 종류의 프로필 해금 레벨 (#889) — 키가 없거나 맵이 아니면(가입 시 null) 0
+    function unlockedLevelOf(user, potType) {
+      let levels = user.get('unlockedProfileLevels', null);
+      return levels is map ? levels.get(potType, 0) : 0;
+    }
+
+    // 프로필 이미지 값 검사 (#602, #889) — 해금한 레벨 이하의 이미지만 쓸 수 있다
+    // 앱은 프로필 편집 후보를 해금한 그림만 보여주고(GetProfileImageLevelListUseCase), 고른 그림을 아래 형식으로 저장한다
+    // - 기본 화분: 한 자리 "0"~"6", unlockedProfileLevel(없으면 0) 이하
+    // - 다른 종류: "<종류 id>:<0~6>" (예: "cactus1:3"), 산 종류(ownedPotTypes)이고 unlockedProfileLevels[id](없으면 0) 이하
+    // - 정규식을 먼저 확인해 split·int() 오류가 나지 않게 한다
     //   회원가입 값 ""과 예전 형식 "lv.N"은 새로 저장할 수 없다
-    // - unlockedProfileLevel은 서버(unlockProfileLevelOnPotLevelUp)만 올리고 내려가지 않는다
-    function isValidProfileImg(value, unlockedLevel) {
-      return value is string &&
-        value.matches('[0-6]') &&
-        int(value) <= unlockedLevel;
+    // - 해금 레벨은 서버(unlockProfileLevelOnPotLevelUp)만 올리고 내려가지 않는다
+    // - user는 수정 전 유저 문서라 추가 읽기가 없다
+    function isValidProfileImg(value, user) {
+      return value is string && (
+        (value.matches('[0-6]') && int(value) <= user.get('unlockedProfileLevel', 0)) ||
+        (value.matches('[a-z]+[0-9]+:[0-6]') &&
+          isPotTypeId(value.split(':')[0]) &&
+          ownsPotType(user, value.split(':')[0]) &&
+          int(value.split(':')[1]) <= unlockedLevelOf(user, value.split(':')[0]))
+      );
     }
 
     // users/{uid} 수정: profileImg를 바꿀 때만 검사한다 (#602)
@@ -413,7 +456,7 @@ service cloud.firestore {
     // 해금 레벨 필드가 없는 예전 문서는 0으로 본다 (앱의 UserMapper도 null을 0으로 읽음)
     function profileImgUnlockedIfChanged() {
       return !changedKeys().hasAny(['profileImg']) ||
-        isValidProfileImg(newValue('profileImg', null), oldValue('unlockedProfileLevel', 0));
+        isValidProfileImg(newValue('profileImg', null), resource.data);
     }
 
     // users/{uid} 생성 (createUser): 앱의 User.create() 값만 허용한다 (#532)
@@ -427,13 +470,17 @@ service cloud.firestore {
       let monthCheck = newValue('dailyCheckThisMonth', {});
       return data.keys().hasOnly([
           'nickname', 'profileImg', 'lastSelectedPotId', 'isFirstLogin', 'activeSessionToken',
-          'totalStudyTime', 'gold', 'item', 'dailyCheckThisMonth', 'unlockedProfileLevel'
+          'totalStudyTime', 'gold', 'item', 'dailyCheckThisMonth', 'unlockedProfileLevel',
+          'ownedPotTypes', 'unlockedProfileLevels'
         ]) &&
         // 첫 로그인(닉네임 설정·필수 동의) 전 상태로만 시작한다 (#661). 값이 없으면 앱이 첫 로그인 완료로 읽으므로 생략도 거부한다
         newValue('isFirstLogin', null) == true &&
         newValue('totalStudyTime', 0) == 0 &&
         newValue('gold', 0) == 0 &&
         newValue('unlockedProfileLevel', 0) == 0 &&
+        // 산 화분 종류·종류별 해금 레벨은 서버만 쓴다 (#889). 앱 DTO가 null로 보내므로 없음·null·빈 값만 받는다
+        isNullOrEmptyList(newValue('ownedPotTypes', null)) &&
+        isNullOrEmptyMap(newValue('unlockedProfileLevels', null)) &&
         // 프로필 이미지는 선택 전 상태("")로만 시작한다 (#602). 이미지는 프로필 편집에서 해금 레벨 이하로 고른다
         newValue('profileImg', '') == '' &&
         item is map &&
@@ -569,6 +616,7 @@ service cloud.firestore {
     // - 필드는 blockedUid(문서 ID와 같은 값)·nickname·profileImg(차단 목록 표시용, 차단 시점 값)·createdAt(서버 시각)만
     //   blockedUid: 탈퇴할 때 deleteUserData가 collectionGroup('blocks')를 이 값으로 찾아 남의 차단 목록에서 지운다 (#779)
     // - 표시용 값이라 실제 닉네임과 같은지는 검사하지 않는다. 길이는 예전 형식 값(profileImg "lv.N" 등)도 받도록 넉넉하게만 제한한다
+    //   profileImg는 화분 종류 형식 "<id>:<레벨>"(id 16자 이하 → 최대 18자, #889)을 받도록 20자까지
     // - 차단 대상의 users 문서가 있어야 한다 (#779): deleteUserData는 users/{uid}를 지운 뒤 차단 문서를 찾으므로,
     //   그 전에 반영된 차단 문서는 그 조회에 잡히고, users 문서가 지워진 뒤 도착한 쓰기(오프라인 차단 동기화 등)는 여기서 거부된다
     //   (규칙 평가와 쓰기 반영 사이에 그 조회가 끼는 경우는 미확인, #794)
@@ -579,7 +627,7 @@ service cloud.firestore {
         data.keys().hasAll(['blockedUid', 'nickname', 'profileImg', 'createdAt']) &&
         data.blockedUid == blockedUid &&
         data.nickname is string && data.nickname.size() <= 50 &&
-        data.profileImg is string && data.profileImg.size() <= 10 &&
+        data.profileImg is string && data.profileImg.size() <= 20 &&
         data.createdAt == request.time &&
         exists(userPath(blockedUid));
     }
@@ -619,14 +667,20 @@ service cloud.firestore {
 
         // 새 화분은 학습 시간 0, 레벨 0, 미완료로 시작한다 (앱의 PotDto는 lastStudiedAt·completedAt을 null로 함께 보낸다)
         // 이름은 isValidPotName 기준 (#561)
+        // 필드는 앱 PotDto가 보내는 것과 종류(potType)만 (#889). 배포된 앱(1.0.2 이하)도 같은 9개 필드를 보낸다
+        // (id는 @DocumentId라 저장되지 않는다). 학습 저장·기록 삭제 표시 필드(lastStudySessionId 등)는 batch로만 생긴다
         allow create: if isUid(userId) &&
+          request.resource.data.keys().hasOnly([
+            'tag_id', 'tag_name', 'name', 'potTotalStudyingTime', 'createdAt', 'completedAt',
+            'isCompleted', 'lastStudiedAt', 'potLevel', 'potType'
+          ]) &&
           isValidPotName(newValue('name', null)) &&
           newValue('potTotalStudyingTime', 0) == 0 &&
           newValue('potLevel', 0) == 0 &&
           newValue('lastStudiedAt', null) == null &&
           newValue('isCompleted', false) == false &&
           newValue('completedAt', null) == null &&
-          !request.resource.data.keys().hasAny(['lastStudySessionId', 'lastDeletedLogId']);
+          isValidNewPotType(userId, newValue('potType', null));
 
         allow update: if isUid(userId) &&
           (potRenamedOnly() ||
