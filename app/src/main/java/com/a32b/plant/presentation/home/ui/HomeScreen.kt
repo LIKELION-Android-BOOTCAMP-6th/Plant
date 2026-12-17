@@ -747,7 +747,7 @@ fun MainPlantCard(
                     .fillMaxWidth()
                     .then(
                         if (canSwitchPot) {
-                            Modifier.pointerInput(studyingPots, displayPot.id, areaWidthPx) {
+                            Modifier.pointerInput(studyingPots, displayPot.id) {
                                 detectHorizontalDragGestures(
                                     onDragStart = { dragAccumulatedX = 0f },
                                     onDragCancel = { dragAccumulatedX = 0f },
