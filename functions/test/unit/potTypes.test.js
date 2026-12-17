@@ -22,9 +22,12 @@ describe("POT_TYPES", () => {
     assert.strictEqual(POT_TYPES.xmas1.limited, true);
   });
 
-  it("모든 id가 종류 id 형식이고 기본 종류는 표에 없다", () => {
+  it("모든 id가 종류 id 형식이고 번호가 0으로 시작하지 않으며 기본 종류는 표에 없다", () => {
     for (const id of Object.keys(POT_TYPES)) {
       assert.ok(isPotTypeId(id), id);
+      // 배포된 앱은 profileImg의 숫자만 레벨로 읽어서
+      // "cactus0:3"을 lv3으로 그린다 (docs/POT_TYPES.md id 규칙)
+      assert.ok(!/^[a-z]+0/.test(id), id);
     }
     assert.strictEqual(POT_TYPES[DEFAULT_POT_TYPE], undefined);
   });

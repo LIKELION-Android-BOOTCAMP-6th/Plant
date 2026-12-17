@@ -8,8 +8,8 @@ import org.junit.Test
 import java.time.ZonedDateTime
 
 /**
- * 화분 종류 표 (#889). 설계 표(docs/POT_TYPES.md)와 같은 값인지 확인한다
- * 서버 functions/potTypes.js와는 자동으로 비교하지 않는다. 값을 바꿀 때 손으로 함께 맞춘다
+ * 화분 종류 표 (#889). 설계 표(docs/POT_TYPES.md) 값을 옮겨 적어 비교한다
+ * 문서·서버 표(functions/potTypes.js)와 자동으로 비교하지는 않는다. 값을 바꿀 때 손으로 함께 맞춘다
  */
 class PotTypeTest {
 
@@ -34,9 +34,11 @@ class PotTypeTest {
     }
 
     @Test
-    fun `기본 외 종류 id는 모두 종류 id 형식이다`() {
+    fun `기본 외 종류 id는 모두 종류 id 형식이고 번호가 0으로 시작하지 않는다`() {
         for (type in PotType.entries - PotType.DEFAULT) {
             assertTrue(type.id, PotType.isTypeId(type.id))
+            // 배포된 앱은 profileImg의 숫자만 레벨로 읽어서 "cactus0:3"을 lv3으로 그린다 (docs/POT_TYPES.md id 규칙)
+            assertFalse(type.id, type.id.dropWhile { it.isLetter() }.startsWith("0"))
         }
         assertFalse(PotType.isTypeId(PotType.DEFAULT.id))
     }
