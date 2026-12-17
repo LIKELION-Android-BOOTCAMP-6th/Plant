@@ -29,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -799,16 +800,15 @@ fun MainPlantCard(
                             .clip(RoundedCornerShape(24.dp))
                             .clickable(
                                 role = Role.Button,
-                                onClickLabel = "이전 화분",
                                 onClick = switchToPrev
                             )
                             .semantics { contentDescription = "이전 화분" },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "◀",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chevron_left),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -846,16 +846,15 @@ fun MainPlantCard(
                             .clip(RoundedCornerShape(24.dp))
                             .clickable(
                                 role = Role.Button,
-                                onClickLabel = "다음 화분",
                                 onClick = switchToNext
                             )
                             .semantics { contentDescription = "다음 화분" },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "▶",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
