@@ -13,6 +13,9 @@ interface StudyingRemoteDataSource {
     /** 같은 분류(tag)로 공부 중인 사람 구독 — 저장된 공부 시간 내림차순 [limit]명 */
     fun observeStudyingUser(tag: String, limit: Long) : Flow<List<StudyingUserDto>>
 
+    /** 지금 로그인한 사용자가 있는지 — 끊긴 구독을 다시 붙일지 정할 때 쓴다 (#943) */
+    fun isSignedIn(): Boolean
+
     /** 같은 분류(tag)로 공부 중인 사람 한 번 조회 — 서버에서만 읽는다 (오프라인이면 실패, #893 "더 보기") */
     suspend fun getStudyingUsers(tag: String, limit: Long): List<StudyingUserDto>
 

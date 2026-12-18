@@ -6,6 +6,7 @@ import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.firestore.WriteResult
 import com.a32b.plant.data.firestore.awaitPendingWrites
 import com.a32b.plant.data.firestore.awaitServerWrite
+import com.a32b.plant.data.firestore.resubscribeOnError
 import com.a32b.plant.data.mapper.toDomain
 import com.a32b.plant.data.mapper.toDto
 import com.a32b.plant.data.mapper.toRewardStatus
@@ -45,11 +46,28 @@ class StudyingRepositoryImpl @Inject constructor(
     private val settingsLocal: SettingsLocalDataSource,
     private val db : FirebaseFirestore
 ): StudyingRepository {
+    /**
+     * 리스너가 PERMISSION_DENIED로 끊기면(App Check 토큰 일시 실패 등) 잠시 뒤 다시 구독한다 (#943)
+     * - 로그인한 사용자가 없으면(로그아웃) 규칙(signedIn)이 계속 거부하므로 다시 구독하지 않고 끝낸다
+     * - 다른 오류(색인 없음 등)는 다시 붙여도 같으므로 지금처럼 로그만 남기고 끝낸다
+     * - 오프라인은 리스너가 실패하지 않고 캐시로 동작하므로 해당 없음
+     * - 기다리는 동안 목록은 마지막 값으로 남고, 유즈케이스의 1분 재필터는 계속 돈다
+     */
     override fun observeStudyingUser(tag: String, limit: Int): Flow<List<StudyingUser>> {
         return studyingRemoteDataSource.observeStudyingUser(tag, limit.toLong())
+            .resubscribeOnError(
+                shouldResubscribe = { e -> e.isPermissionDenied() && studyingRemoteDataSource.isSignedIn() },
+                // 관찰(#943)용으로 끊길 때마다 같은 문구로 남긴다
+                onWait = { e, delayMs ->
+                    Log.e("StudyingRepository", "학습중 유저 구독 실패: ${e.message} — ${delayMs / 1000}초 뒤 다시 구독", e)
+                }
+            )
             .map { dtoList -> dtoList.map { it.toDomain() } }
             .catch { e -> Log.e("StudyingRepository", "학습중 유저 구독 실패: ${e.message}", e) }
     }
+
+    private fun Throwable.isPermissionDenied(): Boolean =
+        this is FirebaseFirestoreException && code == FirebaseFirestoreException.Code.PERMISSION_DENIED
 
     override suspend fun getStudyingUsers(tag: String, limit: Int): Result<List<StudyingUser>> = safeRunCatching {
         studyingRemoteDataSource.getStudyingUsers(tag, limit.toLong())
