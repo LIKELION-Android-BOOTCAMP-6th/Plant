@@ -14,10 +14,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.a32b.plant.core.util.KST_ZONE_ID
 import com.a32b.plant.presentation.theme.limitedRibbonLabel
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -44,6 +46,9 @@ private val RIBBON_EXTENSION = 200.dp
 
 private val SQRT2 = sqrt(2f)
 
+// 글자를 키워 판매 마지막 날이 칸에 안 들어갈 때 줄일 수 있는 가장 작은 크기 (sp라 글자 배율만큼 커지므로 작게 둔다)
+private val SALE_END_MIN_FONT_SIZE = 6.sp
+
 /**
  * 한정판 표시 (#890) — 한정판 화분을 새로 낼 때 PotType의 isLimited·saleEndsAtMillis만 채우면 같은 모양으로 나온다
  * - [LimitedEditionRibbon]: 칸 왼쪽 위 모서리에 45도로 걸친 붉은 "한정판" 띠
@@ -53,8 +58,9 @@ private val SQRT2 = sqrt(2f)
 
 /**
  * 칸 왼쪽 위 모서리에 45도로 걸친 붉은 "한정판" 띠
- * 칸 위에 겹쳐 쓴다: 부모 Box 안에서 Modifier.matchParentSize()로 넘기면 칸 모서리 기준으로 잘려 보인다
+ * 칸 위에 겹쳐 쓴다: 부모 Box 안에서 Modifier.align(Alignment.TopStart)로 왼쪽 위에 놓는다
  * 그림을 덜 가리도록 글자가 들어가는 만큼만 모서리에서 떨어뜨린다 (글자 크기를 키우면 그만큼 안쪽으로 온다)
+ * 자기 크기는 띠가 걸친 모서리 정사각형뿐이라, 칸의 다른 곳(가격 버튼 등)을 덮지 않는다 (TalkBack 터치 탐색이 띠에 걸리지 않게)
  */
 @Composable
 fun LimitedEditionRibbon(modifier: Modifier = Modifier) {
@@ -71,7 +77,12 @@ fun LimitedEditionRibbon(modifier: Modifier = Modifier) {
         val distance = (placeable.width + placeable.height) / 2f
         // 수직 거리 d인 45도 선의 가운데 점은 (d/√2, d/√2)
         val center = distance / SQRT2
-        layout(constraints.maxWidth, constraints.maxHeight) {
+        // 띠의 바깥 가장자리(수직 거리 d + 높이/2)가 축과 만나는 점까지가 한 변 → 띠가 이 정사각형 안에서 잘린다
+        val side = ceil(SQRT2 * (distance + placeable.height / 2f)).toInt()
+        layout(
+            side.coerceAtMost(constraints.maxWidth).coerceAtLeast(constraints.minWidth),
+            side.coerceAtMost(constraints.maxHeight).coerceAtLeast(constraints.minHeight)
+        ) {
             // 가운데를 기준으로 -45도 돌린다 (graphicsLayer 기본 회전 기준이 가운데)
             placeable.placeWithLayer(
                 x = (center - placeable.width / 2f).roundToInt(),
@@ -88,12 +99,13 @@ fun LimitedEditionRibbon(modifier: Modifier = Modifier) {
 @Composable
 fun LimitedSaleEndText(saleEndsAtMillis: Long?, reserveSpace: Boolean = false, modifier: Modifier = Modifier) {
     if (saleEndsAtMillis == null && !reserveSpace) return
-    Text(
+    // 글자를 키워 폭이 모자라면 줄여서라도 끝까지 보인다 ("2027.01."처럼 잘리면 날짜를 잘못 읽음)
+    FitOneLineText(
         text = saleEndsAtMillis?.let(LimitedEditionText::saleEnd) ?: " ",
-        modifier = modifier,
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.error,
-        maxLines = 1
+        minFontSize = SALE_END_MIN_FONT_SIZE,
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.error
     )
 }
 

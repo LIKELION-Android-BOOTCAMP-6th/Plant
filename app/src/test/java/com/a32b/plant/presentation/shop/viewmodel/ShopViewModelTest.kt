@@ -163,12 +163,57 @@ class ShopViewModelTest {
     }
 
     @Test
-    fun `quantity above max is ignored`() = runShopTest(user(gold = 100)) { _, shop, viewModel, _ ->
+    fun `quantity above max shows reason without request`() = runShopTest(user(gold = 100)) { _, shop, viewModel, events ->
         viewModel.onMaterialClick(ItemType.HEART)
         viewModel.purchase(3)
         runCurrent()
 
         assertTrue(shop.purchases.isEmpty())
+        assertEquals(listOf(SHOP_NOT_ENOUGH_GOLD_MESSAGE), events.toasts())
+    }
+
+    @Test
+    fun `gold drops to zero while dialog is open shows not enough gold`() = runShopTest(user(gold = 100)) { users, shop, viewModel, events ->
+        viewModel.onMaterialClick(ItemType.HEART)
+        // 응답을 받지 못한 구매가 서버에서는 처리됐거나, 다른 기기에서 골드를 씀 → 구독으로 골드가 0이 된다
+        users.currentUser.value = user(gold = 0)
+        runCurrent()
+        assertEquals(0, viewModel.uiState.value.purchaseDialog?.maxQuantity)
+
+        // 화면은 수량을 1로 두고 구매 버튼도 눌린다
+        viewModel.purchase(1)
+        runCurrent()
+
+        assertTrue(shop.purchases.isEmpty())
+        assertEquals(listOf(SHOP_NOT_ENOUGH_GOLD_MESSAGE), events.toasts())
+        // 창은 그대로 둔다 (닫기는 사용자가)
+        assertTrue(viewModel.uiState.value.purchaseDialog != null)
+    }
+
+    @Test
+    fun `item reaches limit while dialog is open shows limit message`() = runShopTest(
+        user(gold = 1000, item = Item(heart = ITEM_COUNT_LIMIT - 1, sun = 0, water = 0, fertilizer = 0, nutrient = 0, box = 0))
+    ) { users, shop, viewModel, events ->
+        viewModel.onMaterialClick(ItemType.HEART)
+        users.currentUser.value =
+            user(gold = 1000, item = Item(heart = ITEM_COUNT_LIMIT, sun = 0, water = 0, fertilizer = 0, nutrient = 0, box = 0))
+        runCurrent()
+
+        viewModel.purchase(1)
+        runCurrent()
+
+        assertTrue(shop.purchases.isEmpty())
+        assertEquals(listOf(SHOP_ITEM_LIMIT_MESSAGE), events.toasts())
+    }
+
+    @Test
+    fun `internal debug error is not shown`() = runShopTest(user(gold = 1000)) { _, shop, viewModel, events ->
+        shop.purchaseResult = Result.Failure(AppError.Debug("상점 구매 수량 오류"))
+        viewModel.onMaterialClick(ItemType.HEART)
+        viewModel.purchase(1)
+        runCurrent()
+
+        assertTrue(events.toasts().isEmpty())
     }
 
     @Test

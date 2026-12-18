@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -33,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.a32b.plant.R
@@ -59,7 +64,9 @@ import com.a32b.plant.domain.model.ShopProduct
 import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LimitedEditionRibbon
+import com.a32b.plant.presentation.core.component.FitOneLineText
 import com.a32b.plant.presentation.core.component.LimitedSaleEndText
+import com.a32b.plant.presentation.core.component.LoadingBox
 import com.a32b.plant.presentation.core.component.PotGrowthImage
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.core.extension.showToast
@@ -78,8 +85,10 @@ private const val UNAVAILABLE_ALPHA = 0.4f
 private const val SHOP_POT_PREVIEW_LEVEL = 6
 // 판매 칸 안쪽 위아래 여백
 private val TILE_VERTICAL_PADDING = 10.dp
-// 가격 버튼·"보유 중" 표시 높이
+// 가격 버튼·"보유 중" 표시의 최소 높이 (글자를 키우면 그만큼 커진다)
 private val PRICE_BUTTON_HEIGHT = 30.dp
+// 글자를 키워 가격이 칸에 안 들어갈 때 줄일 수 있는 가장 작은 크기 (sp라 글자 배율만큼 커지므로 작게 둔다, 출석 창 금액과 같은 값)
+private val PRICE_MIN_FONT_SIZE = 6.sp
 // 가격 버튼·"보유 중" 표시의 칸 안쪽 좌우 여백
 private val PRICE_BUTTON_SIDE_INSET = 6.dp
 
@@ -157,6 +166,8 @@ fun ShopScreen(navController: NavController, viewModel: ShopViewModel = hiltView
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
+            // 매일 골드 받는 중: 함수가 처음 깨어나느라 몇 초 걸릴 수 있어 로딩을 보이고 터치를 막는다
+            if (uiState.isClaimingGold) LoadingBox()
         }
     }
 
@@ -228,26 +239,30 @@ private fun DailyGoldCard(isClaimedToday: Boolean, onClaimClick: () -> Unit) {
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(16.dp))
-            // 오늘 받았으면 회색으로 막는다. 받는 중(응답 대기)에는 ViewModel이 중복 요청을 막고 색은 그대로 둔다
-            Button(
-                onClick = onClaimClick,
-                enabled = !isClaimedToday,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(42.dp),
-                shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.outline,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurface
-                )
-            ) {
-                Text(
-                    text = if (isClaimedToday) "오늘은 이미 받았어요" else "눌러서 ${DAILY_GOLD_AMOUNT}골드 받기",
-                    style = MaterialTheme.typography.titleMedium
-                )
+            // 오늘 받았으면 회색으로 막는다. 받는 중(응답 대기)에는 화면 전체에 로딩 덮개를 띄운다 (ShopScreen)
+            // 최소 높이만 두면 M3 최소 터치 크기(48dp)만큼 자리를 차지해 모양이 바뀌므로 끈다 (버튼 폭이 넓어 누르기 쉬움)
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                Button(
+                    onClick = onClaimClick,
+                    enabled = !isClaimedToday,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // 글자를 키우면 버튼도 커지도록 최소 높이만 둔다
+                        .heightIn(min = 42.dp),
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        disabledContainerColor = MaterialTheme.colorScheme.outline
+                    )
+                ) {
+                    // titleMedium에 글자색이 들어 있어 버튼 contentColor가 적용되지 않으므로 Text에 직접 준다 (#825)
+                    Text(
+                        text = if (isClaimedToday) "오늘은 이미 받았어요" else "눌러서 ${DAILY_GOLD_AMOUNT}골드 받기",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (isClaimedToday) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
+                    )
+                }
             }
         }
     }
@@ -363,7 +378,7 @@ private fun PotCell(pot: ShopPotUiState, reserveSaleEndLine: Boolean, onClick: (
         }
         // 한정판은 판매 기간에만 상점에 보인다 (ShopViewModel)
         if (pot.type.isLimited) {
-            LimitedEditionRibbon(modifier = Modifier.matchParentSize())
+            LimitedEditionRibbon(modifier = Modifier.align(Alignment.TopStart))
         }
     }
 }
@@ -371,36 +386,46 @@ private fun PotCell(pot: ShopPotUiState, reserveSaleEndLine: Boolean, onClick: (
 /** 가격 버튼. 살 수 없어도 눌러서 이유를 들을 수 있게 enabled는 그대로 두고 흐리게만 한다 */
 @Composable
 private fun PriceButton(price: Int, available: Boolean, description: String, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = Modifier
-            .padding(horizontal = PRICE_BUTTON_SIDE_INSET)
-            .fillMaxWidth()
-            .height(PRICE_BUTTON_HEIGHT)
-            .alpha(if (available) 1f else UNAVAILABLE_ALPHA)
-            .semantics { contentDescription = "$description, ${formatGold(price)}골드" },
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-    ) {
-        Image(
-            painter = painterResource(R.drawable.ic_coin),
-            contentDescription = null,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text = formatGold(price), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    // 최소 높이만 두면 M3 최소 터치 크기(48dp)만큼 자리를 차지해 칸이 커지므로 끈다 (칸 안 버튼이라 폭은 넓음)
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = Modifier
+                .padding(horizontal = PRICE_BUTTON_SIDE_INSET)
+                .fillMaxWidth()
+                .heightIn(min = PRICE_BUTTON_HEIGHT)
+                .alpha(if (available) 1f else UNAVAILABLE_ALPHA)
+                .semantics { contentDescription = "$description, ${formatGold(price)}골드" },
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_coin),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            // 글자를 키워 폭이 모자라면 줄여서라도 끝까지 보인다 (잘리면 다른 가격으로 읽힘)
+            FitOneLineText(
+                text = formatGold(price),
+                style = MaterialTheme.typography.titleMedium,
+                minFontSize = PRICE_MIN_FONT_SIZE
+            )
+        }
     }
 }
 
 /** 이미 가진 화분: 가격 버튼 자리에 회색 "보유 중" (누를 수 없음) */
 @Composable
 private fun OwnedLabel(description: String) {
+    // 글자를 키우면 가격 버튼(titleMedium 한 줄)이 커지므로, 같은 줄 칸끼리 높이가 맞게 그 줄 높이도 최소로 둔다
+    val priceLineHeight = with(LocalDensity.current) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
     Box(
         modifier = Modifier
             .padding(horizontal = PRICE_BUTTON_SIDE_INSET)
             .fillMaxWidth()
-            .height(PRICE_BUTTON_HEIGHT)
+            .heightIn(min = maxOf(PRICE_BUTTON_HEIGHT, priceLineHeight))
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.outline)
             .semantics(mergeDescendants = true) { contentDescription = "$description, 보유 중" },

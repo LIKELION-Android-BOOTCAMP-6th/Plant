@@ -106,8 +106,9 @@ class ShopViewModel @Inject constructor(
     val event = _event.receiveAsFlow()
 
     // 결과를 알 수 없는(응답을 받지 못한) 구매 요청 (openBonusBoxes와 같은 방식)
-    // 같은 상품·수량으로 다시 사면 같은 requestId를 보낸다 → 서버가 이미 처리했으면 다시 차감하지 않는다
-    // 상품이나 수량을 바꾸면 새 요청으로 본다
+    // 이 화면(ViewModel)이 살아 있는 동안 같은 상품·수량으로 다시 사면 같은 requestId를 보낸다
+    // → 서버가 이미 처리했으면 다시 차감하지 않는다
+    // 상품이나 수량을 바꾸거나, 화면을 나가거나 앱이 종료되면 새 요청으로 본다 (메모리에만 둔다)
     private var pendingPurchase: PendingPurchase? = null
 
     private data class PendingPurchase(val product: ShopProduct, val quantity: Int, val requestId: String)
@@ -172,8 +173,7 @@ class ShopViewModel @Inject constructor(
         if (_uiState.value.isLoading) return
         val material = _uiState.value.materials.firstOrNull { it.type == type } ?: return
         when {
-            material.owned >= ITEM_COUNT_LIMIT -> sendToast(SHOP_ITEM_LIMIT_MESSAGE)
-            !material.canBuy -> sendToast(SHOP_NOT_ENOUGH_GOLD_MESSAGE)
+            !material.canBuy -> sendToast(materialUnavailableMessage(material, quantity = 1))
             else -> _uiState.update {
                 it.copy(purchaseDialog = ShopPurchaseDialogUiState(ShopProduct.Material(type), material.maxQuantity))
             }
@@ -202,8 +202,15 @@ class ShopViewModel @Inject constructor(
     fun purchase(quantity: Int) {
         val dialog = _uiState.value.purchaseDialog ?: return
         if (_uiState.value.isLoading) return
-        if (quantity !in 1..dialog.maxQuantity) return
+        if (quantity < 1) return
         val product = dialog.product
+        // 창이 열린 사이 골드가 줄거나 보유 수가 늘어 고른 수량을 살 수 없게 됨 → 이유를 안내한다 (요청은 보내지 않음)
+        if (quantity > dialog.maxQuantity) {
+            val material = (product as? ShopProduct.Material)
+                ?.let { selected -> _uiState.value.materials.firstOrNull { it.type == selected.type } }
+            sendToast(material?.let { materialUnavailableMessage(it, quantity) } ?: SHOP_NOT_ENOUGH_GOLD_MESSAGE)
+            return
+        }
 
         val requestId = pendingPurchase
             ?.takeIf { it.product == product && it.quantity == quantity }
@@ -229,6 +236,8 @@ class ShopViewModel @Inject constructor(
                         when (error) {
                             // PurchaseShopProductUseCase가 이미 ensureCurrentUserUseCase로 세션 만료를 알렸다
                             is AppError.UnknownUser -> Unit
+                            // 앱 내부 수량 확인 실패: 사용자가 대처할 수 없어 안내하지 않는다 (위에서 수량을 먼저 걸러 실제로는 오지 않음)
+                            is AppError.Debug -> Unit
                             is AppError.Network -> sendToast(SHOP_NETWORK_ERROR_MESSAGE)
                             else -> sendToast(error.message)
                         }
@@ -270,6 +279,10 @@ class ShopViewModel @Inject constructor(
             }
         }
     }
+
+    /** 재료를 [quantity]개 살 수 없는 이유: 상한을 넘으면 상한 안내, 아니면 골드 부족 */
+    private fun materialUnavailableMessage(material: ShopMaterialUiState, quantity: Int): String =
+        if (material.owned + quantity > ITEM_COUNT_LIMIT) SHOP_ITEM_LIMIT_MESSAGE else SHOP_NOT_ENOUGH_GOLD_MESSAGE
 
     private fun purchaseSuccessMessage(product: ShopProduct, quantity: Int): String = when (product) {
         is ShopProduct.Material -> "${product.type.kor} ${formatGold(quantity)}개를 샀어요."
