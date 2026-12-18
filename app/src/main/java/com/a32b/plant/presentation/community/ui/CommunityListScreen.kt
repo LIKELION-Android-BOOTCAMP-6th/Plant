@@ -337,7 +337,7 @@ fun CommunityListScreen(
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                                 ) {
                                     // 누를 때는 고르는 중인 태그만 바꾸고, 창을 닫을 때 한 번에 반영한다 (#838).
-                                    // 창은 ViewModel의 값(sheetSelected)을 그려, 창의 선택과 ViewModel이 어긋나지 않는다
+                                    // 창의 선택 표시는 sheetSelected가 바뀔 때 다시 맞춰진다 (예: "전체 선택 해제")
                                     TagSheet(
                                         uiState.tags,
                                         isMultiSelected = true,

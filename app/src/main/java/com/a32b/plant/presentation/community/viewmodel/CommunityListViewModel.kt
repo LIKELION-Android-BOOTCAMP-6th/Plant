@@ -366,7 +366,7 @@ class CommunityListViewModel @Inject constructor(
     }
 
     // 창에서 태그를 누름 → 고르는 중인 태그만 바꾸고 조회하지 않는다 (#838).
-    // 태그를 누를 때마다 조회하면, 검색어가 있을 때 조건에 맞는 글을 전부 받는 검색 조회도 누를 때마다 나간다
+    // 누를 때마다 조회하면 페이지 조회가 매번 나가고, 검색어가 있으면 검색 조회도 디바운스(300ms)보다 천천히 누를 때마다 나간다
     fun onSheetSelectedChange(tags: List<Tag>) {
         _uiState.update { if (it.isTagSheetShown) it.copy(sheetSelected = tags) else it }
     }
