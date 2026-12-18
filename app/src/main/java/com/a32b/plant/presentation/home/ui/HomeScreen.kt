@@ -686,7 +686,6 @@ fun MainPlantCard(
         }
     }
 
-    var areaWidthPx by remember { mutableStateOf(0) }
     var dragAccumulatedX by remember { mutableStateOf(0f) }
 
     // 카드 높이는 HomeBodyLayout이 정해 준다 (남는 세로 공간만큼 카드가 늘어남, #566)
@@ -752,7 +751,7 @@ fun MainPlantCard(
                                     onDragStart = { dragAccumulatedX = 0f },
                                     onDragCancel = { dragAccumulatedX = 0f },
                                     onDragEnd = {
-                                        val threshold = areaWidthPx * 0.25f
+                                        val threshold = size.width * 0.25f
                                         if (threshold > 0f) {
                                             when {
                                                 dragAccumulatedX <= -threshold -> switchToNext()
@@ -773,25 +772,6 @@ fun MainPlantCard(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .then(
-                            object : LayoutModifier {
-                                override fun MeasureScope.measure(
-                                    measurable: Measurable,
-                                    constraints: Constraints
-                                ): MeasureResult {
-                                    areaWidthPx = constraints.maxWidth
-                                    val placeable = measurable.measure(constraints)
-                                    return layout(placeable.width, placeable.height) {
-                                        placeable.place(0, 0)
-                                    }
-                                }
-                            }
-                        )
-                )
-
                 if (canSwitchPot) {
                     Box(
                         modifier = Modifier
