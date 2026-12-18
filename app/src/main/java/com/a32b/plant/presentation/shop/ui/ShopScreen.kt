@@ -46,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +66,7 @@ import com.a32b.plant.presentation.core.component.LimitedEditionRibbon
 import com.a32b.plant.presentation.core.component.FitOneLineText
 import com.a32b.plant.presentation.core.component.LimitedSaleEndText
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.rememberOneLineTextHeight
 import com.a32b.plant.presentation.core.component.PotGrowthImage
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.core.extension.showToast
@@ -166,7 +166,8 @@ fun ShopScreen(navController: NavController, viewModel: ShopViewModel = hiltView
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
-            // 매일 골드 받는 중: 함수가 처음 깨어나느라 몇 초 걸릴 수 있어 로딩을 보이고 터치를 막는다
+            // 매일 골드 받는 중: 함수가 처음 깨어나느라 몇 초 걸릴 수 있어 로딩을 보이고 본문 터치를 막는다
+            // 상단바는 덮지 않는다: 응답이 늦어도 뒤로 나갈 수 있게
             if (uiState.isClaimingGold) LoadingBox()
         }
     }
@@ -239,7 +240,7 @@ private fun DailyGoldCard(isClaimedToday: Boolean, onClaimClick: () -> Unit) {
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(16.dp))
-            // 오늘 받았으면 회색으로 막는다. 받는 중(응답 대기)에는 화면 전체에 로딩 덮개를 띄운다 (ShopScreen)
+            // 오늘 받았으면 회색으로 막는다. 받는 중(응답 대기)에는 본문에 로딩 덮개를 띄운다 (ShopScreen, 상단바 뒤로가기는 막지 않음)
             // 최소 높이만 두면 M3 최소 터치 크기(48dp)만큼 자리를 차지해 모양이 바뀌므로 끈다 (버튼 폭이 넓어 누르기 쉬움)
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                 Button(
@@ -419,8 +420,8 @@ private fun PriceButton(price: Int, available: Boolean, description: String, onC
 /** 이미 가진 화분: 가격 버튼 자리에 회색 "보유 중" (누를 수 없음) */
 @Composable
 private fun OwnedLabel(description: String) {
-    // 글자를 키우면 가격 버튼(titleMedium 한 줄)이 커지므로, 같은 줄 칸끼리 높이가 맞게 그 줄 높이도 최소로 둔다
-    val priceLineHeight = with(LocalDensity.current) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
+    // 글자를 키우면 가격 버튼(titleMedium 한 줄, FitOneLineText)이 커지므로, 같은 줄 칸끼리 높이가 맞게 같은 높이를 최소로 둔다
+    val priceLineHeight = rememberOneLineTextHeight(MaterialTheme.typography.titleMedium)
     Box(
         modifier = Modifier
             .padding(horizontal = PRICE_BUTTON_SIDE_INSET)
