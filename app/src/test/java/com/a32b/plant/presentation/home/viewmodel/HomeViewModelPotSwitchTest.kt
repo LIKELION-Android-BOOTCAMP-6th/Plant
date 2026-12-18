@@ -27,7 +27,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -45,7 +44,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelPotSwitchTest {
 
-    private val dispatcher = StandardTestDispatcher()
+    private val dispatcher = UnconfinedTestDispatcher()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -109,6 +108,7 @@ class HomeViewModelPotSwitchTest {
     @Test
     fun B로_넘긴_뒤_1초_전에는_저장되지_않는다() = runTest(dispatcher) {
         val env = createEnv()
+        assertEquals("pot-a", env.viewModel.displayPot.value.id)
 
         env.viewModel.confirmPotChange(potB)
         advanceTimeBy(999L)
@@ -120,6 +120,7 @@ class HomeViewModelPotSwitchTest {
     @Test
     fun A_표시_중_B를_거쳐_1초_안에_A로_돌아오면_1초_뒤_A만_저장된다() = runTest(dispatcher) {
         val env = createEnv()
+        assertEquals("pot-a", env.viewModel.displayPot.value.id)
 
         env.viewModel.confirmPotChange(potB)
         advanceTimeBy(400L)
@@ -135,6 +136,7 @@ class HomeViewModelPotSwitchTest {
     @Test
     fun A에서_B로_1초_경과_후_C로_1초_경과하면_B와_C가_순서대로_저장된다() = runTest(dispatcher) {
         val env = createEnv()
+        assertEquals("pot-a", env.viewModel.displayPot.value.id)
 
         env.viewModel.confirmPotChange(potB)
         advanceTimeBy(1_000L)
