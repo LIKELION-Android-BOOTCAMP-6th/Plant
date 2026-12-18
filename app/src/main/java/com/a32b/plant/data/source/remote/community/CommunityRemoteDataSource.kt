@@ -25,19 +25,18 @@ interface CommunityRemoteDataSource {
     suspend fun loadPostPage(
         cursor: Timestamp?,
         pageSize: Int,
-        tagIds: List<String>,
+        parentIds: List<String>,
         sharedOnly: Boolean
     ): List<PostDto>
 
     // 검색용: limit 없이 전체 로드 (클라이언트 contains 필터 전용)
     suspend fun loadAllPosts(
-        tagIds: List<String>,
+        parentIds: List<String>,
         sharedOnly: Boolean
     ): List<PostDto>
 
     suspend fun getPostDetail(postId: String): PostDto?
     suspend fun getComments(postId: String): List<CommentDto>
-    suspend fun getTags(): List<TagDto>
 
     // 등록·수정 쓰기는 기다리지 않고 Task를 그대로 돌려준다 (기다리는 시간은 Repository가 정함, #641)
     fun savePost(post: PostDto, activity: CommunityActivityDto): PostCreateWrite

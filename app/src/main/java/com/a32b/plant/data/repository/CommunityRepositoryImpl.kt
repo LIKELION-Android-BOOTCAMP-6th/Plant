@@ -50,11 +50,11 @@ class CommunityRepositoryImpl @Inject constructor(
     override suspend fun loadPostPage(
         cursor: Long?,
         pageSize: Int,
-        tagIds: List<String>,
+        parentIds: List<String>,
         sharedOnly: Boolean
     ): Result<PostPage> = safeRunCatching {
         val cursorTs = cursor?.toTimestamp()
-        val fetched = communityRemoteDataSource.loadPostPage(cursorTs, pageSize, tagIds, sharedOnly)
+        val fetched = communityRemoteDataSource.loadPostPage(cursorTs, pageSize, parentIds, sharedOnly)
         val hasMore = fetched.size > pageSize
         val visible = if (hasMore) fetched.take(pageSize) else fetched
         val items = visible.map { it.toDomain(currentUid, emptyList()) }
@@ -69,10 +69,10 @@ class CommunityRepositoryImpl @Inject constructor(
     )
 
     override suspend fun getAllPosts(
-        tagIds: List<String>,
+        parentIds: List<String>,
         sharedOnly: Boolean
     ): Result<List<Post>> = safeRunCatching {
-        communityRemoteDataSource.loadAllPosts(tagIds, sharedOnly)
+        communityRemoteDataSource.loadAllPosts(parentIds, sharedOnly)
             .map { it.toDomain(currentUid, emptyList()) }
     }.fold(
         onSuccess = { Result.Success(it) },
@@ -99,16 +99,6 @@ class CommunityRepositoryImpl @Inject constructor(
         onFailure = { e ->
             Log.e("Community", "댓글 목록 조회 실패", e)
             Result.Failure(handleError(e, "댓글을 불러오지 못했어요."))
-        }
-    )
-
-    override suspend fun getTags(): Result<List<Tag>> = safeRunCatching {
-        communityRemoteDataSource.getTags().map { it.toDomain() }
-    }.fold(
-        onSuccess = { Result.Success(it) },
-        onFailure = { e ->
-            Log.e("Community", "태그 목록 조회 실패", e)
-            Result.Failure(handleError(e, "태그를 불러오지 못했어요."))
         }
     )
 

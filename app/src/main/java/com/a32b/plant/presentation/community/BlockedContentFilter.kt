@@ -7,7 +7,7 @@ import com.a32b.plant.domain.model.Post
  * 차단한 사용자의 게시글·댓글을 화면에서 빼는 기준 (#660)
  *
  * 서버 쿼리로 거르지 않고 받은 뒤 화면에서 거른다.
- * 게시글 목록 쿼리가 태그 필터에 whereIn("tag.id")을 쓰는데, Firestore는 in과 not-in을 한 쿼리에 같이 쓸 수 없고
+ * 게시글 목록 쿼리가 태그 필터에 whereIn("tag.parentId")을 쓰는데 (#893, 예전에는 tag.id), Firestore는 in과 not-in을 한 쿼리에 같이 쓸 수 없고
  * not-in은 값 10개까지라 차단 목록이 길어지면 쓸 수 없다.
  * 거르는 기준은 uid라 차단한 사용자가 닉네임을 바꿔도 계속 숨겨진다.
  */

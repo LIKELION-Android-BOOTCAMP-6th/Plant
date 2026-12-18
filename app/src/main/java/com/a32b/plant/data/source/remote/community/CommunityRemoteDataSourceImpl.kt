@@ -34,7 +34,7 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
     override suspend fun loadPostPage(
         cursor: Timestamp?,
         pageSize: Int,
-        tagIds: List<String>,
+        parentIds: List<String>,
         sharedOnly: Boolean
     ): List<PostDto> {
         var query: com.google.firebase.firestore.Query = db.collection("posts")
@@ -43,8 +43,8 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
         if (sharedOnly) {
             query = query.whereEqualTo("isShared", true)
         }
-        if (tagIds.isNotEmpty()) {
-            query = query.whereIn("tag.id", tagIds)
+        if (parentIds.isNotEmpty()) {
+            query = query.whereIn("tag.parentId", parentIds)
         }
         if (cursor != null) {
             query = query.startAfter(cursor)
@@ -64,7 +64,7 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
     }
 
     override suspend fun loadAllPosts(
-        tagIds: List<String>,
+        parentIds: List<String>,
         sharedOnly: Boolean
     ): List<PostDto> {
         var query: com.google.firebase.firestore.Query = db.collection("posts")
@@ -73,8 +73,8 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
         if (sharedOnly) {
             query = query.whereEqualTo("isShared", true)
         }
-        if (tagIds.isNotEmpty()) {
-            query = query.whereIn("tag.id", tagIds)
+        if (parentIds.isNotEmpty()) {
+            query = query.whereIn("tag.parentId", parentIds)
         }
         // limit 없음 → 전체 fetch
 
@@ -103,14 +103,6 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
             .get()
             .await()
             .documents.mapNotNull { doc -> doc.toObject(CommentDto::class.java) }
-    }
-
-    override suspend fun getTags(): List<TagDto> {
-        return db.collection("Tags")
-            .orderBy("no")
-            .get()
-            .await()
-            .toObjects(TagDto::class.java)
     }
 
     override fun savePost(post: PostDto, activity: CommunityActivityDto): PostCreateWrite {

@@ -279,7 +279,7 @@ firebase firestore:databases:delete restore-20261118 --project plant-82b09
 비공개 테스트 전 데이터 초기화(`Tags`만 남김)처럼 큰 삭제를 하기 전에:
 
 1. `firebase firestore:backups:list --location asia-northeast3 --project plant-82b09`로 가장 최근 백업이 `READY`인지와 그 스냅샷 시각을 확인한다 (백업 시각이 매일 달라서 간격이 24시간을 넘을 수 있다. 실제 안전장치는 3단계의 PITR이다)
-2. 아래 명령으로 `Tags` 문서 수를 세어 적어 둔다 (2026-11-19 기준 32개). Cloud Shell의 `~/plant-restore-check` 폴더("문서 수 대조"에서 `firebase-admin`을 설치한 곳)에서 실행한다
+2. 아래 명령으로 `Tags` 문서 수를 세어 적어 둔다 (2026-11-19 기준 32개. #893 대분류 10개를 넣으면 42개). Cloud Shell의 `~/plant-restore-check` 폴더("문서 수 대조"에서 `firebase-admin`을 설치한 곳)에서 실행한다
 
    ```bash
    cd ~/plant-restore-check

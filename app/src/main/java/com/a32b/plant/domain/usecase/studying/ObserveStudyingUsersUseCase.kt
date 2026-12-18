@@ -10,7 +10,8 @@ import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 
 /**
- * 같은 태그로 공부 중인 사용자 구독 — 유령(강제 종료로 남은 문서)을 빼고 상위 [MAX_DISPLAY_COUNT]명만 보낸다 (#618)
+ * 같은 분류로 공부 중인 사용자 구독 — 유령(강제 종료로 남은 문서)을 빼고 상위 limit명만 보낸다 (#618)
+ * 분류는 화분 태그의 대분류 이름이다 (TagCategory, #893)
  *
  * 공부 중인 앱은 10분마다 studying/{uid}의 updatedAt을 서버 시각으로 갱신한다 (StudyingViewModel.observeTimer, #615).
  * 단, 화면을 끈 채 공부하면 갱신이 멈출 수 있다 (#618에서 실기기로 멈춤 확인, 원인은 CPU 절전으로 추정).
@@ -37,9 +38,12 @@ class ObserveStudyingUsersUseCase(
     @Inject
     constructor(repository: StudyingRepository) : this(repository, { System.currentTimeMillis() })
 
-    operator fun invoke(tag: String): Flow<List<StudyingUser>> =
-        combine(repository.observeStudyingUser(tag), refilterTicks()) { users, _ ->
-            filterActive(users, currentTimeMs())
+    /**
+     * @param limit 보낼 최대 인원. 공부 화면 카드는 "더 보기"를 보일지 알기 위해 [MAX_DISPLAY_COUNT] + 1명을 받는다
+     */
+    operator fun invoke(tag: String, limit: Int): Flow<List<StudyingUser>> =
+        combine(repository.observeStudyingUser(tag, queryLimitFor(limit)), refilterTicks()) { users, _ ->
+            filterActive(users, currentTimeMs(), limit)
         }
 
     private fun refilterTicks(): Flow<Unit> = flow {
@@ -50,8 +54,18 @@ class ObserveStudyingUsersUseCase(
     }
 
     companion object {
-        // 화면(StudyingUserCard)에 보이는 인원
-        const val MAX_DISPLAY_COUNT = 3
+        // 공부 화면 카드(StudyingUserCard)에 보이는 인원 (#893, 예전 3명)
+        const val MAX_DISPLAY_COUNT = 5
+
+        // "더 보기" 창에 보이는 인원 (#893)
+        const val MORE_DISPLAY_COUNT = 20
+
+        // 유령(강제 종료로 남은 문서)을 걸러낸 뒤에도 limit명이 남도록 쿼리를 이만큼 더 넉넉하게 가져온다 (#618, 예전 쿼리 10개 − 표시 3명)
+        // 유령이 이 수보다 많이 위에 있으면 실제 공부 중인 사람이 밀려날 수 있다
+        private const val GHOST_MARGIN = 7
+
+        /** 표시할 [limit]명에 유령 여유분을 더한 쿼리 개수 */
+        fun queryLimitFor(limit: Int): Int = limit + GHOST_MARGIN
 
         // 서버 정리 기준(functions/index.js STUDYING_STALE_MS)과 같은 값 — 서버 정리를 기다리지 않고 화면에서 숨긴다
         // 서버보다 짧게 두면 화면을 끈 채 공부해 갱신이 멈춘 사람이 서버보다 먼저 숨겨진다
@@ -63,9 +77,9 @@ class ObserveStudyingUsersUseCase(
 
         /**
          * 기준 시간 안에 갱신된 사용자만 남기고, 학습 시간에 마지막 갱신 뒤 지난 시간을 더해
-         * 학습 시간 내림차순으로 앞에서 [MAX_DISPLAY_COUNT]명
+         * 학습 시간 내림차순으로 앞에서 [limit]명
          */
-        internal fun filterActive(users: List<StudyingUser>, nowMs: Long): List<StudyingUser> =
+        internal fun filterActive(users: List<StudyingUser>, nowMs: Long, limit: Int): List<StudyingUser> =
             users.mapNotNull { user ->
                 val updatedAt = user.updatedAt ?: return@mapNotNull null
                 // 기기 시계가 느려 updatedAt이 미래면 음수 → 공부 중으로 보고, 지난 시간은 더하지 않는다
@@ -75,6 +89,6 @@ class ObserveStudyingUsersUseCase(
                 val shownTime = StudyLog.capStudyingTime(user.studyingTime + sinceUpdateMs.coerceAtLeast(0L))
                 user.copy(studyingTime = shownTime)
             }.sortedByDescending { it.studyingTime }
-                .take(MAX_DISPLAY_COUNT)
+                .take(limit)
     }
 }

@@ -25,11 +25,9 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -86,19 +84,6 @@ class PotRepositoryImpl @Inject constructor(
             .get().await()
         return document?.toObject(com.a32b.plant.data.model.PotDto::class.java)?.toDomain()
     }
-
-    override fun getAvailableTags(): Flow<List<Tag>> = callbackFlow {
-        val collectionRef = db.collection("Tags").orderBy("no")
-        val listener = collectionRef.addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                close(error)
-                return@addSnapshotListener
-            }
-            val tags = snapshot?.toObjects(Tag::class.java) ?: emptyList()
-            trySend(tags)
-        }
-        awaitClose { listener.remove() }
-    }.catch { e -> Log.e("PotRepository", "태그 목록 구독 실패: ${e.message}", e) }
 
     override suspend fun updatePotName(uid: String, potId: String, newName: String): Result<SaveResult> =
         safeRunCatching {

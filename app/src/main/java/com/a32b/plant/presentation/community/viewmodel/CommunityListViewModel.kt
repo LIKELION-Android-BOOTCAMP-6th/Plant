@@ -7,6 +7,7 @@ import com.a32b.plant.domain.community.PostUpdateObserver
 import com.a32b.plant.domain.community.applyUpdate
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.Tag
+import com.a32b.plant.domain.model.TagCategory
 import com.a32b.plant.domain.repository.CommunityRepository
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.result.Result
@@ -33,7 +34,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class CommunityListUiState(
-    val tags: List<Tag> = emptyList(),
+    // 필터 시트의 태그: 대분류 10개 (#893). Firestore Tags를 읽지 않는다
+    val tags: List<Tag> = TagCategory.ALL,
     val selected: List<Tag> = emptyList(),
     val isTagSheetShown: Boolean = false,
     val isSharedShown: Boolean = false,
@@ -110,7 +112,6 @@ class CommunityListViewModel @Inject constructor(
 
     init {
         observeBlockedUsers()
-        fetchTags()
         loadInitial()
         observePostUpdates()
         observePostCreated()
@@ -209,14 +210,12 @@ class CommunityListViewModel @Inject constructor(
         }
     }
 
-    // 태그 목록 조회 (필터 시트용)
-    private fun fetchTags() {
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.getTags()
-                .onSuccess { tags -> _uiState.update { it.copy(tags = tags) } }
-                .onFailure { e -> Log.e("CommunityListVM", "태그 목록 조회 실패: ${e.message}") }
-        }
-    }
+    /**
+     * 고른 대분류에 걸리는 글의 tag.parentId 값 (#893). 예전 글(세부 태그)도 parentId가 소속 분류 이름이라 함께 걸린다
+     * 대분류 10개를 모두 골라도 12개라 Firestore whereIn 한도(30개) 안이다 (TagCategory.parentIdsOf)
+     */
+    private fun selectedParentIds(selected: List<Tag>): List<String> =
+        selected.flatMap { TagCategory.parentIdsOf(it) }
 
     // 필터 상태 기반으로 첫 페이지부터 새로 가져온다
     private fun loadInitial() {
@@ -234,7 +233,7 @@ class CommunityListViewModel @Inject constructor(
                 repository.loadPostPage(
                     cursor = null,
                     pageSize = PAGE_SIZE,
-                    tagIds = state.selected.map { it.id },
+                    parentIds = selectedParentIds(state.selected),
                     sharedOnly = state.isSharedShown
                 )
             } ?: Result.Failure(AppError.Network())
@@ -285,7 +284,7 @@ class CommunityListViewModel @Inject constructor(
                 repository.loadPostPage(
                     cursor = curState.cursor,
                     pageSize = PAGE_SIZE,
-                    tagIds = curState.selected.map { it.id },
+                    parentIds = selectedParentIds(curState.selected),
                     sharedOnly = curState.isSharedShown
                 )
             } ?: Result.Failure(AppError.Network())
@@ -332,7 +331,7 @@ class CommunityListViewModel @Inject constructor(
                 repository.loadPostPage(
                     cursor = null,
                     pageSize = PAGE_SIZE,
-                    tagIds = state.selected.map { it.id },
+                    parentIds = selectedParentIds(state.selected),
                     sharedOnly = state.isSharedShown
                 )
             } ?: Result.Failure(AppError.Network())
@@ -363,12 +362,8 @@ class CommunityListViewModel @Inject constructor(
     }
 
     // 태그 선택 변경 → 서버 재쿼리
-    // Firestore whereIn 제한: 최대 10개 → 초과 시 UI에서 차단
+    // 대분류는 10개라 모두 골라도 whereIn 한도 안이다 (selectedParentIds)
     fun onSelectedChanged(tags: List<Tag>) {
-        if (tags.size > 10) {
-            _events.trySend(CommunityListEvent.ShowToast("태그는 최대 10개까지만 선택할 수 있어요."))
-            return
-        }
         _uiState.update { it.copy(selected = tags) }
         loadInitial()
         searchAgainIfQueryEntered()
@@ -417,7 +412,7 @@ class CommunityListViewModel @Inject constructor(
 
             val state = _uiState.value
             repository.getAllPosts(
-                tagIds = state.selected.map { it.id },
+                parentIds = selectedParentIds(state.selected),
                 sharedOnly = state.isSharedShown
             ).onSuccess { posts ->
                 _uiState.update { it.copy(searchResults = posts, isSearchLoading = false) }
@@ -465,7 +460,7 @@ class CommunityListViewModel @Inject constructor(
                 repository.loadPostPage(
                     cursor = null,
                     pageSize = refreshSize,
-                    tagIds = state.selected.map { it.id },
+                    parentIds = selectedParentIds(state.selected),
                     sharedOnly = state.isSharedShown
                 )
             }

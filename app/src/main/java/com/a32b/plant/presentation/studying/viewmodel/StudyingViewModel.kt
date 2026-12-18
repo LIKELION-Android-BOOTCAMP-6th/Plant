@@ -16,6 +16,7 @@ import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.model.StudySaveResult
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.model.TagCategory
 import com.a32b.plant.domain.repository.StudyingRepository
 import com.a32b.plant.domain.repository.UserRepository
 import com.a32b.plant.domain.result.getOrNull
@@ -28,6 +29,8 @@ import com.a32b.plant.domain.usecase.studying.ClaimDailyNotificationGuideUseCase
 import com.a32b.plant.domain.usecase.studying.FinishStudyingUseCase
 import com.a32b.plant.domain.usecase.studying.GetRecoverySessionUseCase
 import com.a32b.plant.domain.usecase.studying.GetStudyingGoalDraftUseCase
+import com.a32b.plant.domain.usecase.studying.GetStudyingUsersUseCase
+import com.a32b.plant.domain.usecase.studying.ObserveStudyingUserCountUseCase
 import com.a32b.plant.domain.usecase.studying.ObserveStudyingUsersUseCase
 import com.a32b.plant.domain.usecase.studying.SaveStudyingGoalDraftUseCase
 import com.a32b.plant.domain.usecase.studying.SaveStudyingUserUseCase
@@ -49,6 +52,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -61,7 +66,10 @@ data class StudyLogUi(
     val isCompleted: Boolean = false
 )
 data class StudyingUiState(
+    // 화분의 태그 이름 (예전 화분은 세부 태그, 예: 고등수학). 공부 중 배지·결과 화면에 그대로 보인다
     val tag: String,
+    // 함께 공부 중 목록을 묶는 대분류 이름 (#893). 화분 태그에서 정해지고 바뀌지 않는다
+    val studyingCategory: String = "",
     val title: String,
     val level: String,
     // 화분 종류 id (#889). 결과 화면으로 그대로 넘긴다
@@ -69,7 +77,17 @@ data class StudyingUiState(
     val timer: Long = 0L,
     val isStudying: Boolean = false, //스톱워치 가동을 위한 공부중 여부 체크
     val buttonText: String = "일시정지",
+    // 같은 분류로 공부 중인 사람 — 카드에 보일 인원보다 1명 더 받는다 ("더 보기"를 보일지 판단, #893)
     val studyingUsers: List<StudyingUser> = emptyList(),
+    // 나를 뺀 공부 중인 사람이 목록에 있는지 — 없으면 카드에 인원·목록 대신 빈 상태 안내 (#893)
+    val hasOtherStudyingUsers: Boolean = false,
+    // 같은 분류 전체 인원 (나 포함). 한 번도 세지 못했으면 null → 인원 수만 숨김 (#893)
+    val studyingUserCount: Int? = null,
+    // "더 보기" 창 (#893): 열려 있는 동안만 불러온다
+    val isMoreStudyingUsersShown: Boolean = false,
+    val isMoreStudyingUsersLoading: Boolean = false,
+    val moreStudyingUsers: List<StudyingUser> = emptyList(),
+    val moreStudyingUsersError: String? = null,
     val studyLog: List<StudyLogUi> = emptyList(),
     val isLocalSaved: Boolean = true, // 로컬 저장 성공 여부 체크
     val startedAt: Long = 0L,
@@ -122,6 +140,8 @@ class StudyingViewModel @Inject constructor(
     private val saveStudyingGoalDraftUseCase: SaveStudyingGoalDraftUseCase,
     private val getStudyingGoalDraftUseCase: GetStudyingGoalDraftUseCase,
     private val observeStudyingUsersUseCase: ObserveStudyingUsersUseCase,
+    private val observeStudyingUserCountUseCase: ObserveStudyingUserCountUseCase,
+    private val getStudyingUsersUseCase: GetStudyingUsersUseCase,
     private val claimDailyNotificationGuideUseCase: ClaimDailyNotificationGuideUseCase,
     savedStateHandle: SavedStateHandle
 ) : BaseViewModel() {
@@ -132,6 +152,8 @@ class StudyingViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(StudyingUiState(
         tag = savedStateHandle["tagName"] ?: "",
+        // 예전 세부 태그 화분이면 그 대분류, 찾지 못하면 "기타" (#893)
+        studyingCategory = TagCategory.of(savedStateHandle["tagId"] ?: "").name,
         title = savedStateHandle["title"] ?: "",
         level = savedStateHandle["level"] ?: "",
         potType = savedStateHandle["potType"] ?: PotType.DEFAULT_ID
@@ -156,6 +178,8 @@ class StudyingViewModel @Inject constructor(
     // deleteStudyingUserInfo의 viewModelScope 안에서 한다 (IO에서 부르는 종료 저장 경로 포함)
     // 대기 중인지 확인은 메인에서 불리는 onScreenStopped(화면 ON_STOP)에서 한다
     private var studyingUserDeleteJob: Job? = null
+    // "더 보기" 목록 불러오기 (#893) — 창을 닫거나 다시 시도하면 이전 요청을 그만둔다
+    private var moreStudyingUsersJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -376,15 +400,62 @@ class StudyingViewModel @Inject constructor(
     }
 
     /**
-     * db에서 같은 태그로 공부중인 사용자 데이터 가져오기 — 유령(강제 종료로 남은 문서)은 유즈케이스가 뺀다 (#618)
+     * db에서 같은 분류로 공부중인 사용자 데이터 가져오기 — 유령(강제 종료로 남은 문서)은 유즈케이스가 뺀다 (#618)
      * 부를 때마다 새 수집을 시작하므로 init에서만 부른다 (#730)
-     * 태그는 savedStateHandle에서 받아 init 시점에 정해지고, 이어서 공부하기 복원(restoreFromLocalBackup)도 태그를 바꾸지 않는다
+     * 분류는 savedStateHandle의 화분 태그로 init 시점에 정해지고, 이어서 공부하기 복원(restoreFromLocalBackup)도 바꾸지 않는다
+     * 목록과 전체 인원은 따로 모은다 — 인원 세기(서버 요청)가 늦거나 실패해도 목록 갱신은 막히지 않는다 (#893)
      */
     private fun observeStudyingUsers(){
+        val category = _uiState.value.studyingCategory
+        val users = observeStudyingUsersUseCase(category, ObserveStudyingUsersUseCase.MAX_DISPLAY_COUNT + 1)
+            .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
         viewModelScope.launch(Dispatchers.IO) {
-            observeStudyingUsersUseCase(_uiState.value.tag)
-                .collect { users ->
-                    _uiState.update { it.copy(studyingUsers = users) }
+            users.collect { list ->
+                // 화면 표시용 판단이라 세션 만료 알림을 보내지 않도록 현재 값을 직접 읽는다 (유저가 없으면 모두 남으로 봄)
+                val myUid = userRepository.currentUser.value?.uid
+                _uiState.update { it.copy(studyingUsers = list, hasOtherStudyingUsers = list.any { user -> user.uid != myUid }) }
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            observeStudyingUserCountUseCase(category, users).collect { count ->
+                _uiState.update { it.copy(studyingUserCount = count) }
+            }
+        }
+    }
+
+    /** "더 보기" 창 열기 — 열 때마다 새로 불러온다 (#893) */
+    fun onMoreStudyingUsersClick() {
+        if (_uiState.value.isMoreStudyingUsersShown) return
+        _uiState.update { it.copy(isMoreStudyingUsersShown = true) }
+        loadMoreStudyingUsers()
+    }
+
+    /** "더 보기" 창에서 다시 시도 */
+    fun onMoreStudyingUsersRetry() {
+        if (!_uiState.value.isMoreStudyingUsersShown || _uiState.value.isMoreStudyingUsersLoading) return
+        loadMoreStudyingUsers()
+    }
+
+    /** "더 보기" 창 닫기 — 불러오는 중이면 그만둔다 */
+    fun onMoreStudyingUsersDismiss() {
+        moreStudyingUsersJob?.cancel()
+        moreStudyingUsersJob = null
+        _uiState.update {
+            it.copy(isMoreStudyingUsersShown = false, isMoreStudyingUsersLoading = false, moreStudyingUsers = emptyList(), moreStudyingUsersError = null)
+        }
+    }
+
+    private fun loadMoreStudyingUsers() {
+        moreStudyingUsersJob?.cancel()
+        // 이전 목록·실패 문구는 로딩 시작과 같은 update로 비운다 (로딩 중에는 로딩 표시만)
+        _uiState.update { it.copy(isMoreStudyingUsersLoading = true, moreStudyingUsers = emptyList(), moreStudyingUsersError = null) }
+        moreStudyingUsersJob = viewModelScope.launch(Dispatchers.IO) {
+            getStudyingUsersUseCase(_uiState.value.studyingCategory)
+                .onSuccess { list ->
+                    _uiState.update { it.copy(isMoreStudyingUsersLoading = false, moreStudyingUsers = list) }
+                }
+                .onFailure { error ->
+                    _uiState.update { it.copy(isMoreStudyingUsersLoading = false, moreStudyingUsersError = error.message) }
                 }
         }
     }
@@ -529,7 +600,7 @@ class StudyingViewModel @Inject constructor(
 
         if(studying) startStopwatch()
         else stopStopwatch()
-        // 일시정지 중에는 "공부 중" 상위 3명에 표시하지 않는다 → 공부 중이다가 멈출 때만 삭제 (#525)
+        // 일시정지 중에는 "공부 중" 목록에 표시하지 않는다 → 공부 중이다가 멈출 때만 삭제 (#525)
         // (이미 멈춘 상태에서 다이얼로그를 열고 닫을 때도 false로 호출되므로 상태가 바뀔 때만)
         // 바로 지우면 일시정지·학습하기를 연타할 때 상대 화면 목록이 깜빡이므로 일정 시간 뒤에 지운다 (#667)
         if (wasStudying && !studying) scheduleStudyingUserDelete()
@@ -548,7 +619,8 @@ class StudyingViewModel @Inject constructor(
         viewModelScope.launch {
             val state = _uiState.value
             if (!state.isStudying || state.isFinished) return@launch
-            saveStudyingUserUseCase(state.tag, state.timer)
+            // 같은 분류끼리 보이도록 화분 태그가 아니라 대분류 이름으로 저장한다 (#893)
+            saveStudyingUserUseCase(state.studyingCategory, state.timer)
         }
     }
 

@@ -54,7 +54,7 @@ users
     └── pots
         └── {potsId}
             ├── id: String
-            ├── tag_id: String
+            ├── tag_id: String                ← 대분류 id (예: category_high). 예전 화분은 세부 태그 id (예: high_math), 규칙상 바꿀 수 없음 (#893)
             ├── tag_name: String
             ├── name: String                  ← 1~15자(UTF-16 단위), 앞뒤 공백·줄바꿈 없음 — 생성·이름 변경 시 규칙 검사 (#532). batch 검증 없이 앱이 바꿀 수 있는 화분 필드는 이것뿐
             ├── imageUrl: String
@@ -107,10 +107,10 @@ posts
     │   └── profileImg: String
     ├── title: String
     ├── content: String?
-    ├── tag
+    ├── tag                        ← 새 글은 대분류 태그, 예전 글은 세부 태그 (#893)
     │   ├── id: String
     │   ├── name: String
-    │   ├── parentId: String
+    │   ├── parentId: String       ← 소속 대분류 이름. 글 목록 태그 필터가 이 값으로 걸러낸다 (아래 "Tags")
     │   └── no: Int
     ├── commentCount: Int          ← 앱은 쓰지 않음, 댓글 생성·삭제 트리거(functions)가 댓글 수를 세어 저장 (#528)
     ├── likeCount: Int
@@ -138,13 +138,15 @@ posts
 studying
 └── {uid}
     ├── nickname: String
-    ├── tag: String
+    ├── tag: String                ← 화분 태그의 대분류 이름 (#893, 예: 고등·입시). 업데이트하지 않은 앱은 화분 태그 이름을 그대로 쓴다
     ├── studyingTime: Long
     ├── profileImg: String
     └── updatedAt: Timestamp       # 마지막 갱신 서버 시각 (#525)
 ```
 - 앱이 타이머 시작·재개 시와 공부 중 10분마다 문서 전체를 다시 쓰고, 일시정지·종료하면 지운다 (학습 목표 입력 중처럼 타이머가 멈춘 동안에는 등록하지 않음)
 - 예약 함수 `cleanUpStaleStudying`이 10분마다 `updatedAt`이 25분보다 오래된 문서(없는 문서 포함)를 지운다 (강제 종료 등으로 남은 문서 정리, #615)
+- 공부 화면 목록: `tag ==` 내 분류, `studyingTime` 내림차순 (색인 tag ASC + studyingTime DESC). 카드 5명 + "더 보기" 20명, 유령을 걸러내려고 7개씩 더 받는다 (#893)
+- 전체 인원: 개수 세기(`count()`, 서버) `tag ==` 내 분류 그리고 `updatedAt >` (지금 − 25분) (색인 tag ASC + updatedAt ASC). 1분마다와 목록에 보이는 사람이 바뀔 때만 다시 센다 (#893)
  
 ### Tags
 ```
@@ -155,6 +157,24 @@ Tags
     ├── parentId: String
     └── no: Int
 ```
+- 대분류 10개만 쓴다 (#893). 앱(이 변경 이후 버전)은 이 컬렉션을 읽지 않고 코드의 `TagCategory.ALL`을 쓴다. 대분류 문서는 업데이트하지 않은 앱이 고를 수 있게 둔다
+- 대분류 문서: `parentId`는 자기 이름. 예전 세부 문서의 `parentId`도 소속 분류 이름이라, 글 필터가 `tag.parentId`로 새 글과 예전 글을 함께 찾는다
+
+| id | name | parentId | no |
+|---|---|---|---|
+| category_middle | 중등 | 중등 | 0 |
+| category_high | 고등·입시 | 고등·입시 | 1 |
+| category_univ | 대학·대학원 | 대학·대학원 | 2 |
+| category_job | 취업준비 | 취업준비 | 3 |
+| category_civil | 공무원·고시 | 공무원·고시 | 4 |
+| category_certificate | 자격증 | 자격증 | 5 |
+| category_language | 어학 | 어학 | 6 |
+| category_self | 자기계발 | 자기계발 | 7 |
+| category_hobby | 취미 | 취미 | 8 |
+| category_others | 기타 | 기타 | 9 |
+
+- 예전 세부 문서 32개(`parentId` 중등·고등·대학교·취업준비·자기계발)는 지우지 않는다. 예전 화분·글이 이 id를 갖고 있고, 대분류는 코드의 대응표(`TagCategory`)로 찾는다. 이름이 바뀐 분류: 고등 → 고등·입시, 대학교 → 대학·대학원
+- 업데이트하지 않은 앱의 태그 시트는 `parentId`로 묶으므로, 대분류 문서가 같은 이름 묶음(중등·취업준비·자기계발)에 칩 하나로 붙거나 새 묶음(고등·입시 등)으로 보인다
 
 ### nicknames
 ```

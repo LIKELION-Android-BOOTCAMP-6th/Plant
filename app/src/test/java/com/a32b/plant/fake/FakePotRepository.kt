@@ -25,8 +25,6 @@ class FakePotRepository(
     var pots: Flow<List<Pot>>? = null,
     /** getTodayStudyLogs 결과 — 넣지 않으면 호출 시 실패 */
     var todayStudyLogsResult: Result<List<StudyLog>>? = null,
-    /** getAvailableTags가 돌려줄 Flow — 넣지 않으면 호출 시 실패 */
-    var tagsFlow: Flow<List<Tag>>? = null,
     /** addPot 결과 — 넣지 않으면 호출 시 실패 */
     var addPotResult: Result<SaveResult>? = null
 ) : PotRepository {
@@ -69,7 +67,6 @@ class FakePotRepository(
     }
 
     override fun getPots(uid: String): Flow<List<Pot>> = pots ?: error("Unused")
-    override fun getAvailableTags(): Flow<List<Tag>> = tagsFlow ?: error("Unused")
     override suspend fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Result<SaveResult> {
         val result = addPotResult ?: error("Unused")
         addedPots += Triple(uid, tag, name)

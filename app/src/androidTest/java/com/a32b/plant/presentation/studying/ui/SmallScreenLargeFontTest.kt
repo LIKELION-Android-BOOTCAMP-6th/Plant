@@ -292,15 +292,15 @@ class SmallScreenLargeFontTest {
     }
 
     /**
-     * 공부 중인 사람 카드: 최소 200dp, 3명의 닉네임·공부 시간 글자가 모두 잘리지 않음
+     * 공부 중인 사람 카드: 최소 200dp, 5명(#893, 예전 3명)의 닉네임·공부 시간 글자와 인원 수·"더 보기"가 모두 잘리지 않음
      * (카드가 200dp 고정이고 내용이 그보다 길면 마지막 행부터 남은 높이로 눌려, 위치는 카드 안이어도 글자 아래가 잘린다 → 글자마다 잘림 검사.
      *  예전 코드를 복사한 임시 테스트(360dp)에서는 글꼴 1.8·2.0일 때 3번째 닉네임이 잘렸고, 1.0에서는 마지막 여백 8dp가 넘친 만큼을 흡수해 잘리지 않았음)
      */
     @Test
-    fun studyingUserCard_fitsThreeUsers() {
-        val users = (1..3).map { StudyingUser("u$it", "사용자$it", "0", "면접", 60_000L * it, null) }
+    fun studyingUserCard_fitsFiveUsers() {
+        val users = (1..5).map { StudyingUser("u$it", "사용자$it", "0", "중등", 60_000L * it, null) }
         forEachCombo(content = {
-            Box(modifier = Modifier.testTag(TAG)) { StudyingUserCard(users, "면접") }
+            Box(modifier = Modifier.testTag(TAG)) { StudyingUserCard(users, "중등", count = 12) }
         }) { width, fontScale ->
             val card = composeRule.onNodeWithTag(TAG).getUnclippedBoundsInRoot()
             val label = "폭 $width, 글꼴 $fontScale"
@@ -312,6 +312,11 @@ class SmallScreenLargeFontTest {
                     assertInside("$label $text", textBounds(text), card)
                     assertNotClipped("$label $text", text)
                 }
+            }
+            // 전체 인원(12명)이 보이는 5명보다 많아 "더 보기"가 보인다
+            for (text in listOf("지금 12명이 함께 공부 중", "더 보기")) {
+                assertInside("$label $text", textBounds(text), card)
+                assertNotClipped("$label $text", text)
             }
         }
     }

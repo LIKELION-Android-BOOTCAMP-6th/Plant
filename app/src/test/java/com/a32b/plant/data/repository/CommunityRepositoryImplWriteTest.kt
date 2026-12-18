@@ -181,11 +181,10 @@ private class FakeCommunityRemoteDataSource : CommunityRemoteDataSource {
 
     override suspend fun isCommentExist(postId: String, commentId: String): Boolean = unused()
 
-    override suspend fun loadPostPage(cursor: Timestamp?, pageSize: Int, tagIds: List<String>, sharedOnly: Boolean): List<PostDto> = unused()
-    override suspend fun loadAllPosts(tagIds: List<String>, sharedOnly: Boolean): List<PostDto> = unused()
+    override suspend fun loadPostPage(cursor: Timestamp?, pageSize: Int, parentIds: List<String>, sharedOnly: Boolean): List<PostDto> = unused()
+    override suspend fun loadAllPosts(parentIds: List<String>, sharedOnly: Boolean): List<PostDto> = unused()
     override suspend fun getPostDetail(postId: String): PostDto? = unused()
     override suspend fun getComments(postId: String): List<CommentDto> = unused()
-    override suspend fun getTags(): List<TagDto> = unused()
     override suspend fun deletePost(postId: String): List<String> = unused()
     override suspend fun toggleLike(postId: String, uid: String): Boolean = unused()
     override suspend fun toggleBookmark(postId: String, uid: String): Boolean = unused()

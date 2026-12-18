@@ -16,21 +16,19 @@ interface CommunityRepository {
     suspend fun loadPostPage(
         cursor: Long?,
         pageSize: Int,
-        tagIds: List<String>,
+        parentIds: List<String>,
         sharedOnly: Boolean
     ): Result<PostPage>
 
     // 검색용: 전체 로드 (클라이언트 contains 필터 전용)
     suspend fun getAllPosts(
-        tagIds: List<String>,
+        parentIds: List<String>,
         sharedOnly: Boolean
     ): Result<List<Post>>
 
     // 상세/댓글은 단건 조회 (pull-to-refresh로 갱신, read 비용/복잡도 절감)
     suspend fun getPostDetail(postId: String): Result<Post?>
     suspend fun getComments(postId: String): Result<List<Comment>>
-
-    suspend fun getTags(): Result<List<Tag>>
 
     // 등록·수정은 서버 응답을 제한 시간만큼만 기다린다. 시간 안에 응답이 없으면 SaveResult.Pending (#641)
     suspend fun savePost(post: Post, activity: CommunityActivity): Result<PostCreateResult>
