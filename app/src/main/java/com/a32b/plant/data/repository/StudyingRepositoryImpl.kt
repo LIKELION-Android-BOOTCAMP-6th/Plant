@@ -1,6 +1,7 @@
 package com.a32b.plant.data.repository
 
 import android.util.Log
+import com.a32b.plant.core.extension.toTimestamp
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.firestore.WriteResult
 import com.a32b.plant.data.firestore.awaitPendingWrites
@@ -44,11 +45,32 @@ class StudyingRepositoryImpl @Inject constructor(
     private val settingsLocal: SettingsLocalDataSource,
     private val db : FirebaseFirestore
 ): StudyingRepository {
-    override fun observeStudyingUser(tag: String): Flow<List<StudyingUser>> {
-        return studyingRemoteDataSource.observeStudyingUser(tag)
+    override fun observeStudyingUser(tag: String, limit: Int): Flow<List<StudyingUser>> {
+        return studyingRemoteDataSource.observeStudyingUser(tag, limit.toLong())
             .map { dtoList -> dtoList.map { it.toDomain() } }
             .catch { e -> Log.e("StudyingRepository", "학습중 유저 구독 실패: ${e.message}", e) }
     }
+
+    override suspend fun getStudyingUsers(tag: String, limit: Int): Result<List<StudyingUser>> = safeRunCatching {
+        studyingRemoteDataSource.getStudyingUsers(tag, limit.toLong())
+    }.fold(
+        onSuccess = { list -> Result.Success(list.map { it.toDomain() }) },
+        onFailure = { e ->
+            Log.e("StudyingRepository", "함께 공부 중 목록 조회 실패", e)
+            Result.Failure(handleStudyingUsersReadError(e, "함께 공부 중인 사람을 불러오지 못했어요."))
+        }
+    )
+
+    override suspend fun countStudyingUsers(tag: String, updatedAfterMs: Long): Result<Long> = safeRunCatching {
+        studyingRemoteDataSource.countStudyingUsers(tag, updatedAfterMs.toTimestamp())
+    }.fold(
+        onSuccess = { Result.Success(it) },
+        onFailure = { e ->
+            // 화면은 인원 수만 숨기거나 마지막 값을 유지하고 안내하지 않으므로 로그만 남긴다 (#893)
+            Log.e("StudyingRepository", "함께 공부 중 인원 집계 실패", e)
+            Result.Failure(handleStudyingUsersReadError(e, "함께 공부 중인 인원을 세지 못했어요."))
+        }
+    )
 
     override suspend fun saveStudyingUser(user: StudyingUser): Result<Unit> = safeRunCatching {
         studyingRemoteDataSource.saveStudyingUser(user.toDto())
@@ -144,6 +166,18 @@ class StudyingRepositoryImpl @Inject constructor(
             else -> return Result.Failure(AppError.Custom(UNRESOLVED_REJECTION_MESSAGE))
         }
         return Result.Success(StudySaveResult.Rejected(reason))
+    }
+
+    // 공부 중 목록·인원 읽기 실패 (#893). 둘 다 서버에서만 읽는다 (Source.SERVER·AggregateSource.SERVER)
+    private fun handleStudyingUsersReadError(e: Throwable, fallbackMessage: String): AppError = when (e) {
+        is AppError -> e
+        is FirebaseFirestoreException -> when (e.code) {
+            FirebaseFirestoreException.Code.UNAVAILABLE,
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> AppError.Network()
+            FirebaseFirestoreException.Code.PERMISSION_DENIED -> AppError.Permission()
+            else -> AppError.Custom(fallbackMessage)
+        }
+        else -> AppError.Custom(fallbackMessage)
     }
 
     private fun handleSaveError(e: Throwable): AppError = when (e) {

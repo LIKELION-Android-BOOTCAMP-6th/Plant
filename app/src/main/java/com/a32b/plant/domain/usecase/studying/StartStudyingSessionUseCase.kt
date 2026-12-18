@@ -15,7 +15,7 @@ class StartStudyingSessionUseCase @Inject constructor(
     /**
      * 학습 화면 진입 시 로컬 백업 저장
      * "공부 중" 표시(studying/{uid})는 여기서 등록하지 않는다 — 타이머가 실제로 시작될 때 등록하고
-     * 일시정지하면 지우므로(SaveStudyingUserUseCase, #525), 일시정지 상태로 진입해도 상위 3명에 나오지 않는다
+     * 일시정지하면 지우므로(SaveStudyingUserUseCase, #525), 일시정지 상태로 진입해도 공부 중 목록에 나오지 않는다
      * [sessionId]는 학습 기록 문서 ID로 쓰이므로 세션을 시작할 때 만든 값을 그대로 넘긴다 (#453)
      */
     suspend operator fun invoke(tag: String, title: String, potId: String, time: Long, log: List<String>?, completed: List<Boolean>, startedAt: Long, isPaused: Boolean, sessionId: String) : Result<Unit> {

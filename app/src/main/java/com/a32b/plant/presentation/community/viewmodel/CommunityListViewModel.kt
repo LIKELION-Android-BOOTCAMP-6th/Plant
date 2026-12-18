@@ -7,6 +7,7 @@ import com.a32b.plant.domain.community.PostUpdateObserver
 import com.a32b.plant.domain.community.applyUpdate
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.Tag
+import com.a32b.plant.domain.model.TagCategory
 import com.a32b.plant.domain.repository.CommunityRepository
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.result.Result
@@ -33,7 +34,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class CommunityListUiState(
-    val tags: List<Tag> = emptyList(),
+    // 필터 시트의 태그: 대분류 10개 (#893). Firestore Tags를 읽지 않는다
+    val tags: List<Tag> = TagCategory.ALL,
     val selected: List<Tag> = emptyList(),
     val isTagSheetShown: Boolean = false,
     val isSharedShown: Boolean = false,
@@ -110,7 +112,6 @@ class CommunityListViewModel @Inject constructor(
 
     init {
         observeBlockedUsers()
-        fetchTags()
         loadInitial()
         observePostUpdates()
         observePostCreated()
@@ -206,15 +207,6 @@ class CommunityListViewModel @Inject constructor(
             } else {
                 serverPost
             }
-        }
-    }
-
-    // 태그 목록 조회 (필터 시트용)
-    private fun fetchTags() {
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.getTags()
-                .onSuccess { tags -> _uiState.update { it.copy(tags = tags) } }
-                .onFailure { e -> Log.e("CommunityListVM", "태그 목록 조회 실패: ${e.message}") }
         }
     }
 
@@ -363,12 +355,8 @@ class CommunityListViewModel @Inject constructor(
     }
 
     // 태그 선택 변경 → 서버 재쿼리
-    // Firestore whereIn 제한: 최대 10개 → 초과 시 UI에서 차단
+    // 대분류는 10개라 모두 골라도 Firestore whereIn 한도(30개) 안이다 (#893, 예전에는 10개 넘게 고르면 거절)
     fun onSelectedChanged(tags: List<Tag>) {
-        if (tags.size > 10) {
-            _events.trySend(CommunityListEvent.ShowToast("태그는 최대 10개까지만 선택할 수 있어요."))
-            return
-        }
         _uiState.update { it.copy(selected = tags) }
         loadInitial()
         searchAgainIfQueryEntered()

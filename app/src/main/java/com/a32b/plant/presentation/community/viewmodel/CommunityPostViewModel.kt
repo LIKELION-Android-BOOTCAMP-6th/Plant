@@ -9,6 +9,7 @@ import com.a32b.plant.domain.community.PostUpdateNotifier
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.model.Tag
+import com.a32b.plant.domain.model.TagCategory
 import com.a32b.plant.domain.network.NetworkMonitor
 import com.a32b.plant.domain.repository.CommunityRepository
 import com.a32b.plant.domain.result.Result
@@ -43,7 +44,8 @@ data class CommunityPostUiState(
     val studyLogs: List<StudyLog>? = null,
     val isDismissDialogShow: Boolean = false,
     val isShared: Boolean = false,
-    val tags: List<Tag> = emptyList(),
+    // 고를 수 있는 태그: 대분류 10개 (#893). Firestore Tags를 읽지 않는다
+    val tags: List<Tag> = TagCategory.ALL,
     val isTagSheetShown: Boolean = false,
     val isSubmitting: Boolean = false
 )
@@ -81,7 +83,9 @@ class CommunityPostViewModel @Inject constructor(
     private val tagId: String? = savedStateHandle["tagId"]
 
     init {
-        fetchTags()
+        // 새 글이면 태그 시트를 펼쳐 둔다
+        _uiState.update { it.copy(isTagSheetShown = postId == null && potId == null) }
+        matchSelectedTag()
         // 공유 모드(potId 존재): 학습 기록 로드 후 getStudyLog()에서 loaded()
         onIsSharedChange()
         when {
@@ -96,29 +100,13 @@ class CommunityPostViewModel @Inject constructor(
             _uiState.update { it.copy(isTagSheetShown = !_uiState.value.isTagSheetShown) }
         }
     }
-    private fun fetchTags(){
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.getTags()
-                .onSuccess { tags ->
-                    _uiState.update { it.copy(
-                        tags = tags,
-                        isTagSheetShown = postId == null && potId == null
-                    ) }
-                    matchSelectedTag()
-                }
-                .onFailure { e -> Log.e("CommunityPostVM", "태그 목록 조회 실패: ${e.message}") }
-        }
-    }
-    fun matchSelectedTag(){
+    /**
+     * 화분 학습 기록 공유: 화분의 태그로 글 태그를 정한다
+     * 대분류가 아닌 태그(이전되지 않은 예전 태그 등)면 "기타"로 (#893)
+     */
+    private fun matchSelectedTag(){
         val idToMatch = tagId ?: return // tagId가 없으면 중단
-
-        //!! 제거: find 결과를 안전하게 처리
-        val foundTag = _uiState.value.tags.find { it.id == idToMatch }
-        foundTag?.let {
-            _uiState.update { state -> state.copy(selected = it)}
-        } ?: run {
-            Log.e("CommunityPostVM", "전달된 tagId($idToMatch)를 tags 리스트에서 찾을 수 없습니다.")
-        }
+        _uiState.update { state -> state.copy(selected = TagCategory.of(idToMatch)) }
     }
     // ✅ 기존 글을 불러오는 함수
     private fun getPost(postId: String) {
@@ -134,10 +122,11 @@ class CommunityPostViewModel @Inject constructor(
                         return@onSuccess
                     }
                     if (post.isShared?:false){
-                        _uiState.update { it.copy(isShared = true, postId = post.postId, title = post.title, studyLogs = post.studyLogs, selected = post.tag, extraContent = post.content) }
+                        _uiState.update { it.copy(isShared = true, postId = post.postId, title = post.title, studyLogs = post.studyLogs, selected = TagCategory.of(post.tag.id), extraContent = post.content) }
                     }
                     else{
-                        _uiState.update { it.copy( postId = post.postId,title = post.title, content = post.content, selected = post.tag) }
+                        // 대분류가 아닌 태그(이전되지 않은 예전 글)는 "기타"로 선택해 둔다. 수정을 저장하면 글 태그도 "기타"가 된다 (#893)
+                        _uiState.update { it.copy( postId = post.postId,title = post.title, content = post.content, selected = TagCategory.of(post.tag.id)) }
                     }
                     loaded() // BaseViewModel: 기존 글 로드 후 LoadableScreen 해제
                 }
@@ -169,7 +158,6 @@ class CommunityPostViewModel @Inject constructor(
             loaded() // BaseViewModel: 학습 기록 로드 후 LoadableScreen 해제
         }
     }
-    fun getTags(list: List<Tag>) = _uiState.update { it.copy(tags = list) }
     fun onTitleChange(title: String) = _uiState.update { it.copy(title = title) }
     fun onContentChange(content: String) = _uiState.update { it.copy(content = content) }
     fun onExtraContentChange(content: String) = _uiState.update { it.copy(extraContent = content) }

@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +76,7 @@ import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.usecase.studying.ObserveStudyingUsersUseCase
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingDialog
@@ -286,9 +288,25 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                     }
                     Spacer(modifier = Modifier.weight(1f))
 
-                    StudyingUserCard(studyingUsers, uiState.tag)
+                    StudyingUserCard(
+                        users = studyingUsers,
+                        category = uiState.studyingCategory,
+                        count = uiState.studyingUserCount,
+                        hasOthers = uiState.hasOtherStudyingUsers,
+                        onMoreClick = viewModel::onMoreStudyingUsersClick
+                    )
                 }
             }
+        }
+        if (uiState.isMoreStudyingUsersShown) {
+            StudyingUsersMoreDialog(
+                category = uiState.studyingCategory,
+                users = uiState.moreStudyingUsers,
+                isLoading = uiState.isMoreStudyingUsersLoading,
+                errorMessage = uiState.moreStudyingUsersError,
+                onRetry = viewModel::onMoreStudyingUsersRetry,
+                onDismiss = viewModel::onMoreStudyingUsersDismiss
+            )
         }
         if (uiState.isGoalInputDialogShown){
             StudyingGoalInputDialog(
@@ -488,19 +506,46 @@ fun StateChangeButton(text: String, backColor: Color, function: () -> Unit){
     }
 }
 
+/**
+ * 같은 분류로 공부 중인 사람 카드 (#893)
+ * - [users]는 학습 시간 내림차순, 앞에서 [ObserveStudyingUsersUseCase.MAX_DISPLAY_COUNT]명만 보인다
+ * - 나를 뺀 사람이 없으면([hasOthers] false) 인원 수·목록 대신 빈 상태 안내
+ * - [count]는 나를 포함한 전체 인원. null(한 번도 세지 못함)이면 인원 수만 숨긴다
+ * - "더 보기"는 보이는 인원보다 더 있을 때만 (목록이 한 명 더 왔거나 전체 인원이 더 많을 때)
+ */
 @Composable
-fun StudyingUserCard(users: List<StudyingUser>, tag: String){
+fun StudyingUserCard(
+    users: List<StudyingUser>,
+    category: String,
+    count: Int? = null,
+    hasOthers: Boolean = users.isNotEmpty(),
+    onMoreClick: () -> Unit = {}
+){
+    val maxCount = ObserveStudyingUsersUseCase.MAX_DISPLAY_COUNT
     Card(
         // 최소 200dp — 내용이 더 길면 늘어남 (본문이 스크롤되므로 잘리지 않음, #673)
         modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp),
         shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary),
         ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text("$tag ${users.size}", style = MaterialTheme.typography.titleSmall,)
-            users.take(3).forEach { user ->
-                StudyingUserItem(user)
+        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+            Text(category, style = MaterialTheme.typography.titleSmall,)
+            if (!hasOthers) {
                 Spacer(modifier = Modifier.height(8.dp))
+                Text("같은 분류로 공부 중인 사람이 아직 없어요.", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                if (count != null) {
+                    Text("지금 ${count}명이 함께 공부 중", style = MaterialTheme.typography.bodySmall)
+                }
+                users.take(maxCount).forEach { user ->
+                    StudyingUserItem(user)
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                if (users.size > maxCount || (count ?: 0) > maxCount) {
+                    TextButton(onClick = onMoreClick, modifier = Modifier.align(Alignment.End)) {
+                        Text("더 보기", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
             }
         }
     }

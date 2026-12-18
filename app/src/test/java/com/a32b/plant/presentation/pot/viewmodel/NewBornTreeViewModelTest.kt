@@ -16,7 +16,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -136,12 +135,11 @@ class NewBornTreeViewModelTest {
             // NewBornTreeViewModel은 아직 전역 CurrentUser에서 uid를 읽는다 (#629)
             CurrentUser.set(UserModel(uid = UID))
             val repository = FakePotRepository(
-                tagsFlow = flowOf(listOf(TAG)),
                 addPotResult = Result.Success(SaveResult.Saved)
             )
             val users = FakeUserRepository(User.create().copy(uid = UID, ownedPotTypes = ownedPotTypes))
             val viewModel = NewBornTreeViewModel(repository, ObserveSelectablePotTypesUseCase(users))
-            runCurrent()   // 태그·종류 구독
+            runCurrent()   // 종류 구독
 
             block(repository, viewModel, users)
 

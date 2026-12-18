@@ -102,16 +102,6 @@ class CommunityRepositoryImpl @Inject constructor(
         }
     )
 
-    override suspend fun getTags(): Result<List<Tag>> = safeRunCatching {
-        communityRemoteDataSource.getTags().map { it.toDomain() }
-    }.fold(
-        onSuccess = { Result.Success(it) },
-        onFailure = { e ->
-            Log.e("Community", "태그 목록 조회 실패", e)
-            Result.Failure(handleError(e, "태그를 불러오지 못했어요."))
-        }
-    )
-
     override suspend fun savePost(post: Post, activity: CommunityActivity): Result<PostCreateResult> {
         val creation = safeRunCatching {
             communityRemoteDataSource.savePost(post.toDto(), activity.toDto())

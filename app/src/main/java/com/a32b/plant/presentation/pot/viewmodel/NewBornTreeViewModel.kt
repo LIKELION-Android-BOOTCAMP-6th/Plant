@@ -6,6 +6,7 @@ import com.a32b.plant.core.util.NETWORK_SLOW_MESSAGE
 import com.a32b.plant.di.CurrentUser
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.Tag
+import com.a32b.plant.domain.model.TagCategory
 import com.a32b.plant.domain.repository.PotRepository
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
@@ -19,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -31,9 +31,8 @@ class NewBornTreeViewModel @Inject constructor(
 
     private val currentUid: String get() = CurrentUser.uid
 
-    //1. DB -> 태그 내용
-    private val _dbTags = MutableStateFlow<List<Tag>>(emptyList())
-    val dbTags = _dbTags.asStateFlow()
+    //1. 고를 수 있는 태그: 대분류 10개 (#893). Firestore Tags를 읽지 않는다
+    val tags: List<Tag> = TagCategory.ALL
 
     //2. 상태 관리 -> 로딩, 성공 등
     private val _isUploading = MutableStateFlow(false)
@@ -60,19 +59,8 @@ class NewBornTreeViewModel @Inject constructor(
     }
 
     init {
-        fetchTags()
-    }
-
-    // 태그 획득
-    private fun fetchTags(){
-        viewModelScope.launch {
-            potRepository.getAvailableTags().collectLatest { tags ->
-                _dbTags.value = tags
-                loaded() // BaseViewModel: 최초 방출 시 LoadableScreen 해제 (#384)
-            }
-            // 구독 실패로 방출 없이 Flow가 끝난 경우에도 로딩 해제 → 빈 태그 목록 표시
-            loaded()
-        }
+        // 태그를 코드에서 바로 쓰므로 기다릴 것이 없다 (예전에는 Tags 첫 방출 때 해제, #384)
+        loaded()
     }
 
     /**

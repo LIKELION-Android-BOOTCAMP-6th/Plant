@@ -89,7 +89,6 @@ UI (자동 리컴포지션)
 | 학습 중인 유저 | `StudyingRepository.observeStudyingUser()` | StudyingScreen |
 | 커뮤니티 활동 | `CommunityRepository.observeActivity()` | CommunityActivityScreen |
 | 학습 기록 | `StudyLogRepository.getStudyLogs()` | StudyPlanDetailScreen |
-| 태그 목록 | `PotRepository.getAvailableTags()` | NewBornTreeScreen |
 | 현재 유저 | `UserRepository.currentUser` | 전역 (StateFlow) |
 
 ---
@@ -181,11 +180,11 @@ SplashViewModel.checkAuthLogin()
 │       │              (입력 중에는 타이머 정지, 공부 중 표시 등록 안 함)      │
 │       │                                                                 │
 │       ├── 타이머 시작·재개 ──▶ studying/{uid} 공부 중 표시 등록             │
-│       ├── 일시정지 ──▶ studying/{uid} 삭제 (상위 3명에서 빠짐)              │
+│       ├── 일시정지 ──▶ studying/{uid} 삭제 (공부 중 목록에서 빠짐)          │
 │       │                                                                 │
 │       ├── 진행                                                           │
 │       │     ├─ 5초마다 ──▶ 로컬 백업 갱신 (학습 목표 포함, 복구용)           │
-│       │     ├─ 10분마다 ──▶ 서버 학습 시간 동기화 (같은 태그 학습자에게 공유)  │
+│       │     ├─ 10분마다 ──▶ 서버 학습 시간 동기화 (같은 분류 학습자에게 공유)  │
 │       │     │              (갱신이 25분 넘게 없으면 예약 함수가 문서 삭제)    │
 │       │     └─ 학습 목표 체크/관리 (StudyingGoalCheckMode: CHECK)          │
 │       │                                                                 │

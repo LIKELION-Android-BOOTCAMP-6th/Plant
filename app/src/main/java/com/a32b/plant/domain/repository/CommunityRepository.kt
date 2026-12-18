@@ -30,8 +30,6 @@ interface CommunityRepository {
     suspend fun getPostDetail(postId: String): Result<Post?>
     suspend fun getComments(postId: String): Result<List<Comment>>
 
-    suspend fun getTags(): Result<List<Tag>>
-
     // 등록·수정은 서버 응답을 제한 시간만큼만 기다린다. 시간 안에 응답이 없으면 SaveResult.Pending (#641)
     suspend fun savePost(post: Post, activity: CommunityActivity): Result<PostCreateResult>
     suspend fun updatePost(isShared: Boolean, postId: String, title: String, content: String?, tag: Tag?): Result<SaveResult>

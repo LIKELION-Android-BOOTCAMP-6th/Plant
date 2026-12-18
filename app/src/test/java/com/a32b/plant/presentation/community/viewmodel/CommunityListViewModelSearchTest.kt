@@ -7,6 +7,7 @@ import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostAuthor
 import com.a32b.plant.domain.model.PostPage
 import com.a32b.plant.domain.model.Tag
+import com.a32b.plant.domain.model.TagCategory
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.usecase.community.ObserveBlockedUsersUseCase
@@ -266,20 +267,16 @@ class CommunityListViewModelSearchTest {
     }
 
     @Test
-    fun `검색어가 있을 때 태그를 10개 넘게 고르면 필터와 검색 결과를 그대로 둔다`() = runSearchTest { repository, viewModel ->
-        // 먼저 태그 2개를 고른 상태에서 검색한다 — 거절 뒤 선택이 그대로인지(비우지 않는지) 구분하려고
-        val selectedBefore = listOf(tag("t1"), tag("t2"))
-        viewModel.onSelectedChanged(selectedBefore)
+    fun `대분류를 모두 고르면 대분류 id 10개로 검색한다`() = runSearchTest { repository, viewModel ->
+        // 예전에는 whereIn 한도 때문에 태그 10개 넘게 고르면 거절했다. 대분류는 10개라 모두 골라도 한도 안 (#893)
         searchAndWait(repository, viewModel, listOf(post("old", "사과")))
         val requestCount = repository.allPostsRequests.size
 
-        viewModel.onSelectedChanged((1..11).map { tag("t$it") })
+        viewModel.onSelectedChanged(TagCategory.ALL)
         waitSearchDebounce()
 
-        assertEquals(requestCount, repository.allPostsRequests.size)
-        assertEquals(selectedBefore, viewModel.uiState.value.selected)
-        assertEquals(listOf("old"), viewModel.uiState.value.searchResults.map { it.postId })
-        assertFalse(viewModel.uiState.value.isSearchLoading)
+        val request = repository.allPostsRequests.drop(requestCount).single()
+        assertEquals(TagCategory.ALL.map { it.id }, request.tagIds)
     }
 
     // ---------- 도우미 ----------
@@ -314,8 +311,7 @@ class CommunityListViewModelSearchTest {
             Dispatchers.setMain(dispatcher)
             val repository = FakeCommunityRepository(
                 postPageResult = Result.Success(PostPage(items = emptyList(), nextCursor = null, hasMore = false)),
-                postPageGate = CompletableDeferred(),   // 완료하지 않는다 — 위 KDoc 참고
-                tagsResult = Result.Success(emptyList<Tag>())
+                postPageGate = CompletableDeferred()   // 완료하지 않는다 — 위 KDoc 참고
             )
             val userRepository = FakeUserRepository(User.create().copy(uid = "uid-1"))
             val created = CommunityListViewModel(

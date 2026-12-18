@@ -17,7 +17,7 @@ import java.time.LocalDate
 class FakeStudyingRepository(
     var saveStudySessionResult: Result<StudySaveResult> = Result.Success(StudySaveResult.Saved),
     var saveLocalSessionResult: Result<Unit> = Result.Success(Unit),
-    /** observeStudyingUser가 돌려줄 Flow — 넣지 않으면 호출 시 실패 */
+    /** observeStudyingUser가 돌려줄 Flow (넘긴 개수와 관계없이 그대로) — 넣지 않으면 호출 시 실패 */
     var studyingUsers: Flow<List<StudyingUser>>? = null,
     /** observeUnseenStudyRewards가 돌려줄 Flow — 넣지 않으면 호출 시 실패 */
     var unseenStudyRewards: Flow<List<UnseenStudyReward>>? = null
@@ -67,7 +67,36 @@ class FakeStudyingRepository(
         return saveNotificationGuideShownDateResult
     }
 
-    override fun observeStudyingUser(tag: String): Flow<List<StudyingUser>> = studyingUsers ?: error("Unused")
+    /** observeStudyingUser에 넘긴 (분류, 개수) (호출 순서대로) */
+    val observedStudyingUserQueries = mutableListOf<Pair<String, Int>>()
+
+    override fun observeStudyingUser(tag: String, limit: Int): Flow<List<StudyingUser>> {
+        observedStudyingUserQueries += tag to limit
+        return studyingUsers ?: error("Unused")
+    }
+
+    /** getStudyingUsers 결과 — 넣지 않으면 호출 시 실패 */
+    var studyingUsersResult: Result<List<StudyingUser>>? = null
+
+    /** getStudyingUsers에 넘긴 (분류, 개수) (호출 순서대로) */
+    val fetchedStudyingUserQueries = mutableListOf<Pair<String, Int>>()
+
+    override suspend fun getStudyingUsers(tag: String, limit: Int): Result<List<StudyingUser>> {
+        fetchedStudyingUserQueries += tag to limit
+        return studyingUsersResult ?: error("Unused")
+    }
+
+    /** countStudyingUsers 결과 — 호출마다 앞에서 하나씩 꺼낸다. 비어 있으면 호출 시 실패 */
+    val countResults = ArrayDeque<Result<Long>>()
+
+    /** countStudyingUsers에 넘긴 (분류, 기준 시각) (호출 순서대로) */
+    val countQueries = mutableListOf<Pair<String, Long>>()
+
+    override suspend fun countStudyingUsers(tag: String, updatedAfterMs: Long): Result<Long> {
+        countQueries += tag to updatedAfterMs
+        return countResults.removeFirstOrNull() ?: error("countResults가 비어 있음")
+    }
+
     override suspend fun saveStudyingUser(user: StudyingUser): Result<Unit> = error("Unused")
     override suspend fun awaitPendingWrites(): Boolean = error("Unused")
     override suspend fun isStudySessionSaved(uid: String, potId: String, sessionId: String): Result<Boolean> = error("Unused")

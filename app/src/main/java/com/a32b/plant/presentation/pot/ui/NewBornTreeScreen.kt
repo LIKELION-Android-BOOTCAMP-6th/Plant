@@ -64,7 +64,7 @@ fun NewBornTreeScreen(navController: NavController,
                       viewModel: NewBornTreeViewModel = hiltViewModel()
 ){
     val context = LocalContext.current
-    val tags by viewModel.dbTags.collectAsState()
+    val tags = viewModel.tags
     val isUploading by viewModel.isUploading.collectAsState()
     val selectablePotTypes by viewModel.selectablePotTypes.collectAsState()
     val selectedPotType by viewModel.selectedPotType.collectAsState()

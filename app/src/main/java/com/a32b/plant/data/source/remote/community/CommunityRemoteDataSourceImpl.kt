@@ -105,14 +105,6 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
             .documents.mapNotNull { doc -> doc.toObject(CommentDto::class.java) }
     }
 
-    override suspend fun getTags(): List<TagDto> {
-        return db.collection("Tags")
-            .orderBy("no")
-            .get()
-            .await()
-            .toObjects(TagDto::class.java)
-    }
-
     override fun savePost(post: PostDto, activity: CommunityActivityDto): PostCreateWrite {
         val postRef = db.collection("posts").document()
         val activityRef = db.collection("activities").document()
