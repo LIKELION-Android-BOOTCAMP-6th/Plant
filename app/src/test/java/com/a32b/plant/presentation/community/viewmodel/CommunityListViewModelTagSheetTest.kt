@@ -219,6 +219,28 @@ class CommunityListViewModelTagSheetTest {
     }
 
     @Test
+    fun `창이 열린 채 중간에 반영된 뒤 열 때의 태그로 되돌리고 닫으면 지금 반영된 태그와 달라 다시 조회한다`() =
+        runTagSheetTest { repository, viewModel ->
+            val pageCount = repository.postPageRequests.size
+
+            viewModel.onIsTagSheetShownChange()                    // 열 때의 태그: 없음
+            viewModel.onSheetSelectedChange(listOf(tag("a")))
+            viewModel.onSharedShownChange()                        // 여기서 "a"가 반영된다
+            awaitPageRequests(repository, pageCount + 1)
+            viewModel.onSheetSelectedChange(emptyList())           // 열 때와 같은 상태(태그 없음)로 되돌림
+            viewModel.closeTagSheet()
+            awaitPageRequests(repository, pageCount + 2)
+            settle()
+
+            // 목록은 "a"로 걸러져 있으므로, 열 때와 같아도 반영된 태그와 다르면 다시 불러온다
+            assertTrue(viewModel.uiState.value.selected.isEmpty())
+            assertEquals(
+                listOf(PostPageRequest(null, listOf("a"), true), PostPageRequest(null, emptyList(), true)),
+                repository.postPageRequests.drop(pageCount)
+            )
+        }
+
+    @Test
     fun `창이 열린 채 검색어를 입력하면 고르던 태그를 함께 반영하고 검색은 새 태그로 한 번만 한다`() =
         runTagSheetTest { repository, viewModel ->
             repository.allPostsResult = Result.Success(emptyList())

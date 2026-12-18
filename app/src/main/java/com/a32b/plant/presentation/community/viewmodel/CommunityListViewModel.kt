@@ -372,7 +372,8 @@ class CommunityListViewModel @Inject constructor(
     }
 
     // 창 닫기 ("태그" 버튼·창 바깥·시스템 뒤로가기) → 고른 태그를 한 번에 반영한다 (#838).
-    // 열 때와 같은 태그면(바꿨다 되돌린 경우 포함) 조회하지 않는다
+    // 반영된 태그(selected)와 같으면(순서는 보지 않음) 조회하지 않는다. 보통은 열 때의 태그이고,
+    // 창이 열린 채 공유글 스위치·검색어·"전체 선택 해제"로 반영됐으면 그때 반영된 태그가 기준이다
     fun closeTagSheet() {
         if (!_uiState.value.isTagSheetShown) return
         val changed = takeSheetSelected()
