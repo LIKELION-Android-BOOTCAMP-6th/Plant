@@ -421,12 +421,12 @@ private fun PriceButton(price: Int, available: Boolean, description: String, onC
 @Composable
 private fun OwnedLabel(description: String) {
     // 글자를 키우면 가격 버튼(titleMedium 한 줄, FitOneLineText)이 커지므로, 같은 줄 칸끼리 높이가 맞게 같은 높이를 최소로 둔다
-    val priceLineHeight = rememberOneLineTextHeight(MaterialTheme.typography.titleMedium)
+    val priceTextHeight = rememberOneLineTextHeight(MaterialTheme.typography.titleMedium)
     Box(
         modifier = Modifier
             .padding(horizontal = PRICE_BUTTON_SIDE_INSET)
             .fillMaxWidth()
-            .heightIn(min = maxOf(PRICE_BUTTON_HEIGHT, priceLineHeight))
+            .heightIn(min = maxOf(PRICE_BUTTON_HEIGHT, priceTextHeight))
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.outline)
             .semantics(mergeDescendants = true) { contentDescription = "$description, 보유 중" },

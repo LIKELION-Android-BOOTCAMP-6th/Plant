@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.TextUnit
  *
  * 들어갈 때는 자동 크기를 쓰지 않는다: TextAutoSize는 들어가도 기기 dpi에 따라 한 단계 작게 나올 수 있다 (PR #734)
  * 줄여도 높이는 원래 크기로 그렸을 때의 한 줄 높이([rememberOneLineTextHeight])를 지킨다: 한 줄에 놓인 칸(줄인 칸·안 줄인 칸)끼리 높이가 맞게
- *   (style.lineHeight가 아니다: 기본 줄 높이 스타일은 한 줄일 때 위아래 여백을 잘라내 lineHeight보다 낮게 그린다)
+ *   (style.lineHeight가 아니다: 기본 줄 높이 스타일은 한 줄이면 lineHeight를 적용하지 않고 글꼴 높이로 그린다)
  * BoxWithConstraints(SubcomposeLayout)라 부모가 intrinsic 크기를 물으면 안 된다
  */
 @Composable
@@ -55,7 +55,8 @@ fun FitOneLineText(
 }
 
 /**
- * [style]로 한 줄을 그렸을 때의 실제 높이. 같은 줄에 놓인 다른 칸이 [FitOneLineText]와 높이를 맞출 때 쓴다
+ * [style]로 "0" 한 줄을 그린 높이. 앱 글꼴에 있는 글자(숫자·한글)만 쓰면 실제 한 줄 높이와 같다.
+ * 같은 줄의 다른 칸이 [FitOneLineText]와 높이를 맞출 때 쓴다
  * (예: 상점 "보유 중"이 같은 줄 가격 버튼과 높이를 맞춤)
  */
 @Composable
