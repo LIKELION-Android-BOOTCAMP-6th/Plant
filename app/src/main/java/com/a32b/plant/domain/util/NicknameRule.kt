@@ -5,7 +5,7 @@ import java.text.Normalizer
 /**
  * 닉네임 입력 규칙 — 로그인(닉네임 설정)과 마이페이지(프로필 편집)가 함께 사용한다.
  *
- * 닉네임은 Firestore 문서 ID(`nicknames/{nickname}`)로 쓰이므로,
+ * 닉네임은 Firestore 문서 ID(`nicknames/{키}`, 키는 [toDuplicateKey])로 쓰이므로,
  * 문서 ID로 사용할 수 없는 값은 입력 단계에서 걸러 입력칸 에러로 안내한다.
  * (걸러지지 않으면 저장 단계에서 예외가 나 상황 에러(토스트)로 오인된다)
  */
@@ -46,6 +46,21 @@ object NicknameRule {
      *   (NFKC는 쓰지 않는다. 키보드로 입력한 "ㅋ"(U+314B) 같은 자모까지 분리형 자모로 바꿔 [hasLookAlikeChar]에 걸림)
      */
     fun normalize(input: String): String = Normalizer.normalize(input.trim(), Normalizer.Form.NFC)
+
+    /**
+     * 중복 확인용 키: 영문 대문자(A–Z)만 소문자로 바꾸고 나머지 글자는 그대로 둔다 (#875).
+     * `nicknames/{키}` 문서 ID로 써서, 영문 대소문자만 다른 닉네임("Tester001"과 "tester001")을 같은 닉네임으로 본다.
+     * [normalize]한 값을 넘긴다. 저장·표시하는 닉네임은 바꾸지 않는다.
+     *
+     * 보안 규칙(firestore.rules의 asciiLower)과 기존 문서 이전 스크립트(functions/scripts/migrateNicknameKeys.js)도
+     * 같은 방식으로 바꾸므로 셋을 함께 고쳐야 한다.
+     * String.lowercase()를 쓰지 않는 이유: 규칙 에뮬레이터의 lower()는 A–Z만 바꿨고(É는 그대로), 운영 규칙 엔진은 확인할 수 없어
+     * 규칙에서 A–Z를 하나씩 바꾸는 방식에 맞춘다.
+     *
+     * 알려진 한계: 영문이 아닌 대소문자(É/é, Σ/σ 등)와 전각 영문(Ａ/ａ)은 다른 닉네임으로 본다.
+     */
+    fun toDuplicateKey(nickname: String): String =
+        nickname.map { if (it in 'A'..'Z') it + ('a' - 'A') else it }.joinToString("")
 
     /**
      * 닉네임 형식을 검사하고, 통과하지 못하면 입력칸에 보여줄 메시지를, 통과하면 null을 돌려준다.

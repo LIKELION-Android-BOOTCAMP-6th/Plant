@@ -372,6 +372,31 @@ class NicknameRuleTest {
         }
     }
 
+    // 중복 확인용 키 (#875). 규칙 테스트(others.test.js의 "#875" 테스트)·rules-test/helpers.js의 nicknameKey와 같은 값
+    @Test
+    fun `duplicate key lowercases only ASCII letters`() {
+        assertEquals("tester001", NicknameRule.toDuplicateKey("Tester001"))
+        assertEquals("tester001", NicknameRule.toDuplicateKey("TESTER001"))
+        assertEquals("plant_01", NicknameRule.toDuplicateKey("Plant_01"))
+        assertEquals("새싹 ab", NicknameRule.toDuplicateKey("새싹 AB"))
+    }
+
+    @Test
+    fun `duplicate key keeps non ASCII letters as typed`() {
+        // 알려진 한계: 영문이 아닌 대소문자·전각 영문은 바꾸지 않는다
+        assertEquals("École", NicknameRule.toDuplicateKey("École"))
+        assertEquals("straße", NicknameRule.toDuplicateKey("STRAßE"))
+        assertEquals("ΟΔΟΣ", NicknameRule.toDuplicateKey("ΟΔΟΣ"))
+        assertEquals("Ａb", NicknameRule.toDuplicateKey("ＡB"))
+        // 터키어 İ(U+0130)는 lowercase()처럼 두 글자로 늘지 않는다
+        assertEquals("İstanbul", NicknameRule.toDuplicateKey("İSTANBUL"))
+    }
+
+    @Test
+    fun `duplicate key keeps allowed nicknames usable as document id`() {
+        allowed.forEach { assertTrue(it, NicknameRule.isUsable(NicknameRule.toDuplicateKey(it))) }
+    }
+
     private fun String.codePointsHex(): String =
         codePoints().toArray().joinToString(" ") { "U+%04X".format(it) }
 }

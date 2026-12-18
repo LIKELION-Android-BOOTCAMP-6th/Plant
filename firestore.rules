@@ -95,24 +95,37 @@ service cloud.firestore {
           '].*');
     }
 
-    // 닉네임 필드를 바꾸는 쓰기는 그 닉네임의 nicknames 문서를 본인이 가지고 있어야 한다 (#535)
+    // 닉네임 중복 확인용 키 (#875): 영문 대문자(A–Z)만 소문자로 바꾼다. nicknames 문서 ID로 쓴다
+    // 앱의 NicknameRule.toDuplicateKey, 이전 스크립트(functions/scripts/migrateNicknameKeys.js)와 같은 방식이어야 한다
+    // lower()를 쓰지 않는 이유: 에뮬레이터의 lower()는 A–Z만 바꿨지만(É는 그대로) 운영 엔진이 같은지 확인할 수 없어,
+    // 영문 이외 글자를 어떻게 바꾸는지에 따라 앱과 키가 달라질 수 있다. 한 글자씩 바꾸면 엔진과 상관없이 같다
+    function asciiLower(s) {
+      return s.replace('A', 'a').replace('B', 'b').replace('C', 'c').replace('D', 'd').replace('E', 'e')
+        .replace('F', 'f').replace('G', 'g').replace('H', 'h').replace('I', 'i').replace('J', 'j')
+        .replace('K', 'k').replace('L', 'l').replace('M', 'm').replace('N', 'n').replace('O', 'o')
+        .replace('P', 'p').replace('Q', 'q').replace('R', 'r').replace('S', 's').replace('T', 't')
+        .replace('U', 'u').replace('V', 'v').replace('W', 'w').replace('X', 'x').replace('Y', 'y')
+        .replace('Z', 'z');
+    }
+
+    // 닉네임 필드를 바꾸는 쓰기는 그 닉네임의 nicknames 문서(문서 ID는 asciiLower 키, #875)를 본인이 가지고 있어야 한다 (#535)
     // getAfter: 첫 로그인(completeFirstLogin)은 nicknames 생성과 users 수정을 한 트랜잭션에서 하므로
     //           쓰기 전 상태(get)로는 아직 문서가 없어 거부된다
     // 문서가 없거나 경로로 쓸 수 없는 값('/' 포함, 빈 문자열 등)이면 오류 → 거부
     function ownsNicknameAfterWrite(nickname) {
       return nickname is string &&
         nickname.size() > 0 &&
-        getAfter(/databases/$(database)/documents/nicknames/$(nickname)).data.get('uid', '') == request.auth.uid;
+        getAfter(/databases/$(database)/documents/nicknames/$(asciiLower(nickname))).data.get('uid', '') == request.auth.uid;
     }
 
     // 닉네임 문서를 지운 뒤에도 내 users.nickname이 그 닉네임이면 다른 사람이 같은 닉네임을 등록할 수 있다 (#549)
-    // 그래서 쓰기 후 내 users 문서가 없거나, users.nickname이 그 닉네임이 아닐 때만 지울 수 있다
+    // 그래서 쓰기 후 내 users 문서가 없거나, users.nickname의 키(asciiLower, #875)가 그 문서 ID가 아닐 때만 지울 수 있다
     // getAfter: 닉네임 변경(updateProfile)은 이전 닉네임 삭제와 users.nickname 변경을 한 트랜잭션에서 하므로
     //           쓰기 전 상태(get)로는 아직 이전 닉네임이라 거부된다
     // existsAfter와 getAfter는 같은 문서라 읽기 비용은 1회
-    function nicknameReleasedAfterWrite(nickname) {
+    function nicknameReleasedAfterWrite(nicknameKey) {
       let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
-      return !existsAfter(userPath) || getAfter(userPath).data.get('nickname', '') != nickname;
+      return !existsAfter(userPath) || asciiLower(getAfter(userPath).data.get('nickname', '')) != nicknameKey;
     }
 
     // ---------------------------------------------------------------------
@@ -950,21 +963,26 @@ service cloud.firestore {
     }
 
     // 닉네임 선점 문서: 소유자 uid를 함께 저장하고, 소유자만 삭제 가능
-    // 삭제는 소유자이면서, 쓰기 후 내 users 문서가 없거나 users.nickname이 그 닉네임이 아닐 때만 허용 (nicknameReleasedAfterWrite, #549)
+    // 문서 ID는 중복 확인용 키 (asciiLower, #875): 영문 대소문자만 다른 닉네임은 같은 문서라 함께 등록할 수 없다
+    // nickname 필드는 등록한 표기 그대로 저장한다 (대소문자만 바꾸는 닉네임 변경은 이 문서를 다시 쓰지 않아 처음 표기로 남는다)
+    // 삭제는 소유자이면서, 쓰기 후 내 users 문서가 없거나 users.nickname의 키가 이 문서 ID가 아닐 때만 허용 (nicknameReleasedAfterWrite, #549)
     // 이미 있는 문서에 set()하면 update로 평가되어 거부됨 (덮어쓰기 방지)
     // 없는 문서 삭제는 허용 (users와 nicknames가 어긋나도 닉네임 변경이 막히지 않게)
     // 회원탈퇴 시 닉네임 문서 삭제는 deleteAccount 함수가 처리한다 (#457)
     // 형식 검사(isValidNickname)는 생성에만 적용 — 규칙 이전에 만들어진 형식 위반 문서도 삭제는 같은 조건으로 허용
-    match /nicknames/{nickname} {
+    // (#875 이전에 닉네임 그대로를 ID로 만든 문서도 같은 조건으로 지울 수 있다. 대문자가 든 ID는 키와 달라 사용 중이어도 지울 수 있지만,
+    //  그 문서는 더 이상 중복 확인에 쓰이지 않는다. 이전 스크립트: functions/scripts/migrateNicknameKeys.js)
+    match /nicknames/{nicknameKey} {
       allow read: if signedIn();
       allow create: if signedIn() &&
         request.resource.data.keys().hasOnly(['nickname', 'uid']) &&
-        request.resource.data.nickname == nickname &&
-        isValidNickname(nickname) &&
+        request.resource.data.nickname is string &&
+        asciiLower(request.resource.data.nickname) == nicknameKey &&
+        isValidNickname(request.resource.data.nickname) &&
         request.resource.data.uid == request.auth.uid;
       allow delete: if signedIn() && (
         resource == null ||
-        (resource.data.get('uid', '') == request.auth.uid && nicknameReleasedAfterWrite(nickname))
+        (resource.data.get('uid', '') == request.auth.uid && nicknameReleasedAfterWrite(nicknameKey))
       );
     }
   }
