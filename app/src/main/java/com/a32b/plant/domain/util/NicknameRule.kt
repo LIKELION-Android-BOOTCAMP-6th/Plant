@@ -52,7 +52,7 @@ object NicknameRule {
      * 로그인(닉네임 설정)과 마이페이지(프로필 편집) UseCase가 함께 쓴다.
      * - 길이 → 이모지 → 사용 가능 여부 → 글자·숫자 유무 → 금칙어 순서로 검사해, 여러 개가 함께 걸리면 앞의 메시지를 돌려준다.
      *   (길이와 금칙어가 함께 걸리면 [LENGTH_MESSAGE], 이모지와 금칙어가 함께 걸리면(`시🌱발`) [EMOJI_MESSAGE])
-     * - 이모지를 사용 가능 여부보다 먼저 본다. 이모지에 붙는 모양 선택 문자(`❤️`의 U+FE0F)는 보이지 않는 문자라
+     * - 이모지를 사용 가능 여부보다 먼저 본다. 이모지를 잇는 결합 문자(`👨‍👩‍👧`의 U+200D)는 보이지 않는 문자라
      *   [isUsable]에서도 걸리는데, 그때 [UNUSABLE_MESSAGE]를 보여주면 이유를 알 수 없기 때문이다 (#738)
      * - 글자·숫자가 하나도 없는 값(`!!`, `^^`)은 [NO_LETTER_OR_DIGIT_MESSAGE]. 이 검사가 없으면 비교용 값이 빈 문자열이라
      *   [consistsOfReservedTokens]에 걸려 [BANNED_WORD_MESSAGE]가 나온다 (#738)
@@ -74,18 +74,25 @@ object NicknameRule {
      * 이모지로 보는 문자 ([isEmoji]):
      * - 기타 기호(Character.OTHER_SYMBOL): `❤`(U+2764), `☀`처럼 예전 영역에 있는 이모지와 `♥ ★ © ™ ° ㉠ ⓐ` 같은 기호.
      *   예전 영역의 이모지만 골라내려면 문자별 이모지 속성 목록이 필요해, 기타 기호 전체를 막는다.
-     *   보안 규칙도 같은 범위(`\p{So}`)로 막아 앱과 서버 기준이 어긋나지 않는다.
+     *   보안 규칙도 같은 범위(`\p{So}`)로 막는다.
      * - 그림 이모지 영역(U+1F000~1FAFF): 국기 문자, 피부색 변경 문자(U+1F3FB~1F3FF, 기타 기호가 아님)도 여기 포함
-     * - 키캡 문자(U+20E3): `1️⃣`는 숫자 + 모양 선택 문자 + U+20E3이라 기타 기호가 없다
+     * - 키캡 문자(U+20E3)
+     * - 이모지 모양 선택 문자(U+FE0F): `‼`(문장 부호)·`ℹ`(글자)·`↔`(수학 기호)처럼 기타 기호가 아닌 예전 이모지에
+     *   이 문자가 붙은 경우(`‼️`)도 [UNUSABLE_MESSAGE] 대신 이모지 문구가 나오게 넣는다
      *
-     * 이모지를 잇거나 꾸미는 결합 문자(ZWJ)·모양 선택 문자·태그 문자는 여기서 보지 않는다.
-     * 이모지 없이 쓰이면 보이지 않는 문자라 [isUsable]에서 [UNUSABLE_MESSAGE]로 막힌다.
+     * 결합 문자(ZWJ)·다른 모양 선택 문자·태그 문자는 여기서 보지 않는다. 위치와 상관없이 [isUsable]에서 막히고,
+     * 이모지와 함께 쓰이면 이모지에 먼저 걸려 [EMOJI_MESSAGE], 이모지 없이 쓰이면 [UNUSABLE_MESSAGE]가 나온다.
+     *
+     * 알려진 한계 (받아들임)
+     * - 기타 기호가 아닌 예전 이모지를 U+FE0F 없이 쓰면(`‼새싹`, `ℹ새싹`) 통과한다. 보안 규칙도 통과시킨다.
+     * - 문자 종류는 기기의 유니코드 버전으로 판단한다. 기기보다 새 버전에 추가된 기호는 앱이 통과시키고 보안 규칙이 거부할 수 있다.
      */
     fun containsEmoji(nickname: String): Boolean = nickname.toCodePoints().any { it.isEmoji() }
 
     /**
      * 비교용 값([toComparisonKey])에 글자나 숫자가 하나라도 있는지 확인한다.
      * 기호만으로 된 닉네임(`!!`, `^^`, `_._`)을 막는다. 숫자만(`123`)이나 키보드 자모만(`ㅋㅋ`)은 통과한다.
+     * 알려진 한계: 비교용 값은 UTF-16 한 칸씩 거르므로, 보조 평면 글자(`𠀀` 같은 한자 확장)만 있는 닉네임도 글자가 없다고 판정한다.
      */
     fun hasLetterOrDigit(nickname: String): Boolean = nickname.toComparisonKey().isNotEmpty()
 
@@ -156,6 +163,7 @@ object NicknameRule {
 
     private const val SPACE = ' '.code
     private const val COMBINING_KEYCAP = 0x20E3
+    private const val EMOJI_PRESENTATION_SELECTOR = 0xFE0F
     private const val BRAILLE_BLANK = 0x2800
 
     // 유니코드 표준이 '기본적으로 화면에 표시하지 않는 문자'로 정한 범위 (Default_Ignorable_Code_Point)
@@ -220,8 +228,9 @@ object NicknameRule {
     // 기기의 유니코드 버전보다 새로 나온 이모지는 '미지정 문자'로 판정되므로, 문자 종류 대신 영역으로 확인한다.
     private val emojiBlocks = 0x1F000..0x1FAFF
 
-    // [containsEmoji]가 이모지로 보는 문자: 기타 기호, 그림 이모지 영역, 키캡 문자
+    // [containsEmoji]가 이모지로 보는 문자: 기타 기호, 그림 이모지 영역, 키캡 문자, 이모지 모양 선택 문자
     // (수학 기호(`+ <`)·수식 기호(`^`)·문장 부호(`! _`)는 넣지 않는다. `Plant_01`·`^^하하` 같은 ASCII 기호가 이모지 문구로 거부되지 않게)
     private fun Int.isEmoji(): Boolean =
-        Character.getType(this) == Character.OTHER_SYMBOL.toInt() || this in emojiBlocks || this == COMBINING_KEYCAP
+        Character.getType(this) == Character.OTHER_SYMBOL.toInt() || this in emojiBlocks ||
+                this == COMBINING_KEYCAP || this == EMOJI_PRESENTATION_SELECTOR
 }

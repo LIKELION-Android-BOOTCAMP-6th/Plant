@@ -42,6 +42,7 @@ class NicknameRuleTest {
         "❤️‍🔥불꽃", // 모양 선택 문자 뒤 ZWJ
         "🇰🇷한국", // 국기 (지역 표시 문자 2개)
         "별★", "하트♥", "©하나", "36.5°", "㉠하나", // 기타 기호
+        "‼️새싹", // 기타 기호가 아닌 이모지(문장 부호 U+203C) + 모양 선택 문자 U+FE0F
     )
 
     @Test
@@ -56,6 +57,15 @@ class NicknameRuleTest {
     fun `nicknames with emoji or other symbols contain emoji`() {
         emojiNicknames.forEach { nickname ->
             assertTrue("이모지로 걸려야 함: ${nickname.codePointsHex()}", NicknameRule.containsEmoji(nickname))
+        }
+    }
+
+    // 이모지 검사가 먼저라 validate로는 드러나지 않으므로, 이모지 조합에 쓰이는 결합 문자·모양 선택 문자를
+    // isUsable이 위치와 상관없이 막는지 따로 확인한다 (이모지 사이에서만 허용하던 예외가 되살아나면 실패)
+    @Test
+    fun `emoji sequences with joiner or variation selector are not usable`() {
+        listOf("👨‍👩‍👧가족", "❤️하트", "❤️‍🔥불꽃", "1️⃣번").forEach { nickname ->
+            assertFalse("거부되어야 함: ${nickname.codePointsHex()}", NicknameRule.isUsable(nickname))
         }
     }
 

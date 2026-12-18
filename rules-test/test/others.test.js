@@ -76,6 +76,7 @@ describe("기타 컬렉션", () => {
         "❤️‍🔥불꽃", // 모양 선택 문자 뒤 ZWJ
         "🇰🇷한국", // 국기 (지역 표시 문자 2개)
         "별★", "하트♥", "©하나", "36.5°", "㉠하나", // 기타 기호
+        "‼️새싹", // 기타 기호가 아닌 이모지(문장 부호 U+203C) + 모양 선택 문자 U+FE0F
       ];
       for (const nickname of blocked) {
         await assertFails(register(nickname));
