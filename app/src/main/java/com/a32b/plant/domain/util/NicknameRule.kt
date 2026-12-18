@@ -193,7 +193,7 @@ object NicknameRule {
      *     / "새"+U+1100 → "새ㄱ"처럼 보임 (정규화 후에도 남은 분리형 자모)
      *
      * 결합 문자(ZWJ, U+200D)·모양 선택 문자(U+FE00~FE0F, U+E0100~E01EF)도 위치와 상관없이 막는다 ([defaultIgnorables]).
-     * 예전에는 이모지 닉네임을 위해 이모지 사이에서만 허용했지만, 이모지를 쓸 수 없게 되어 허용할 이유가 없어졌다 (#738).
+     * 예전에는 이모지 닉네임을 위해 이모지 조합 안(ZWJ는 이모지 사이, VS는 이모지 뒤나 키캡 안)에서만 허용했지만, 이모지를 쓸 수 없게 되어 허용할 이유가 없어졌다 (#738).
      */
     private fun hasLookAlikeChar(nickname: String): Boolean {
         val codePoints = nickname.toCodePoints()

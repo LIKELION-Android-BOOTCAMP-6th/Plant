@@ -61,7 +61,7 @@ class NicknameRuleTest {
     }
 
     // 이모지 검사가 먼저라 validate로는 드러나지 않으므로, 이모지 조합에 쓰이는 결합 문자·모양 선택 문자를
-    // isUsable이 위치와 상관없이 막는지 따로 확인한다 (이모지 사이에서만 허용하던 예외가 되살아나면 실패)
+    // isUsable이 위치와 상관없이 막는지 따로 확인한다 (이모지 조합 안에서만 허용하던 예외가 되살아나면 실패)
     @Test
     fun `emoji sequences with joiner or variation selector are not usable`() {
         listOf("👨‍👩‍👧가족", "❤️하트", "❤️‍🔥불꽃", "1️⃣번").forEach { nickname ->
