@@ -53,6 +53,8 @@ class StudyingRemoteDataSourceImpl @Inject constructor(
         awaitClose { listener.remove()}
     }
 
+    override fun isSignedIn(): Boolean = auth.currentUser != null
+
     override suspend fun getStudyingUsers(tag: String, limit: Long): List<StudyingUserDto> =
         studyingUsersQuery(tag, limit)
             .get(Source.SERVER).await()
