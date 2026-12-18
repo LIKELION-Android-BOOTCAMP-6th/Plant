@@ -51,7 +51,7 @@
 - 어떤 키의 SHA-256을 넣을지: **Play 앱 서명 키 모두** (2026-11-30 기준 3개, #859). Play Console 앱 서명 화면에 나오는 앱 서명 키가 3개이고(업로드 키 제외, 2026-11-26 확인, [API_KEY_OAUTH.md](API_KEY_OAUTH.md#android-oauth-클라이언트-정리-782)), Play App Signing 도움말(<https://support.google.com/googleplay/android-developer/answer/9842756>)의 "Register with API providers" 절은 양자 내성 하이브리드 서명이면 세 키(새 기기용 클래식·PQC 키, 이전 기기용 클래식 키)의 지문을 모두 API 제공업체에 등록하라고 한다. 업로드 키의 SHA-256은 등록하지 않았다 (2026-11-30 등록값에 없음, 아래 표). 같은 절은 업로드 키만 등록해서는 부족하다는 뜻이고("not just your local upload key"), 업로드 키를 넣지 말라는 내용은 없다. 업로드 키 SHA-256을 넣으면 로컬 release 빌드가 통과하는지는 확인하지 않았다 (미확인, 아래 release 빌드 문단)
   - Firebase App Check 문서(<https://firebase.google.com/docs/app-check/android/play-integrity-provider>)는 "앱 서명 인증서"의 SHA-256이라고만 적고, 어느 키인지와 몇 개를 넣는지는 적지 않는다
   - App Check가 등록한 SHA-256과 Play Integrity 판정의 인증서 값(`appIntegrity.certificateSha256Digest`, 판정 문서 기준 목록 형식)을 어떻게 맞춰 보는지는 공식 문서에 없다 (미확인)
-- Play에서 설치하지 않은 release 빌드(로컬에서 서명해 adb로 설치한 APK 등)는 #608 기준으로 Play Integrity 검증을 통과하지 못하는 것으로 보고, 강제 후에는 서버 요청이 거부될 것으로 보인다 (검증 실패(`App attestation failed`)는 2026-11-25 로컬 릴리스에서 관찰했다([API_KEY_OAUTH.md](API_KEY_OAUTH.md#로컬-릴리스-설치본-만들기)). 원인이 Play에서 설치하지 않아서인지, 등록한 SHA-256과 서명 키가 달라서인지는 확인하지 않음. 이 설치본의 서명 키인 업로드 키의 SHA-256은 App Check에 없다(아래 표). 강제 후 거부도 확인하지 않음). release 빌드를 직접 설치해 확인하는 일은 강제 전에 한다 (운영 함수는 2026-12-14부터 강제라, 이런 설치본은 출석·박스·탈퇴가 거부될 것으로 보인다. 운영 Firestore도 2026-12-18부터 강제라 Firestore 요청도 거부될 것으로 보인다. 둘 다 확인하지 않음)
+- Play에서 설치하지 않은 release 빌드(로컬에서 서명해 adb로 설치한 APK 등)는 #608 기준으로 Play Integrity 검증을 통과하지 못하는 것으로 보고, 강제 후에는 서버 요청이 거부될 것으로 보인다 (검증 실패(`App attestation failed`)는 2026-11-25 로컬 릴리스에서 관찰했다([API_KEY_OAUTH.md](API_KEY_OAUTH.md#로컬-릴리스-설치본-만들기)). 원인이 Play에서 설치하지 않아서인지, 등록한 SHA-256과 서명 키가 달라서인지는 확인하지 않음. 이 설치본의 서명 키인 업로드 키의 SHA-256은 App Check에 없다(아래 표). 강제 후 거부도 확인하지 않음). 운영 함수(2026-12-14)와 Firestore(2026-12-18)가 모두 강제라, 이런 설치본은 출석·박스·탈퇴와 Firestore 요청이 거부될 것으로 보인다 (확인하지 않음). 이런 설치본으로 확인할 일이 있으면 실패 원인이 App Check인지 Logcat으로 나눠 본다
 - 토큰 유효 시간(TTL)은 앱 등록 설정에서 정한다 (기본 1시간, 30분~7일). SDK가 만료 전에 알아서 새로 받으므로 매 요청마다 Play Integrity를 부르지 않는다
 
 ### 등록된 SHA-256 (2026-11-30 확인)
@@ -116,22 +116,23 @@ App Check → API 탭 → Cloud Firestore 행의 "앱 체크 요청 측정항목
 
 ### Firestore 강제 진행
 
-시각은 App Check API(`firebaseappcheck.googleapis.com/v1/projects/<프로젝트>/services/firestore.googleapis.com`)의 `updateTime`이고, 두 프로젝트 모두 `enforcementMode`가 `ENFORCED`였다 (2026-12-18 조회). 요청 수는 Cloud Monitoring 지표 `firebaseappcheck.googleapis.com/services/verification_count`를 Firestore만 골라 센 값이다.
+시각은 App Check API(`firebaseappcheck.googleapis.com/v1/projects/<프로젝트>/services/firestore.googleapis.com`)의 `updateTime`이고, 두 프로젝트 모두 `enforcementMode`가 `ENFORCED`였다 (2026-12-18 조회. 같은 날 Authentication(`identitytoolkit.googleapis.com`)은 두 프로젝트 모두 `UNENFORCED`). 요청 수는 Cloud Monitoring 지표 `firebaseappcheck.googleapis.com/services/verification_count`를 Firestore만 골라 센 값이다. 이 지표는 토큰 판정(`security`: `VALID`·`INVALID`)과 처리 결과(`result`: `ALLOW`·`DENY`)를 따로 센다. 강제 전에는 `INVALID`도 `ALLOW`였다. 시각은 모두 UTC다. 지표 시각을 하나만 적은 곳은 구간이 끝나는 시각이고, 범위로 적은 곳은 구간 전체다 (개발은 매시 20분에 끝나는 한 시간 구간, 운영은 강제 전 10분 구간·강제 뒤 1분 구간).
 
 | 프로젝트 | 켠 시각 | 켜기 전 | 켠 뒤 |
 |---|---|---|---|
-| 개발 `plant-dev-9df02` | 2026-12-16 05:03:55Z | 켜기 전 다섯 시간 동안 `INVALID` 요청이 한 시간에 86~93건 | 켠 시각이 든 한 시간 구간에 `DENY` 3건이 처음 나왔다. 그다음 구간부터 12-18 13시대까지 `VALID`(허용) 2267건, `INVALID`(거부) 45건 (마지막 거부는 12-17 14시대 구간). 디버그 토큰을 등록한 Z Flip 3은 로그인과 홈 화면이 동작했다 |
-| 운영 `plant-82b09` | 2026-12-18 13:36:21Z | 마지막 `INVALID`는 12-17 13시 무렵(10분 구간). 그 뒤 켜기까지 약 24시간 동안 0건 | 14:00Z까지 89건 모두 `VALID`(허용), 거부 0건 |
+| 개발 `plant-dev-9df02` | 2026-12-16 05:03:55Z | 켜기 전 다섯 시간 동안 `INVALID` 요청이 한 시간에 86~93건 | 켠 시각이 든 구간(04:20~05:20Z)에 `INVALID`·`DENY` 3건이 처음 나왔다. 그다음 구간부터 12-18 13:20Z까지 `VALID`·`ALLOW` 2267건, `INVALID`·`DENY` 45건 (마지막 거부는 12-17 13:20~14:20Z 구간). 디버그 토큰을 등록한 Z Flip 3은 로그인과 홈 화면이 동작했다 |
+| 운영 `plant-82b09` | 2026-12-18 13:36:21Z | 마지막 `INVALID`(`ALLOW`)는 12-17 12:44~12:57Z 사이(구간 시작이 다른 두 조회의 10분 구간을 합친 범위). 그 뒤 켜기까지 약 24시간 반 동안 0건 | 14:00Z까지 89건 모두 `VALID`·`ALLOW`, `DENY` 0건 |
 
-- 운영의 `INVALID`는 12-16까지 20~30분 동안 수십~145건씩 몰려 오고 1~2시간 쉬는 모양이 반복됐다. 마지막 묶음은 12-16 19:40Z대다. 12-17에는 낱개로 6건이 왔다
-  - 팀원 태블릿의 예전 develop 디버그판(`com.a32b.plant`, 운영에 붙음)을 12-16 08:40Z에 지운 뒤에도 묶음이 이어졌다. 그래서 이 기기가 출처는 아니었다. 팀원들의 다른 기기·에뮬레이터에는 예전 디버그판이 없었다
-  - 12-16에 1.0.2(versionCode 4, #920: 토큰 발급 실패를 Crashlytics 비치명 오류로 기록)를 배포했고(main 머지 #927 16:06Z, Note20 업데이트 12-16 18:08Z), 운영 `config/app`의 `minVersionCode`는 4다 (문서 `updateTime` 2026-12-16 18:05:43Z). 12-17 Crashlytics에는 비치명 오류가 없었다 (1.0.2 활성 사용자 2명)
+- 운영의 `INVALID`는 12-16까지 몇십 분씩 몰려 들어왔다 쉬기를 되풀이했고, 묶음의 크기와 간격은 고르지 않았다 (남아 있는 10분 구간 원자료는 12-14 13:24~13:34Z 구간부터). 마지막 묶음(12-16 약 19:15~19:45Z)은 148건으로 그중 가장 컸다. 12-17에는 10분 구간 세 개에 1·1·4건이 왔다
+  - 팀원 태블릿의 예전 develop 디버그판(`com.a32b.plant`, 운영에 붙음)을 12-16 08:40Z에 지운 뒤에도 묶음이 이어졌다. 그래서 이 기기가 유일한 출처는 아니었다. 팀원들의 다른 기기·에뮬레이터에도 예전 디버그판은 없었다 (팀원 답변)
+  - 12-16에 1.0.2(versionCode 4, #920: 토큰 발급 실패를 Crashlytics 비치명 오류로 기록)를 배포했고(main 머지 #927 16:06Z, Note20 업데이트 12-16 18:08Z), 운영 `config/app`의 `minVersionCode`는 4다 (문서 `updateTime` 2026-12-16 18:05:43Z). 12-17 Crashlytics에는 비치명 오류가 없었다 (1.0.2 활성 사용자 2명). 그래서 #920 기록이 콘솔에 실제로 보이는지는 확인하지 못했다
   - `INVALID` 요청은 지표의 `app_id`가 `UNKNOWN`이라 어느 앱·기기에서 왔는지 알 수 없다. 출처와 멈춘 이유는 확인하지 못했다 (미확인)
 - 운영을 켠 뒤 Galaxy Note20의 Play 설치본(1.0.2)으로 주요 흐름을 확인했다 (2026-12-18 13:53Z~14:18Z)
-  - 로그인 상태 유지, 출석(출석판 4칸 → 5칸), 보너스 박스 1개 열기, 커뮤니티 목록 새로고침·글 상세·댓글 불러오기
-  - Wi-Fi를 끄고 공부를 마쳐 결과 화면과 홈의 오늘 학습 시간(0분 → 1분)을 확인한 뒤 Wi-Fi를 켰다. 켠 뒤 지표에 허용 요청만 있었다. 서버 문서를 열어 반영을 확인하지는 않았다
-  - 테스트 계정 탈퇴: 재인증 뒤 운영 함수 로그 `회원탈퇴 완료`, `"app":"VALID"`, `"auth":"VALID"`
-- 확인하지 않은 것: Firestore가 App Check로 거부할 때 앱이 받는 오류와 화면, 학습 화면의 학습 중 목록 리스너가 거부로 끊기는지(#608 처리할 케이스 표), Crashlytics 콘솔에 #920 기록이 보이는지
+  - 로그인 상태 유지, 출석(출석판 4칸 → 5칸), 보너스 박스 1개 열기
+  - Wi-Fi를 끄고 공부를 마쳐 결과 화면과 홈의 오늘 학습 시간(0분 → 1분)을 확인한 뒤 13:57:38Z에 Wi-Fi를 켰다. 켠 시각이 든 1분 구간부터 13:59Z까지의 지표는 `VALID`·`ALLOW` 27건뿐이었다. 서버 문서를 열어 반영을 확인하지는 않았다
+  - 커뮤니티 목록 새로고침·글 상세·댓글 불러오기
+  - 로그아웃 뒤 이미 있던 테스트 계정으로 Google 로그인 → 홈 화면(그 계정의 화분·박스) 표시(14:14Z 무렵). 이어서 그 계정 탈퇴: 재인증 뒤 운영 함수 로그 `회원탈퇴 완료`, `"app":"VALID"`, `"auth":"VALID"`
+- 확인하지 않은 것: Firestore가 App Check로 거부할 때 앱이 받는 오류와 화면, 처음 쓰는 계정의 로그인·닉네임 설정, 커뮤니티 글쓰기, 학습 화면의 학습 중 목록 리스너가 거부로 끊기는지(#608 처리할 케이스 표. 관찰은 #943으로 넘김)
 
 ## 로컬 에뮬레이터·CI
 
