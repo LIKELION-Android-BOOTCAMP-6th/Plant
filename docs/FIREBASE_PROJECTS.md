@@ -100,6 +100,7 @@ firebase deploy --only functions --project prod
 | 시작 데이터: `Tags` 컬렉션 | 완료 (2026-12-10) | 운영 `Tags` 32개를 같은 문서 ID로 복사 (Firestore REST API, Firebase CLI 로그인 계정). 운영에서 태그를 바꾸면 개발에도 따로 반영해야 한다 |
 | 시작 데이터: `config/app` | 완료 (2026-12-11) | `minVersionCode` = 1 (number), `message` 없음. Firestore REST API로 새로 만듦. 강제 업데이트 설정 ([FORCE_UPDATE.md](FORCE_UPDATE.md)). 없어도 앱은 기존 흐름으로 동작. 강제 업데이트를 debug 빌드로 확인할 때는 운영이 아니라 이 프로젝트에 넣는다 |
 | App Check 디버그 토큰 | 완료 (2026-12-14) | Z Flip 3 포함 3개 등록 (팀원 토큰은 2026-12-14 소유자가 등록). Z Flip 3은 개발 함수 로그 `"app":"VALID"` 확인 (아래 "함수 App Check 강제 확인"). 팀원 기기는 로그로 확인하지 않음. 새 기기·재설치로 토큰이 바뀌면 다시 등록한다. 앱의 Play Integrity 제공자 등록 여부는 확인하지 않음 (debug 빌드는 디버그 토큰만 씀). Firestore 강제는 프로젝트마다 콘솔에서 켜지만, 함수 강제(`enforceAppCheck`, #608)는 코드라 이 프로젝트에도 같이 배포된다. 그래서 #608 함수 강제를 배포하기 **전에** 끝내야 debug 빌드의 Callable 함수가 거부되지 않는다 ([APP_CHECK.md](APP_CHECK.md)) |
+| Firestore App Check 강제 | 완료 (2026-12-16) | 소유자가 콘솔에서 켬 (App Check API `updateTime` 05:03:55Z). 이제 디버그 토큰을 등록하지 않은 debug 빌드는 Firestore 요청도 거부된다. 켠 뒤 지표와 Z Flip 3 확인은 [APP_CHECK.md](APP_CHECK.md#firestore-강제-진행) |
 | API 키 앱 제한 | 완료 (2026-12-11) | 개발 프로젝트의 Android 키에 `com.a32b.plant.dev` + 팀원 SHA-1 3개(Firebase 등록 SHA-1과 같음, 소유자가 콘솔에서 대조) ([API_KEY_OAUTH.md](API_KEY_OAUTH.md) 방식). 동작 확인은 Z Flip 3 1대: 저장 5분 뒤 debug를 새로 설치한 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없음. 새 PC SHA-1은 Firebase와 이 키 제한 두 곳에 추가 |
 | CI 시크릿 `GOOGLE_SERVICES_JSON_DEV` | 완료 | 예전 시크릿 `GOOGLE_SERVICES_JSON`은 이 변경이 main까지 머지된 뒤 삭제한다 (그 전까지 main의 워크플로가 씀) |
 
