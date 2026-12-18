@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.map
  * [endedActivityTypes]에 넣은 유형은 구독하면 목록을 보내지 않고 바로 끝난다 (실제 저장소가 구독 실패를 삼키고 끝내는 경우 재현).
  * [activityDelayMillis]를 넣으면 내 활동 목록은 구독하고 그만큼 지난 뒤에 처음 온다 (느린 응답 재현, 테스트 시계 기준).
  * 커뮤니티 목록의 페이지·검색 전체 조회는 [postPageResult]·[allPostsResult]를 넣었을 때만 쓸 수 있다.
+ * 페이지·검색 전체 조회를 부른 조건은 [postPageRequests]·[allPostsRequests]에 쌓인다.
  * [allPostsGate]·[postPageGate]를 넣으면 검색 전체 조회·페이지 조회는 게이트가 완료될 때까지 끝나지 않는다 (응답 대기 재현).
  */
 class FakeCommunityRepository(
@@ -57,6 +58,10 @@ class FakeCommunityRepository(
     val allPostsRequests = mutableListOf<AllPostsRequest>()
 
     data class AllPostsRequest(val tagIds: List<String>, val sharedOnly: Boolean)
+    /** 페이지 조회를 부른 조건 (부른 순서대로). 커뮤니티 목록은 Dispatchers.IO에서 부르므로 다른 스레드에서 쌓인다 */
+    val postPageRequests: MutableList<PostPageRequest> = java.util.Collections.synchronizedList(mutableListOf())
+
+    data class PostPageRequest(val cursor: Long?, val tagIds: List<String>, val sharedOnly: Boolean)
 
     override suspend fun isPostExist(postId: String): Result<Boolean> = isPostExistResult
 
@@ -82,6 +87,7 @@ class FakeCommunityRepository(
     }
 
     override suspend fun loadPostPage(cursor: Long?, pageSize: Int, tagIds: List<String>, sharedOnly: Boolean): Result<PostPage> {
+        postPageRequests += PostPageRequest(cursor, tagIds, sharedOnly)
         val result = postPageResult ?: unused()
         postPageGate?.await()
         return result

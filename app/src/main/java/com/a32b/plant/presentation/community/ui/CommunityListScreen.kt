@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.community.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -149,6 +150,9 @@ fun CommunityListScreen(
         val filteredPosts by viewModel.filteredPosts.collectAsStateWithLifecycle()
         val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
 
+        // 태그 선택 창이 열려 있으면 시스템 뒤로가기는 창을 닫으며 고른 태그를 반영한다 (#838, 창 바깥 누르기와 같음)
+        BackHandler(enabled = uiState.isTagSheetShown) { viewModel.closeTagSheet() }
+
         // 하단 도달 감지 → loadMore
         // snapshotFlow: 스크롤 상태 변화를 레이아웃 단계에서 직접 관찰 (derivedStateOf보다 안정적)
         // 하단 근처면 지금 보이는 글 수(filteredPosts), 아니면 -1을 보낸다 (#660).
@@ -221,7 +225,7 @@ fun CommunityListScreen(
                                     isTagSheetShown = uiState.isTagSheetShown,
                                     isSharedShown = uiState.isSharedShown,
                                     onTagClick = { viewModel.onIsTagSheetShownChange() },
-                                    onClearClick = { viewModel.onSelectedChanged(emptyList()) },
+                                    onClearClick = { viewModel.onClearSelectedClick() },
                                     onSharedShownChange = { viewModel.onSharedShownChange() }
                                 )
                                 if (uiState.selected.isNotEmpty()) {
@@ -318,7 +322,7 @@ fun CommunityListScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .zIndex(1f)
-                                    .clickable { viewModel.onIsTagSheetShownChange() }
+                                    .clickable { viewModel.closeTagSheet() }
                             )
                             Box(
                                 modifier = Modifier
@@ -332,12 +336,14 @@ fun CommunityListScreen(
                                     color = MaterialTheme.colorScheme.background,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                                 ) {
+                                    // 누를 때는 고르는 중인 태그만 바꾸고, 창을 닫을 때 한 번에 반영한다 (#838).
+                                    // 창의 선택 표시는 sheetSelected가 바뀔 때 다시 맞춰진다 (예: "전체 선택 해제")
                                     TagSheet(
                                         uiState.tags,
                                         isMultiSelected = true,
-                                        init = uiState.selected
+                                        init = uiState.sheetSelected
                                     ) { selected ->
-                                        viewModel.onSelectedChanged(selected.toList())
+                                        viewModel.onSheetSelectedChange(selected.toList())
                                     }
                                 }
                             }

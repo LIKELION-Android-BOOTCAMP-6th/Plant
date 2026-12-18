@@ -36,8 +36,10 @@ import javax.inject.Inject
 data class CommunityListUiState(
     // 필터 시트의 태그: 대분류 10개 (#893). Firestore Tags를 읽지 않는다
     val tags: List<Tag> = TagCategory.ALL,
-    val selected: List<Tag> = emptyList(),
+    val selected: List<Tag> = emptyList(),      // 목록 조회에 반영된 태그
     val isTagSheetShown: Boolean = false,
+    // 태그 선택 창에서 고르는 중인 태그 (#838). 창에는 이 값을 그리고, 창을 닫을 때 selected와 다르면 한 번에 반영한다
+    val sheetSelected: List<Tag> = emptyList(),
     val isSharedShown: Boolean = false,
     val posts: List<Post> = emptyList(),
     val cursor: Long? = null,
@@ -354,24 +356,70 @@ class CommunityListViewModel @Inject constructor(
         }
     }
 
-    // 태그 선택 변경 → 서버 재쿼리
-    // 대분류는 10개라 모두 골라도 Firestore whereIn 한도(30개) 안이다 (#893, 예전에는 10개 넘게 고르면 거절)
-    fun onSelectedChanged(tags: List<Tag>) {
-        _uiState.update { it.copy(selected = tags) }
-        loadInitial()
-        searchAgainIfQueryEntered()
+    // "태그" 버튼: 창을 열면 반영된 태그에서 고르기 시작하고, 열려 있으면 닫으면서 반영한다 (#838)
+    fun onIsTagSheetShownChange() {
+        if (_uiState.value.isTagSheetShown) {
+            closeTagSheet()
+        } else {
+            _uiState.update { it.copy(isTagSheetShown = true, sheetSelected = it.selected) }
+        }
     }
 
-    // 공유글 스위치 토글 → 서버 재쿼리
+    // 창에서 태그를 누름 → 고르는 중인 태그만 바꾸고 조회하지 않는다 (#838).
+    // 누를 때마다 조회하면 페이지 조회가 매번 나가고, 검색어가 있으면 검색 조회도 디바운스(300ms)보다 천천히 누를 때마다 나간다
+    fun onSheetSelectedChange(tags: List<Tag>) {
+        _uiState.update { if (it.isTagSheetShown) it.copy(sheetSelected = tags) else it }
+    }
+
+    // 창 닫기 ("태그" 버튼·창 바깥·시스템 뒤로가기) → 고른 태그를 한 번에 반영한다 (#838).
+    // 반영된 태그(selected)와 같으면(순서는 보지 않음) 조회하지 않는다. 보통은 열 때의 태그이고,
+    // 창이 열린 채 공유글 스위치·검색어·"전체 선택 해제"로 반영됐으면 그때 반영된 태그가 기준이다
+    fun closeTagSheet() {
+        if (!_uiState.value.isTagSheetShown) return
+        val changed = takeSheetSelected()
+        _uiState.update { it.copy(isTagSheetShown = false) }
+        if (changed) {
+            loadInitial()
+            searchAgainIfQueryEntered()
+        }
+    }
+
+    // "전체 선택 해제" → 창이 열려 있으면 창의 선택도 비우고 바로 반영한다 (창은 그대로 둔다, #838).
+    // 이미 반영된 태그가 없으면 조회하지 않는다
+    fun onClearSelectedClick() {
+        val hadSelected = _uiState.value.selected.isNotEmpty()
+        _uiState.update { it.copy(selected = emptyList(), sheetSelected = emptyList()) }
+        if (hadSelected) {
+            loadInitial()
+            searchAgainIfQueryEntered()
+        }
+    }
+
+    // 창이 열려 있고 고르는 중인 태그가 반영된 태그와 다르면(순서는 보지 않음) 반영된 태그로 옮긴다. 옮겼으면 true.
+    // 대분류는 10개라 모두 골라도 Firestore whereIn 한도(30개) 안이다 (#893, 예전에는 10개 넘게 고르면 거절)
+    private fun takeSheetSelected(): Boolean {
+        var changed = false
+        _uiState.update { state ->
+            changed = state.isTagSheetShown &&
+                state.sheetSelected.map { it.id }.toSet() != state.selected.map { it.id }.toSet()
+            if (changed) state.copy(selected = state.sheetSelected) else state
+        }
+        return changed
+    }
+
+    // 공유글 스위치 토글 → 서버 재쿼리. 태그 선택 창이 열려 있으면 고르는 중인 태그도 함께 반영해 조회를 한 번으로 묶는다 (#838)
     fun onSharedShownChange() {
+        takeSheetSelected()
         _uiState.update { it.copy(isSharedShown = !it.isSharedShown) }
         loadInitial()
         searchAgainIfQueryEntered()
     }
 
-    // 검색어 변경: 비어있으면 페이지네이션 모드 복귀, 있으면 300ms 디바운스 후 전체 로드
+    // 검색어 변경: 비어있으면 페이지네이션 모드 복귀, 있으면 300ms 디바운스 후 전체 로드.
+    // 태그 선택 창이 열려 있고 고르는 중인 태그가 바뀌었으면 함께 반영한다 (#838) — 검색은 아래에서 새 태그로 한 번만 요청한다
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
+        if (takeSheetSelected()) loadInitial()
 
         if (query.isBlank()) {
             searchJob?.cancel()
@@ -483,8 +531,6 @@ class CommunityListViewModel @Inject constructor(
             }
         }
     }
-
-    fun onIsTagSheetShownChange() = _uiState.update { it.copy(isTagSheetShown = !it.isTagSheetShown) }
 
     // 화면에 표시할 리스트 — 차단한 사용자 글은 두 경우 모두 뺀다 (#660)
     // 검색어 없음 → 페이지네이션 posts 그대로

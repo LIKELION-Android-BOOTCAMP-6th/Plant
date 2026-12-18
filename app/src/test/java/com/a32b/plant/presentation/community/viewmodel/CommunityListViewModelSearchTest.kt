@@ -186,7 +186,7 @@ class CommunityListViewModelSearchTest {
         val requestCount = repository.allPostsRequests.size
 
         repository.allPostsResult = Result.Success(listOf(post("tagged", "사과")))
-        viewModel.onSelectedChanged(listOf(tag("t1"), tag("t2")))
+        viewModel.selectTags(listOf(tag("t1"), tag("t2")))
         // 바꾸는 순간 이전 결과를 비우고 로딩으로 둔다
         assertTrue(viewModel.uiState.value.searchResults.isEmpty())
         assertTrue(viewModel.uiState.value.isSearchLoading)
@@ -195,7 +195,7 @@ class CommunityListViewModelSearchTest {
         assertEquals(listOf("tagged"), viewModel.uiState.value.searchResults.map { it.postId })
 
         repository.allPostsResult = Result.Success(listOf(post("all", "사과")))
-        viewModel.onSelectedChanged(emptyList())   // "전체 선택 해제"
+        viewModel.onClearSelectedClick()   // "전체 선택 해제"
         waitSearchDebounce()
         assertEquals(
             listOf(AllPostsRequest(listOf("t1", "t2"), sharedOnly = false), AllPostsRequest(emptyList(), sharedOnly = false)),
@@ -238,9 +238,9 @@ class CommunityListViewModelSearchTest {
         val requestCount = repository.allPostsRequests.size
 
         repository.allPostsResult = Result.Success(listOf(post("last", "사과")))
-        viewModel.onSelectedChanged(listOf(tag("a")))
+        viewModel.selectTags(listOf(tag("a")))
         advanceTimeBy(SEARCH_DEBOUNCE_MS / 2)
-        viewModel.onSelectedChanged(listOf(tag("b")))
+        viewModel.selectTags(listOf(tag("b")))
         advanceTimeBy(SEARCH_DEBOUNCE_MS / 2)
         viewModel.onSharedShownChange()
         waitSearchDebounce()
@@ -256,8 +256,8 @@ class CommunityListViewModelSearchTest {
         repository.allPostsResult = Result.Success(listOf(post("p1", "사과")))
 
         viewModel.onSharedShownChange()
-        viewModel.onSelectedChanged(listOf(tag("t1")))
-        viewModel.onSelectedChanged(emptyList())
+        viewModel.selectTags(listOf(tag("t1")))
+        viewModel.onClearSelectedClick()
         advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
         runCurrent()
 
@@ -272,7 +272,7 @@ class CommunityListViewModelSearchTest {
         searchAndWait(repository, viewModel, listOf(post("old", "사과")))
         val requestCount = repository.allPostsRequests.size
 
-        viewModel.onSelectedChanged(TagCategory.ALL)
+        viewModel.selectTags(TagCategory.ALL)
         waitSearchDebounce()
 
         val request = repository.allPostsRequests.drop(requestCount).single()
@@ -298,6 +298,13 @@ class CommunityListViewModelSearchTest {
     private fun TestScope.waitSearchDebounce() {
         advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
         runCurrent()
+    }
+
+    // 태그 선택 창을 열고 [tags]를 고른 뒤 닫는다 — 닫을 때 반영된다 (#838)
+    private fun CommunityListViewModel.selectTags(tags: List<Tag>) {
+        onIsTagSheetShownChange()
+        onSheetSelectedChange(tags)
+        closeTagSheet()
     }
 
     private fun tag(id: String) = Tag(id = id, name = id)
