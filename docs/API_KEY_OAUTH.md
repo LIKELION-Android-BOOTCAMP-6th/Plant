@@ -1,7 +1,7 @@
 # Android API 키 앱 제한과 OAuth 동의 화면 (#664)
 
 > `google-services.json`에 들어 있는 Android API 키에 **앱 제한(패키지명 + SHA-1)** 을 건다. 등록하지 않은 서명의 빌드에서 Firebase Installations 요청이 `403 PERMISSION_DENIED`로 거부되는 것을 확인했다 (아래 "확인 결과"의 반대 확인. 키 제한 때문으로 본다. 다른 Firebase 요청은 미확인). 다만 Cloud 문서 기준으로 Android 앱 제한은 요청 헤더로 판정해 우회가 쉬우므로, 앱 밖 요청을 막는 장치로 보지 않는다.
-> 키 자체는 비밀이 아니다. Firebase 문서도 키를 Firebase 관련 API로 제한하고 보안 규칙·App Check로 보호하는 구성을 전제로, Firebase용 API 키는 코드나 설정 파일에 넣어도 된다고 한다. 실제 보호는 보안 규칙이 맡고, App Check([APP_CHECK.md](APP_CHECK.md))는 강제를 켠 뒤부터 Functions·Firestore 요청을 함께 막는다 (2026-12-14부터 함수(출석·박스·탈퇴)는 강제, Firestore는 아직 강제 전, #608). 앱 제한은 콘솔 설정만으로 거는 추가 방어다.
+> 키 자체는 비밀이 아니다. Firebase 문서도 키를 Firebase 관련 API로 제한하고 보안 규칙·App Check로 보호하는 구성을 전제로, Firebase용 API 키는 코드나 설정 파일에 넣어도 된다고 한다. 실제 보호는 보안 규칙이 맡고, App Check([APP_CHECK.md](APP_CHECK.md))는 강제를 켠 뒤부터 Functions·Firestore 요청을 함께 막는다 (운영 기준 2026-12-14부터 함수(출석·박스·탈퇴), 2026-12-18부터 Firestore 강제, #608). 앱 제한은 콘솔 설정만으로 거는 추가 방어다.
 > Google 로그인 동의 화면(Google 인증 플랫폼)이 팀원이 아닌 계정도 로그인할 수 있는 상태인지도 함께 점검한다.
 
 ## 현재 설정 (2026-11-25)
@@ -62,7 +62,7 @@ API 키 앱 제한에는 **Firebase 프로젝트 설정에 등록된 SHA-1을 �
 2. `./gradlew :app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk` (이름에 `-unsigned`가 붙으면 서명이 빠진 것. Gradle 출력의 `릴리스 서명 설정이 불완전해 release 서명을 생략합니다. 확인할 항목: …` 경고에 빠진 값이나 `RELEASE_STORE_FILE(파일 없음)`이 나온다. 네 값이 하나도 읽히지 않으면(키 이름 오타 등) 경고 없이 `-unsigned`만 붙는다)
 3. 기기에서 앱을 지운 뒤 `adb install app/build/outputs/apk/release/app-release.apk`
 
-- 이 설치본은 Play Integrity를 통과하지 못했다. Play에서 설치한 앱이 아니기 때문이거나, App Check에 업로드 키의 SHA-256이 없어(11-25 당시 등록값은 기록이 없고, 2026-11-30 확인 때도 없었다) 업로드 키로 서명한 이 설치본과 맞지 않기 때문으로 보인다 (어느 쪽인지 미확인). 2026-11-25 확인 때 Logcat에 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다. App Check 강제가 꺼져 있어 동작에는 영향이 없었지만, **강제가 켜지면 이 설치본은 서버 요청이 거부될 것**으로 보인다 ([APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 키 제한을 다시 확인할 일이 있으면 강제 전에 하거나, 실패 원인이 키 제한인지 App Check인지 Logcat으로 나눠 본다
+- 이 설치본은 Play Integrity를 통과하지 못했다. Play에서 설치한 앱이 아니기 때문이거나, App Check에 업로드 키의 SHA-256이 없어(11-25 당시 등록값은 기록이 없고, 2026-11-30 확인 때도 없었다) 업로드 키로 서명한 이 설치본과 맞지 않기 때문으로 보인다 (어느 쪽인지 미확인). 2026-11-25 확인 때 Logcat에 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다. 그때는 App Check 강제가 꺼져 있어 동작에는 영향이 없었지만, 운영 강제가 켜진 지금(함수 2026-12-14, Firestore 2026-12-18)은 **이 설치본의 서버 요청이 거부될 것**으로 보인다 (확인하지 않음, [APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 그래서 이런 설치본으로 키 제한을 다시 확인할 때는 실패 원인이 키 제한인지 App Check인지 Logcat으로 나눠 본다
 
 ### 확인 결과
 
