@@ -808,7 +808,7 @@ fun MainPlantCard(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_chevron_left),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.tertiary
                         )
                     }
                 }
@@ -854,7 +854,7 @@ fun MainPlantCard(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_chevron_right),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.tertiary
                         )
                     }
                 }
