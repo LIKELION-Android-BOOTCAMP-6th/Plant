@@ -214,7 +214,8 @@ fun HomeScreen(
                     onBugReportClick = dropUnlessStarted {
                         navController.navigate(Routes.BugReport) { launchSingleTop = true }
                     },
-                    onShopClick = viewModel::onShopClick,
+                    // 상점 (#890): 화면 이동 버튼이라 연타·나가는 전환 중 클릭을 무시한다 (#672)
+                    onShopClick = dropUnlessStarted { navController.navigate(Routes.Shop) },
                     onAttendanceClick = viewModel::openAttendanceDialog
                 )
             },

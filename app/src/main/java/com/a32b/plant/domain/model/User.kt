@@ -97,7 +97,9 @@ data class User(
     // 산 화분 종류 id 목록 (#889, 서버만 씀). 기본 종류는 들어 있지 않다
     val ownedPotTypes: List<String>,
     // 기본 외 종류의 프로필 해금 레벨 (#889, 서버만 씀). 키가 없으면 0
-    val unlockedProfileLevels: Map<String, Int>
+    val unlockedProfileLevels: Map<String, Int>,
+    // 상점 매일 골드를 마지막으로 받은 날 (#890, 서버만 씀). KST "yyyy-MM-dd", 받은 적 없으면 null
+    val dailyGoldClaimedDate: String?
 ) {
     companion object{
         fun create() = User(
@@ -117,7 +119,8 @@ data class User(
             activeSessionToken = null,
             unlockedProfileLevel = 0,
             ownedPotTypes = emptyList(),
-            unlockedProfileLevels = emptyMap()
+            unlockedProfileLevels = emptyMap(),
+            dailyGoldClaimedDate = null
         )
     }
 }

@@ -18,7 +18,8 @@ users
     ├── lastStudyEndedAt: Timestamp?     ← 마지막 저장 세션의 startedAt + 학습 시간 (세션 겹침 검증, #453)
     ├── lastStudyPotId: String?          ← 마지막 저장 세션의 화분 ID (#453)
     ├── lastStudySessionId: String?      ← 마지막 저장 세션 ID (#453)
-    ├── gold: Int                        ← 서버(보상·출석·박스 함수)만 씀, 앱은 가입 시 0으로 생성만 (#532)
+    ├── gold: Int                        ← 서버(보상·출석·박스·상점 함수)만 씀, 앱은 가입 시 0으로 생성만 (#532). 상점 구매로 줄고 매일 골드로 늘어남 (#890)
+    ├── dailyGoldClaimedDate: String?    ← 상점 매일 골드를 마지막으로 받은 날, 서버 시각 기준 KST "yyyy-MM-dd". functions claimDailyGold만 씀(앱 수정은 규칙이 거부), 앱은 상점 버튼 표시에만 읽음·회원가입 때 null (#890)
     ├── completedPotsCount: Int          ← write-only. 화분 완료 batch에서 +1, 완료된 화분 삭제 batch에서 -1 (#455)
     ├── lastCompletedPotId: String?      ← 마지막으로 완료한 화분 ID (완료 수 +1 검증, #455)
     ├── lastDeletedPotId: String?        ← 마지막 기록 삭제·화분 삭제의 화분 ID (학습 시간 차감 검증, #455)
@@ -28,7 +29,7 @@ users
     │   ├── count: Int                   ← 이번 달 출석 수 (0~28, 달이 바뀐 뒤 첫 출석에서 1로 다시 시작)
     │   ├── lastCheckedDate: String?     ← 마지막 출석일, 서버 시각 기준 KST "yyyy-MM-dd". "오늘 출석했나"·"같은 달인가"는 이 값으로 판단 (#531)
     │   └── lastCheckedAt: Timestamp?    ← 마지막 출석 시각 (기록용, 판단에는 쓰지 않음)
-    ├── item                             ← 증가는 서버(보상·출석·박스 함수)만, heart~nutrient(성장 아이템) 감소는 화분 레벨업 batch에서만 (#456). 앱은 가입 시 0으로 생성, box는 수정 불가 (#532). 지급은 종류별 9,999개까지, 넘는 양은 버림. 이미 넘은 값은 줄이지 않음 (#886)
+    ├── item                             ← 증가는 서버(보상·출석·박스·상점 함수)만, heart~nutrient(성장 아이템) 감소는 화분 레벨업 batch에서만 (#456). 앱은 가입 시 0으로 생성, box는 수정 불가 (#532). 지급은 종류별 9,999개까지, 넘는 양은 버림. 이미 넘은 값은 줄이지 않음 (#886)
     │   ├── heart: Int
     │   ├── sun: Int
     │   ├── water: Int
@@ -40,6 +41,14 @@ users
     │   └── {requestId}                   ← 앱이 보낸 요청 ID (같은 요청은 한 번만 추첨·지급)
     │       ├── count: Int                ← 연 박스 수
     │       ├── items: List<String>       ← 뽑힌 보상의 앱 ItemType 이름 (예: "HEART", "GOLD_300")
+    │       └── createdAt: Timestamp
+    │
+    ├── shopPurchases                     ← 상점 구매 기록 (functions purchaseShopItem만 씀, 앱은 읽기·쓰기 불가, #890). 거절된 요청은 남기지 않음
+    │   └── {requestId}                   ← 앱이 보낸 요청 ID (같은 요청은 한 번만 차감·지급)
+    │       ├── kind: String              ← "item"(재료) 또는 "potType"(화분 종류)
+    │       ├── id: String                ← 재료는 앱 ItemType 이름(예: "HEART"), 화분은 종류 id(예: "cactus1")
+    │       ├── quantity: Int             ← 산 개수 (화분은 1)
+    │       ├── cost: Int                 ← 뺀 골드
     │       └── createdAt: Timestamp
     │
     └── pots

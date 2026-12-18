@@ -16,6 +16,8 @@ sealed interface Routes {
     @Serializable data object OpenSourceLicense : Routes
     @Serializable data object BlockedUsers : Routes
     @Serializable data object CommunityActivity: Routes
+    // 상점 (#890) — 홈 상단 상점 아이콘
+    @Serializable data object Shop : Routes
 
     @Serializable data class StudyPlanDetail(val potId: String) : Routes
     // potType: 화분 종류 id (#889). 기본값은 업데이트 전에 저장된 SavedStateHandle(프로세스 복원)에 이 필드가 없어도 읽히게 하려는 것

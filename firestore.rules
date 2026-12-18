@@ -376,6 +376,7 @@ service cloud.firestore {
     //   - gold, item.*, dailyCheckThisMonth, unlockedProfileLevel(s), ownedPotTypes: 서버(Cloud Functions, Admin SDK라 규칙 무관)만 쓴다
     //     학습 보상(grantStudyReward), 출석(checkAttendance), 보너스 박스(openBonusBoxes), 해금 레벨(unlockProfileLevelOnPotLevelUp),
     //     산 화분 종류(상점 구매 함수, #890)
+    //   - dailyGoldClaimedDate: 상점 매일 골드(claimDailyGold, #890)만 쓴다. 앱이 바꾸면 하루에 여러 번 받을 수 있으므로 막는다
     //   - 학습 시간·완료 수·학습 저장/완료/삭제/레벨업 표시 필드: 아래 batch 검증으로만 바꿀 수 있다
     function userProfileFieldsOnly() {
       return changedKeys().hasOnly(['nickname', 'profileImg', 'lastSelectedPotId', 'isFirstLogin', 'consentedAt', 'activeSessionToken']);
@@ -471,7 +472,7 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'nickname', 'profileImg', 'lastSelectedPotId', 'isFirstLogin', 'activeSessionToken',
           'totalStudyTime', 'gold', 'item', 'dailyCheckThisMonth', 'unlockedProfileLevel',
-          'ownedPotTypes', 'unlockedProfileLevels'
+          'ownedPotTypes', 'unlockedProfileLevels', 'dailyGoldClaimedDate'
         ]) &&
         // 첫 로그인(닉네임 설정·필수 동의) 전 상태로만 시작한다 (#661). 값이 없으면 앱이 첫 로그인 완료로 읽으므로 생략도 거부한다
         newValue('isFirstLogin', null) == true &&
@@ -481,6 +482,8 @@ service cloud.firestore {
         // 산 화분 종류·종류별 해금 레벨은 서버만 쓴다 (#889). 앱 DTO가 null로 보내므로 없음·null·빈 값만 받는다
         isNullOrEmptyList(newValue('ownedPotTypes', null)) &&
         isNullOrEmptyMap(newValue('unlockedProfileLevels', null)) &&
+        // 매일 골드 받은 날은 서버(claimDailyGold)만 쓴다 (#890). 앱 DTO가 null로 보내므로 없음·null만 받는다
+        newValue('dailyGoldClaimedDate', null) == null &&
         // 프로필 이미지는 선택 전 상태("")로만 시작한다 (#602). 이미지는 프로필 편집에서 해금 레벨 이하로 고른다
         newValue('profileImg', '') == '' &&
         item is map &&

@@ -89,7 +89,8 @@
   - 화분 생성 규칙이 가진 종류만 허용하므로, 트리거는 가진 종류인지 다시 보지 않는다
 - 종류 표(가격·판매 기간·한정 여부)는 `functions/potTypes.js`의 `POT_TYPES`에 둔다. 판매 중인지는 `isPotTypeOnSale`. #890의 구매 함수가 쓴다
   - 구매: 잔액 확인 → 골드 차감 → `ownedPotTypes`에 id 추가를 한 트랜잭션에서 한다. 이미 가진 종류나 판매 기간 밖의 요청은 거부한다
-- #890 전에는 에뮬레이터 시드나 Admin SDK로 `ownedPotTypes`를 직접 넣어 테스트한다
+  - #890에서 `purchaseShopItem`(`functions/index.js`)으로 구현했다. 판정은 `functions/shop.js`의 `decideShopPurchase`
+- 상점(#890)은 판매 기간 안의 종류만 보여 준다(`PotType.isOnSale`). 한정판은 기간이 끝나면 가진 사람에게도 상점에서는 보이지 않는다
 - 회원탈퇴는 유저 문서를 지우므로 추가할 것이 없다
 
 ## 앱
