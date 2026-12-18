@@ -4,7 +4,7 @@ const {describe, it, before, after, beforeEach} = require("node:test");
 const assert = require("node:assert");
 const {assertFails, assertSucceeds} = require("@firebase/rules-unit-testing");
 const {
-  Timestamp, deleteDoc, doc, getDoc, increment, setDoc, updateDoc,
+  Timestamp, deleteDoc, deleteField, doc, getDoc, increment, setDoc, updateDoc,
 } = require("firebase/firestore");
 const {
   ALICE, BOB, createTestEnv, seed,
@@ -254,6 +254,26 @@ describe("화분 완료·기록 삭제·화분 삭제 (#455)", () => {
     it("되돌리기 표시는 따로 바꿀 수 없다", async () => {
       await assertFails(updateDoc(doc(asAlice(), "users", ALICE), {lastRestoredPotId: "done"}));
       await assertFails(updateDoc(doc(asAlice(), "users", ALICE), {lastCompletedPotId: ""}));
+    });
+
+    it("완료 시각은 null 대신 필드 삭제로 비워도 된다", async () => {
+      await assertSucceeds(restorePotBatch(asAlice(), {pot: {completedAt: deleteField()}}));
+      const pot = await read("users", ALICE, "pots", "done");
+      assert.strictEqual(pot.get("isCompleted"), false);
+      assert.strictEqual(pot.get("completedAt"), undefined);
+    });
+
+    it("쓰기 전 표시가 이미 (이 화분, '')이면 완료 상태여도 거부되고, 표시를 비우면 통과한다 (콘솔 복원, FIRESTORE_BACKUP.md)", async () => {
+      // 앱 쓰기로는 생기지 않는 상태: 되돌린 뒤 삭제한 화분을 완료 상태 백업으로 되살린 경우
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "users", ALICE), {lastRestoredPotId: "done", lastCompletedPotId: ""});
+      });
+      await assertFails(restorePotBatch(asAlice()));
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "users", ALICE), {lastRestoredPotId: ""});
+      });
+      await assertSucceeds(restorePotBatch(asAlice()));
+      assert.deepStrictEqual(await userMarks(), {completed: 0, lastCompletedPotId: "", lastRestoredPotId: "done"});
     });
   });
 

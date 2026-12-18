@@ -33,7 +33,7 @@ interface PotRemoteDataSource {
 
     /**
      * 화분 완료 되돌리기 batch를 시작하고 서버 반영 Task를 돌려준다 (#887, firestore.rules potRestored·userPotRestored).
-     * 미완료 상태·완료 시각 비우기 + 유저 완료 수 -1, lastCompletedPotId 비우기 (같은 화분을 다시 완료할 수 있게),
+     * 미완료 상태·완료 시각 비우기 + 유저 완료 수 -1, lastCompletedPotId 비우기 (규칙 userPotRestored가 ''를 요구),
      * lastRestoredPotId = potId (규칙이 완료 수 -1이 어느 화분 때문인지 확인)
      */
     fun restorePot(uid: String, potId: String): Task<Void>

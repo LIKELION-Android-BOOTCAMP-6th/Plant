@@ -122,7 +122,8 @@ class PotRemoteDataSourceImpl @Inject constructor(
                 )
             )
             // 규칙이 완료 수 -1이 어느 화분 때문인지 확인하도록 화분 ID를 함께 적는다.
-            // lastCompletedPotId를 비우지 않으면 같은 화분을 다시 완료할 때 규칙(potCompleted)이 거부한다
+            // lastCompletedPotId는 규칙(userPotRestored)이 ''를 요구한다.
+            // 마지막으로 완료한 화분이 이 화분이면, 그대로 둘 때 다시 완료가 규칙(potCompleted)에서 거부된다
             batch.update(
                 userRef(uid),
                 mapOf(
