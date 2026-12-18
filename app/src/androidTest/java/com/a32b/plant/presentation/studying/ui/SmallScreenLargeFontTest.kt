@@ -318,6 +318,10 @@ class SmallScreenLargeFontTest {
                 assertInside("$label $text", textBounds(text), card)
                 assertNotClipped("$label $text", text)
             }
+            // "더 보기"는 닉네임 길이와 상관없이 카드 오른쪽 끝에 붙는다 (카드 안쪽 여백 10dp + TextButton 글자 여백 12dp)
+            val moreRight = textBounds("더 보기").right
+            // 수정 전에는 가장 긴 줄 끝에 붙어 카드 끝에서 수십 dp 떨어졌다. 여백 반올림이 겹칠 수 있어 2dp까지 허용
+            assertEquals("$label 더 보기 오른쪽 끝", (card.right - 22.dp).value, moreRight.value, 2f)
         }
     }
 

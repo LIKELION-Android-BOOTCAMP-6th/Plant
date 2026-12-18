@@ -528,7 +528,7 @@ fun StudyingUserCard(
         shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary),
         ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
             Text(category, style = MaterialTheme.typography.titleSmall,)
             if (!hasOthers) {
                 Spacer(modifier = Modifier.height(8.dp))

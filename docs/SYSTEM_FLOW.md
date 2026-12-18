@@ -89,7 +89,6 @@ UI (자동 리컴포지션)
 | 학습 중인 유저 | `StudyingRepository.observeStudyingUser()` | StudyingScreen |
 | 커뮤니티 활동 | `CommunityRepository.observeActivity()` | CommunityActivityScreen |
 | 학습 기록 | `StudyLogRepository.getStudyLogs()` | StudyPlanDetailScreen |
-| 태그 목록 | 코드의 `TagCategory.ALL` (Firestore 읽지 않음, #893) | NewBornTreeScreen, 커뮤니티 글쓰기·필터 |
 | 현재 유저 | `UserRepository.currentUser` | 전역 (StateFlow) |
 
 ---
