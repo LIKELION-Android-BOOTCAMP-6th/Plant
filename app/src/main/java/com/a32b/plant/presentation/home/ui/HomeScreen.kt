@@ -5,12 +5,14 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -121,8 +124,7 @@ fun HomeScreen(
     val displayPot by viewModel.displayPot.collectAsState()
     val userName by viewModel.userName.collectAsState()
     val showPotChangeDialog by viewModel.showPotChangeDialog.collectAsState()
-    val allPots by viewModel.allPots.collectAsState()
-    val tempSelectedPot by viewModel.tempSelectedPot.collectAsState()
+    val studyingPots by viewModel.studyingPots.collectAsState()
     val attendanceUiState by viewModel.attendanceUiState.collectAsState()
     val isOnline by viewModel.isOnline.collectAsState()
     val showAttendanceDialog by viewModel.showAttendanceDialog.collectAsState()
@@ -248,12 +250,14 @@ fun HomeScreen(
                     MainPlantCard(
                         compact = compact,
                         displayPot = displayPot,
+                        studyingPots = studyingPots,
                         hasNoPot = hasNoPot,
                         todayStudyTime = todayStudyTime,
                         levelUpProgress = uiState.levelUpProgress,
                         levelUpProgressText = uiState.levelUpProgressText,
                         levelUpReady = uiState.levelUpReady,
                         isLoading = uiState.isLoading,
+                        onSelectPot = viewModel::confirmPotChange,
                         // 화면 이동은 이 화면이 STARTED 이상일 때만 — 이동하면 이 화면은 바로 CREATED가 되어, 연타·나가는 전환 중 클릭으로 화면이 두 번 쌓이지 않는다 (#672)
                         onStartClick = dropUnlessStarted {
                             if (!hasNoPot) {
@@ -315,17 +319,10 @@ fun HomeScreen(
             // 화분 변경 다이얼로그
             if (showPotChangeDialog){
                 PotChangeDialog(
-                    pots = allPots,
-                    selectedPot = tempSelectedPot,
-                    onPotSelected = {
-                        viewModel.setTempSelectedPot(it)
-                    },
-                    onDismiss = {
-                        viewModel.setShowPotChangeDialog(false)
-                    },
-                    onConfirm ={
-                        viewModel.confirmPotChange()
-                    },
+                    pots = studyingPots,
+                    currentPotId = displayPot.id,
+                    onPotClick = { pot -> viewModel.confirmPotChange(pot) },
+                    onDismiss = { viewModel.setShowPotChangeDialog(false) },
                     onCreateNewClick = dropUnlessStarted {
                         viewModel.setShowPotChangeDialog(false)
                         navController.navigate(Routes.NewBornTree)
@@ -386,10 +383,9 @@ private fun AttendanceReward.iconRes(): Int = when (this) {
 @Composable
 fun PotChangeDialog(
     pots: List<Pot>,
-    selectedPot: Pot?,
-    onPotSelected: (Pot) -> Unit,
+    currentPotId: String,
+    onPotClick: (Pot) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
     onCreateNewClick: () -> Unit
 ){
     AlertDialog(
@@ -437,13 +433,13 @@ fun PotChangeDialog(
                         modifier = Modifier.weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(pots) { pot ->
-                            val isSelected = pot.id == selectedPot?.id
+                        items(pots, key = { it.id }) { pot ->
+                            val isSelected = pot.id == currentPotId
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onPotSelected(pot) },
+                                    .clickable { onPotClick(pot) },
                                 color = potSlotContainerColor(isSelected),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -479,17 +475,7 @@ fun PotChangeDialog(
                 }
             }
         },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                enabled = selectedPot != null && selectedPot != Pot.EMPTY,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Text("선택 완료", style = MaterialTheme.typography.titleMedium)
-            }
-        },
+        confirmButton = {},
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
@@ -670,6 +656,7 @@ fun HomeTopBar(
 @Composable
 fun MainPlantCard(
     displayPot: Pot,
+    studyingPots: List<Pot> = emptyList(),
     hasNoPot: Boolean,
     // null: 조회 중
     todayStudyTime: String?,
@@ -677,6 +664,7 @@ fun MainPlantCard(
     levelUpProgressText: String,
     levelUpReady: Boolean,
     isLoading: Boolean,
+    onSelectPot: (Pot) -> Unit = {},
     onStartClick: () -> Unit,
     onLevelUpClick: () -> Unit,
     onChangeOrMakeClick: () -> Unit,
@@ -684,6 +672,24 @@ fun MainPlantCard(
     // 화면 높이가 모자랄 때 여백·간격을 줄이는 모드 (#376)
     compact: Boolean = false
 ) {
+    val canSwitchPot = !hasNoPot && studyingPots.size > 1
+    val currentIndex = studyingPots.indexOfFirst { it.id == displayPot.id }.takeIf { it >= 0 } ?: 0
+
+    val switchToPrev: () -> Unit = {
+        if (canSwitchPot) {
+            val prevIndex = if (currentIndex - 1 < 0) studyingPots.lastIndex else currentIndex - 1
+            onSelectPot(studyingPots[prevIndex])
+        }
+    }
+    val switchToNext: () -> Unit = {
+        if (canSwitchPot) {
+            val nextIndex = (currentIndex + 1) % studyingPots.size
+            onSelectPot(studyingPots[nextIndex])
+        }
+    }
+
+    var dragAccumulatedX by remember { mutableStateOf(0f) }
+
     // 카드 높이는 HomeBodyLayout이 정해 준다 (남는 세로 공간만큼 카드가 늘어남, #566)
     // 그래서 wrapContentHeight를 쓰지 않는다: 쓰면 받은 높이를 무시하고 내용 크기로 줄어든다
     Card(
@@ -739,9 +745,56 @@ fun MainPlantCard(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .then(
+                        if (canSwitchPot) {
+                            Modifier.pointerInput(studyingPots, displayPot.id) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { dragAccumulatedX = 0f },
+                                    onDragCancel = { dragAccumulatedX = 0f },
+                                    onDragEnd = {
+                                        val threshold = size.width * 0.25f
+                                        if (threshold > 0f) {
+                                            when {
+                                                dragAccumulatedX <= -threshold -> switchToNext()
+                                                dragAccumulatedX >= threshold -> switchToPrev()
+                                            }
+                                        }
+                                        dragAccumulatedX = 0f
+                                    },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragAccumulatedX += dragAmount
+                                    }
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
+                if (canSwitchPot) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable(
+                                role = Role.Button,
+                                onClick = switchToPrev
+                            )
+                            .semantics { contentDescription = "이전 화분" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chevron_left),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                }
+
                 if(hasNoPot){
                     Box(
                         // 로고는 원형 배경이 칸을 꽉 채워 100dp로도 화분 칸 170dp와 보이는 크기가 비슷하므로 100dp 유지 (#476)
@@ -766,6 +819,27 @@ fun MainPlantCard(
                         modifier = Modifier
                             .shrinkableImageHeight(min = if (compact) 70.dp else 170.dp, max = 170.dp)
                     )
+                }
+
+                if (canSwitchPot) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable(
+                                role = Role.Button,
+                                onClick = switchToNext
+                            )
+                            .semantics { contentDescription = "다음 화분" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(8.dp.compactIf(compact)))
@@ -1522,7 +1596,7 @@ fun BonusBoxOpenDialog(
  *    → 모드가 바뀌면 다른 slot이라 내용이 새로 만들어진다 ("열기" 문구 애니메이션·아이템 줄 가로 스크롤 위치가 처음부터 다시 시작)
  *      기준 높이·카드·아이템박스 높이가 바뀔 때만 생겨 허용한다 (#579)
  *      - 대표 화분이나 그 정보가 바뀌어 화분 유무·태그 유무·이름 줄 수가 달라질 때
- *      - 진행률 문구(예: "40% (2시간/5시간)")가 바뀌어 진행 값이 제목과 한 줄에 들어가는지가 달라질 때
+ *      - 진행률 문구(예: "40%", "최고 레벨")가 바뀌어 진행 값이 제목과 한 줄에 들어가는지가 달라질 때
  *        (안 들어가면 다음 줄로 내려감. 혼자서도 한 줄보다 길어 줄여 그릴 때는 문구 폭에 따라 높이가 조금씩 달라짐 — LevelUpProgressHeader, #843)
  *      - 글꼴·화면 크기가 바뀔 때
  *      막으려고 두 상태를 slot 밖으로 올리면 간격 모드에서 두 slot이 같은 상태를 함께 쓰게 되므로 올리지 않는다

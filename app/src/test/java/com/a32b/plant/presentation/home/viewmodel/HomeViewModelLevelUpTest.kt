@@ -87,7 +87,7 @@ class HomeViewModelLevelUpTest {
             override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
         })
         val viewModel = HomeViewModel(
-            getActivePotUseCase = GetActivePotUseCase(pots),
+            getActivePotUseCase = GetActivePotUseCase(),
             getPotListUseCase = GetPotListUseCase(pots),
             userRepository = users,
             ensureCurrentUserUseCase = ensureUser,

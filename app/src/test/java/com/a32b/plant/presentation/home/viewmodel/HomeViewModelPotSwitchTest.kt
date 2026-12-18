@@ -1,0 +1,151 @@
+package com.a32b.plant.presentation.home.viewmodel
+
+import android.content.ContextWrapper
+import com.a32b.plant.domain.model.Pot
+import com.a32b.plant.domain.model.User
+import com.a32b.plant.domain.network.NetworkMonitor
+import com.a32b.plant.domain.repository.ItemRepository
+import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.session.SessionExpiredNotifier
+import com.a32b.plant.domain.session.SessionExpiredReason
+import com.a32b.plant.domain.usecase.item.OpenBonusBoxUseCase
+import com.a32b.plant.domain.usecase.pot.CheckLevelUpConditionUseCase
+import com.a32b.plant.domain.usecase.pot.GetActivePotUseCase
+import com.a32b.plant.domain.usecase.pot.GetPotListUseCase
+import com.a32b.plant.domain.usecase.pot.GetTodayTotalStudyTimeUseCase
+import com.a32b.plant.domain.usecase.pot.LevelUpPotUseCase
+import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
+import com.a32b.plant.domain.usecase.studying.FinishStudyingUseCase
+import com.a32b.plant.domain.usecase.studying.GetRecoverySessionUseCase
+import com.a32b.plant.domain.usecase.studying.RecoverStudySessionUseCase
+import com.a32b.plant.fake.FakePotRepository
+import com.a32b.plant.fake.FakeStudyingRepository
+import com.a32b.plant.fake.FakeUserRepository
+import com.a32b.plant.presentation.studying.service.StudyingTimerServiceController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** 대표 화분 전환 및 저장 1초 지연 단위 테스트 */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModelPotSwitchTest {
+
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private val potA = Pot.EMPTY.copy(id = "pot-a", name = "화분 A", potLevel = 1)
+    private val potB = Pot.EMPTY.copy(id = "pot-b", name = "화분 B", potLevel = 2)
+    private val potC = Pot.EMPTY.copy(id = "pot-c", name = "화분 C", potLevel = 3)
+
+    private class Env(
+        val viewModel: HomeViewModel,
+        val users: FakeUserRepository,
+        val events: MutableList<HomeEvent>
+    )
+
+    private fun TestScope.createEnv(
+        initialUser: User? = User.create().copy(uid = "uid-1", lastSelectedPotId = "pot-a"),
+        pots: List<Pot> = listOf(potA, potB, potC)
+    ): Env {
+        val potList = MutableStateFlow(pots)
+        val potRepo = FakePotRepository(
+            cachedPot = pots.firstOrNull(),
+            pots = potList,
+            todayStudyLogsResult = Result.Success(emptyList())
+        )
+        val userRepo = FakeUserRepository(initialUser)
+        val studyingRepo = FakeStudyingRepository(unseenStudyRewards = flowOf(emptyList()))
+        val ensureUser = EnsureCurrentUserUseCase(userRepo, object : SessionExpiredNotifier {
+            override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
+        })
+        val viewModel = HomeViewModel(
+            getActivePotUseCase = GetActivePotUseCase(),
+            getPotListUseCase = GetPotListUseCase(potRepo),
+            userRepository = userRepo,
+            ensureCurrentUserUseCase = ensureUser,
+            getTodayTotalStudyTimeUseCase = GetTodayTotalStudyTimeUseCase(potRepo),
+            studyingRepository = studyingRepo,
+            getRecoverySessionUseCase = GetRecoverySessionUseCase(studyingRepo, ensureUser),
+            recoverStudySessionUseCase = RecoverStudySessionUseCase(
+                FinishStudyingUseCase(studyingRepo, ensureUser),
+                studyingRepo
+            ),
+            openBonusBoxUseCase = OpenBonusBoxUseCase(object : ItemRepository {
+                override suspend fun openBonusBoxes(boxCount: Int, requestId: String) = error("Unused")
+            }, ensureUser),
+            checkLevelUpConditionUseCase = CheckLevelUpConditionUseCase(),
+            levelUpPotUseCase = LevelUpPotUseCase(potRepo, ensureUser),
+            studyingTimerServiceController = StudyingTimerServiceController(ContextWrapper(null)),
+            networkMonitor = object : NetworkMonitor {
+                override fun isOnline() = true
+                override fun observeIsOnline() = flowOf(true)
+            }
+        )
+        val events = mutableListOf<HomeEvent>()
+        backgroundScope.launch(dispatcher) { viewModel.events.collect { events += it } }
+        return Env(viewModel, userRepo, events)
+    }
+
+    @Test
+    fun B로_넘긴_뒤_1초_전에는_저장되지_않는다() = runTest(dispatcher) {
+        val env = createEnv()
+        assertEquals("pot-a", env.viewModel.displayPot.value.id)
+
+        env.viewModel.confirmPotChange(potB)
+        advanceTimeBy(999L)
+        runCurrent()
+
+        assertTrue(env.users.savedLastPotIds.isEmpty())
+    }
+
+    @Test
+    fun A_표시_중_B를_거쳐_1초_안에_A로_돌아오면_1초_뒤_A만_저장된다() = runTest(dispatcher) {
+        val env = createEnv()
+        assertEquals("pot-a", env.viewModel.displayPot.value.id)
+
+        env.viewModel.confirmPotChange(potB)
+        advanceTimeBy(400L)
+        runCurrent()
+
+        env.viewModel.confirmPotChange(potA)
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        assertEquals(listOf("pot-a"), env.users.savedLastPotIds)
+    }
+
+    @Test
+    fun A에서_B로_1초_경과_후_C로_1초_경과하면_B와_C가_순서대로_저장된다() = runTest(dispatcher) {
+        val env = createEnv()
+        assertEquals("pot-a", env.viewModel.displayPot.value.id)
+
+        env.viewModel.confirmPotChange(potB)
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        env.viewModel.confirmPotChange(potC)
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        assertEquals(listOf("pot-b", "pot-c"), env.users.savedLastPotIds)
+    }
+}

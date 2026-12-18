@@ -32,6 +32,7 @@ class FakeUserRepository(
 
     val startedSessions = mutableListOf<User>()
     val darkModeUpdates = mutableListOf<Boolean>()
+    val savedLastPotIds = mutableListOf<String>()
 
     /** completeFirstLogin 호출 기록 (uid to nickname) */
     val completedNicknames = mutableListOf<Pair<String, String>>()
@@ -57,7 +58,9 @@ class FakeUserRepository(
 
     override fun takeExpiredSessionReason(): SessionExpiredReason? =
         expiredSessionReason.also { expiredSessionReason = null }
-    override suspend fun updateLastSelectedPot(uid: String, potId: String) = Unit
+    override suspend fun updateLastSelectedPot(uid: String, potId: String) {
+        savedLastPotIds += potId
+    }
 
     override suspend fun completeFirstLogin(uid: String, nickname: String): Result<String> {
         completedNicknames += uid to nickname
