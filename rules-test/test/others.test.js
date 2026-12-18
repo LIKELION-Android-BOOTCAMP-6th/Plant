@@ -48,21 +48,38 @@ describe("기타 컬렉션", () => {
     const register = (nickname) =>
       setDoc(doc(asBob(), "nicknames", nickname), {nickname, uid: BOB});
 
-    it("정상 닉네임(공백 1칸, 키보드 자모, 이모지 조합 포함)은 선점할 수 있다", async () => {
+    it("정상 닉네임(공백 1칸, 키보드 자모, 숫자만, ASCII 기호 포함)은 선점할 수 있다", async () => {
       const allowed = [
         "새싹",
         "새 싹",
         "ㅋㅋ", // 키보드 자모 U+3131–318E
         "Plant_01",
-        "🌱새싹",
-        "❤️하트", // 모양 선택 문자 U+FE0F
-        "1️⃣번", // 키캡 (숫자 + U+FE0F + U+20E3)
-        "👍🏻좋아", // 피부색 변경 문자
-        "👨‍👩‍👧가족", // 결합 문자 ZWJ U+200D
-        "❤️‍🔥불꽃", // 모양 선택 문자 뒤 ZWJ
+        "123", // 숫자만
+        "^^하하", // ^는 수식 기호(\p{Sk})라 이모지로 보지 않음
       ];
       for (const nickname of allowed) {
         await assertSucceeds(register(nickname));
+      }
+    });
+
+    it("이모지·기타 기호가 하나라도 있으면 거부 (#738)", async () => {
+      const blocked = [
+        "🌱🌱", // 이모지만
+        "🌱새싹", // 글자와 섞인 이모지
+        "1🌱",
+        "❤️하트", // 기타 기호 + 모양 선택 문자 U+FE0F
+        "❤하트", // 모양 선택 문자 없는 기타 기호
+        "1️⃣번", // 키캡 (숫자 + U+FE0F + U+20E3)
+        "1⃣번", // 모양 선택 문자 없는 키캡
+        "👍🏻좋아", // 피부색 변경 문자
+        "👨‍👩‍👧가족", // 결합 문자 ZWJ U+200D
+        "❤️‍🔥불꽃", // 모양 선택 문자 뒤 ZWJ
+        "🇰🇷한국", // 국기 (지역 표시 문자 2개)
+        "별★", "하트♥", "©하나", "36.5°", "㉠하나", // 기타 기호
+        "‼️새싹", // 기타 기호가 아닌 이모지(문장 부호 U+203C) + 모양 선택 문자 U+FE0F
+      ];
+      for (const nickname of blocked) {
+        await assertFails(register(nickname));
       }
     });
 
@@ -108,11 +125,11 @@ describe("기타 컬렉션", () => {
       }
     });
 
-    // 알려진 한계: 결합 문자(ZWJ)·모양 선택 문자(VS)가 이모지 사이에 있는지는 규칙에서 판단하지 않는다
-    // (막으면 앱이 허용한 이모지 닉네임이 서버에서 거부됨). 이모지가 아닌 글자 사이의 ZWJ·VS는 앱(NicknameRule)이 막는다
-    it("[알려진 한계 - 앱이 막음] 이모지가 아닌 글자 사이의 ZWJ·VS는 규칙에서 통과", async () => {
-      await assertSucceeds(register("새‍싹"));
-      await assertSucceeds(register("새️싹"));
+    // 이모지를 허용하던 때는 이 값들을 규칙에서 통과시켰다. 이모지를 쓸 수 없게 되어 위치와 상관없이 막는다 (#738)
+    it("글자 사이의 결합 문자(ZWJ)·모양 선택 문자(VS)가 있으면 거부", async () => {
+      await assertFails(register("새‍싹"));
+      await assertFails(register("새️싹"));
+      await assertFails(register("새\u{E0100}싹")); // 보조 모양 선택 문자
     });
 
     it("규칙 이전에 만들어진 형식 위반 닉네임 문서도 소유자는 삭제할 수 있다 (users 문서 없음)", async () => {
