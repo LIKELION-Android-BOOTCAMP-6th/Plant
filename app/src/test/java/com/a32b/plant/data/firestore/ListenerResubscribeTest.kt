@@ -57,6 +57,40 @@ class ListenerResubscribeTest {
     }
 
     @Test
+    fun `listener without error subscribes once and never waits`() = runTest {
+        val subscribeTimes = mutableListOf<Long>()
+        val waits = mutableListOf<Long>()
+
+        val values = listener(mutableListOf(), subscribeTimes) { currentTime }
+            .resubscribeOnError(shouldResubscribe = { true }, onWait = { _, ms -> waits += ms })
+            .toList()
+
+        assertEquals(listOf(1), values)
+        assertTrue(waits.isEmpty())
+        assertEquals(listOf(0L), subscribeTimes)
+    }
+
+    @Test
+    fun `keeps denying stops after max attempts and passes the error down`() = runTest {
+        val subscribeTimes = mutableListOf<Long>()
+        val waits = mutableListOf<Long>()
+        // 상한보다 하나 더 많이 거부 → 마지막 거부는 다시 구독하지 않고 내려간다
+        val failures = MutableList<Throwable>(RESUBSCRIBE_MAX_ATTEMPTS + 1) { Denied() }
+        val last = failures.last()
+        var caught: Throwable? = null
+
+        listener(failures, subscribeTimes) { currentTime }
+            .resubscribeOnError(shouldResubscribe = { it is Denied }, onWait = { _, ms -> waits += ms })
+            .catch { caught = it }
+            .toList()
+
+        assertEquals(listOf(5L, 10L, 20L, 40L, 80L, 160L, 300L).map { it * 1000 }, waits)
+        assertEquals(RESUBSCRIBE_MAX_ATTEMPTS + 1, subscribeTimes.size)
+        assertEquals(615_000L, subscribeTimes.last())
+        assertSame(last, caught)
+    }
+
+    @Test
     fun `error that should not resubscribe is passed down without waiting`() = runTest {
         val subscribeTimes = mutableListOf<Long>()
         val error = OtherError()

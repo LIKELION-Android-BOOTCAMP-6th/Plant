@@ -47,11 +47,15 @@ class StudyingRepositoryImpl @Inject constructor(
     private val db : FirebaseFirestore
 ): StudyingRepository {
     /**
-     * 리스너가 PERMISSION_DENIED로 끊기면(App Check 토큰 일시 실패 등) 잠시 뒤 다시 구독한다 (#943)
+     * 서버가 이 쿼리를 거부해 리스너가 PERMISSION_DENIED로 끊기면 잠시 뒤 다시 구독한다 (#943)
+     * App Check 거부가 이 경로(쿼리 단위 거부)로 오는지는 미확인이다 (#943 관찰).
+     * 서버가 연결 전체를 끊으면 리스너 오류가 되지 않고 Firestore SDK가 스스로 다시 연결하므로 여기까지 오지 않는다
      * - 로그인한 사용자가 없으면(로그아웃) 규칙(signedIn)이 계속 거부하므로 다시 구독하지 않고 끝낸다
      * - 다른 오류(색인 없음 등)는 다시 붙여도 같으므로 지금처럼 로그만 남기고 끝낸다
+     * - 정해진 횟수(RESUBSCRIBE_MAX_ATTEMPTS)만큼 다시 구독해도 거부되면 로그만 남기고 끝낸다 (학습 화면에 다시 들어오면 새로 구독)
      * - 오프라인은 리스너가 실패하지 않고 캐시로 동작하므로 해당 없음
-     * - 기다리는 동안 목록은 마지막 값으로 남고, 유즈케이스의 1분 재필터는 계속 돈다
+     * - 끊긴 동안 목록은 마지막으로 받은 값이고 유즈케이스의 1분 재필터는 계속 돈다.
+     *   updatedAt이 갱신되지 않으므로 사람들은 각자의 마지막 갱신 뒤 25분이 지나면 차례로 숨겨진다
      */
     override fun observeStudyingUser(tag: String, limit: Int): Flow<List<StudyingUser>> {
         return studyingRemoteDataSource.observeStudyingUser(tag, limit.toLong())
