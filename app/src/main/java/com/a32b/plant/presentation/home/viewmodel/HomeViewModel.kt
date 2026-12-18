@@ -446,7 +446,7 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * 대표 화분을 실시간으로 구독하고, 첫 화분(화분이 없으면 Pot.EMPTY)을 반영한 뒤 초기 로딩을 해제한다 (#487)
+     * 공부 중 화분 목록을 구독해 대표 화분을 고르고, 첫 화분(화분이 없으면 Pot.EMPTY)을 반영한 뒤 초기 로딩을 해제한다 (#487)
      * 실시간 구독이라 collect가 끝나지 않으므로 해제는 collect 안에서 한다.
      * 조회 실패는 PotRepositoryImpl.getPots의 catch가 처리해 아무 값도 방출되지 않고 Flow가 끝날 수 있어,
      * collect가 끝난 뒤에도 해제해 로딩에 갇히지 않게 한다.
