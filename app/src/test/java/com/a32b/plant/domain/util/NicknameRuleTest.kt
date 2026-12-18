@@ -97,7 +97,7 @@ class NicknameRuleTest {
 
     @Test
     fun `validate checks usability before letter or digit`() {
-        // 보이지 않는 문자만 있으면 글자가 없지만 사용할 수 없는 닉네임 메시지
+        // 글자·숫자가 없어도 사용할 수 없는 문자(보이지 않는 문자 U+200B, "/")가 있으면 사용 가능 여부를 먼저 봐서 UNUSABLE_MESSAGE
         assertEquals(NicknameRule.UNUSABLE_MESSAGE, NicknameRule.validate("!\u200B!"))
         assertEquals(NicknameRule.UNUSABLE_MESSAGE, NicknameRule.validate("!/!"))
     }
