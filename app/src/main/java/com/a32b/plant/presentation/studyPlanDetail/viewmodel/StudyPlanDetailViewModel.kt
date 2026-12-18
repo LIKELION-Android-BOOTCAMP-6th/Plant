@@ -42,6 +42,7 @@ class StudyPlanDetailViewModel @Inject constructor(
     private val deleteStudyLogUseCase: DeleteStudyLogUseCase,
     private val deleteEntirePotUseCase: DeleteEntirePotUseCase,
     private val completeStudyPlanUseCase: CompleteStudyPlanUseCase,
+    private val restoreCompletedPotUseCase: RestoreCompletedPotUseCase,
     private val ensureCurrentUserUseCase: EnsureCurrentUserUseCase
 ) : BaseViewModel() {
     // Navigation에서 넘겨준 potId
@@ -79,10 +80,14 @@ class StudyPlanDetailViewModel @Inject constructor(
     private val _isCompleteDialogShown = MutableStateFlow(false)
     val isCompleteDialogShown = _isCompleteDialogShown.asStateFlow()
 
+    // 완료한 화분 다시 키우기 확인 다이얼로그 (#887)
+    private val _isRestoreDialogShown = MutableStateFlow(false)
+    val isRestoreDialogShown = _isRestoreDialogShown.asStateFlow()
+
     private val _isShareMode = MutableStateFlow(false)
     val isShareMode = _isShareMode.asStateFlow()
 
-    // 기록 삭제·화분 삭제·완료 중 여부 — 진행 중에는 다시 보내지 않고, 다이얼로그를 닫지 않으며 로딩 표시 (#455)
+    // 기록 삭제·화분 삭제·완료·다시 키우기 중 여부 — 진행 중에는 다시 보내지 않고, 다이얼로그를 닫지 않으며 로딩 표시 (#455)
     private val _isWriting = MutableStateFlow(false)
     val isWriting = _isWriting.asStateFlow()
 
@@ -267,8 +272,30 @@ class StudyPlanDetailViewModel @Inject constructor(
         )
     }
 
+    fun setRestoreDialogShown(show: Boolean){
+        // 다시 키우기 처리 중에는 닫지 않는다 (결과에 따라 닫거나 유지)
+        if (!show && _isWriting.value) return
+        _isRestoreDialogShown.value = show
+    }
+
     /**
-     * 기록 삭제·화분 삭제·완료 공통 처리 (#455).
+     * 완료한 화분 다시 키우기 (#887). 이미 완료가 아닌 화분이면 다시 보내지 않고 성공 처리된다 (UseCase·Repository).
+     * [onRestored]: 성공하면 완료처럼 목록으로 돌아가므로, [completeStudyPlan]과 같은 이유로 안내를 콜백으로 넘긴다
+     */
+    fun restoreCompletedPot(onRestored: (notice: String?) -> Unit){
+        if (potId.isEmpty()) return
+
+        runWrite(
+            write = { restoreCompletedPotUseCase(potId) },
+            onSaved = { result ->
+                setRestoreDialogShown(false)
+                onRestored(result.noticeOrNull())
+            }
+        )
+    }
+
+    /**
+     * 기록 삭제·화분 삭제·완료·다시 키우기 공통 처리 (#455, #887).
      * - 진행 중이면 다시 보내지 않고, 다이얼로그를 닫지 않으며 다이얼로그에 로딩을 표시한다 ([isWriting])
      *   (오프라인이면 서버 응답을 최대 5초 기다리므로 그동안 닫히면 다른 다이얼로그가 대신 닫히거나 화면이 갑자기 닫힘)
      * - 성공(오프라인 Pending 포함)이면 [onSaved]

@@ -237,15 +237,21 @@ gcloud storage rm --recursive gs://plant-82b09-restore-tmp
 
 | 지운 것 | 함께 되살릴 것 | 근거 |
 |---|---|---|
-| 화분 `users/{uid}/pots/{potId}` | 그 화분의 `logs` 문서들. `users/{uid}.totalStudyTime`에 되살린 `logs`의 `studyingTime` 합을 더함 (아래 "되살린 만큼" 참고). 완료된 화분(`isCompleted: true`)이면 `completedPotsCount`에 1을 더함 | `PotRemoteDataSourceImpl.deletePot`, `onPotDeleted`, `firestore.rules`의 화분 삭제 설명 |
-| 학습 기록 `.../pots/{potId}/logs/{logId}` | 그 화분의 `potTotalStudyingTime`과 `users/{uid}.totalStudyTime`에 기록의 `studyingTime`을 더함 | `StudyLogRemoteDataSourceImpl.deleteStudyLog`, `firestore.rules`의 기록 삭제 설명 |
+| 화분 `users/{uid}/pots/{potId}` | 그 화분의 `logs` 문서들. `users/{uid}.totalStudyTime`에 되살린 `logs`의 `studyingTime` 합을 더함 (아래 "되살린 만큼" 참고). 되살린 화분이 완료 상태(`isCompleted: true`)면 `completedPotsCount`에 1을 더함 (지울 때 상태가 아니라 되살린 상태 기준). `users/{uid}`의 표시 필드는 아래 "표시 필드"대로 비움 | `PotRemoteDataSourceImpl.deletePot`·`restorePot`, `onPotDeleted`, `firestore.rules`의 화분 삭제 설명·`userRestoreMarkedInThisWrite` |
+| 학습 기록 `.../pots/{potId}/logs/{logId}` | 그 화분의 `potTotalStudyingTime`과 `users/{uid}.totalStudyTime`에 기록의 `studyingTime`을 더함. 화분·유저의 표시 필드는 아래 "표시 필드"대로 비움 | `StudyLogRemoteDataSourceImpl.deleteStudyLog`, `firestore.rules`의 기록 삭제 설명 |
 | 게시글 `posts/{postId}` | 그 게시글의 `comments` 문서들. 게시글과 각 댓글의 `activities` 문서 (`activityId`로 연결) | `CommunityRemoteDataSourceImpl.deletePost`, `CommunityRepositoryImpl.deletePost` |
 | 댓글 `posts/{postId}/comments/{commentId}` | 그 댓글의 `activities` 문서 (`activityId`) | `CommunityRemoteDataSourceImpl.deleteComment` |
 
 - 합계 값(`totalStudyTime`·`potTotalStudyingTime`·`completedPotsCount`)은 복원 DB 값을 그대로 복사하지 않는다. 그 뒤에 쌓인 학습 시간이 사라진다 → **지금 값에 되살린 만큼 더해서** 적는다 (통째로 되살린 화분 자체의 `potTotalStudyingTime`은 아래처럼 되살린 `logs` 합으로 둔다)
 - "되살린 만큼"은 되살린 `logs`의 `studyingTime` 합이다. 앱에서 화분의 `potTotalStudyingTime`은 만들 때 0이고, 학습 저장 때 더하고 기록 삭제 때 빼서 늘 그 화분 `logs`의 합과 같다 (`PotRemoteDataSourceImpl`·`StudyingRemoteDataSourceImpl.saveStudySession`·`StudyLogRemoteDataSourceImpl.deleteStudyLog`). 되살린 화분의 `potTotalStudyingTime`이 되살린 `logs` 합과 다르면 (예전 데이터) `logs` 합으로 맞춘다
 - 해당 사용자가 앱을 쓰지 않을 때 한다. 콘솔에서 고치는 동안 학습 저장이 들어오면 값이 엇갈릴 수 있다
-- 콘솔에서 쓰는 값은 보안 규칙을 거치지 않는다. 규칙이 쓰는 표시 필드(`lastDeletedPotId`·`lastDeletedLogId` 등)는 바꾸지 않아도 된다
+- 콘솔에서 쓰는 값은 보안 규칙을 거치지 않는다
+- 표시 필드: 삭제·완료·다시 키우기 규칙은 "이번 쓰기에서 표시가 이 문서로 바뀌었는지"를 쓰기 전 값과 비교해 본다. 되살린 문서의 ID가 표시 필드에 아래 조건대로 남아 있으면 그 문서의 다음 삭제·완료·다시 키우기가 규칙에서 거부된다. 되살린 뒤 아래에 해당하면 값을 `""`로 바꾼다 (쌍으로 적힌 것은 둘 다 바꾼다. 하나만 바꾸면 같은 화분이나 다른 화분의 다음 작업이 막힐 수 있음)
+  - 화분 P를 되살림: `users/{uid}`의 (`lastDeletedPotId`, `lastDeletedLogId`)가 (P, `""`)이면 둘 다 (그대로 두면 P를 다시 지울 수 없음, `userDeletionMarkedInThisWrite`)
+  - 화분 P를 완료 상태(`isCompleted: true`)로 되살림: `users/{uid}`의 (`lastRestoredPotId`, `lastCompletedPotId`)가 (P, `""`)이면 둘 다 (그대로 두면 P를 다시 키울 수 없음, `userRestoreMarkedInThisWrite`, #887)
+  - 화분 P를 미완료 상태로 되살림: `users/{uid}.lastCompletedPotId`가 P이면 `lastCompletedPotId`·`lastRestoredPotId` 둘 다 (그대로 두면 P를 완료할 수 없음, `potCompleted`. 완료한 뒤 지운 화분을 완료 전 매일 백업으로 되살릴 때 생김)
+  - 화분 P의 기록 L을 되살림: 화분 P의 `lastDeletedLogId`가 L이면 그 값, `users/{uid}`의 (`lastDeletedPotId`, `lastDeletedLogId`)가 (P, L)이면 둘 다 (그대로 두면 L을 다시 지울 수 없음, `studyLogDeletedWithTotals`)
+  - 학습 저장 표시(`lastStudySessionId` 등)는 학습 세션마다 새 ID(`StudyingSession.newSessionId`)를 쓰고, 레벨업 표시(`lastLevelUpPotId`)는 쓰기 전 값과 비교하지 않으므로 그대로 둬도 된다
 
 - 직접 쓰면 가져오기와 달리 트리거가 실행된다 (`functions/index.js` 기준):
   - `logs` 생성 → `grantStudyReward`: 보상은 `rewardStatus`가 `"pending"`일 때만 지급된다 (`functions/studyReward.js`의 `grantStudyReward`). 이미 처리된 기록(`"granted"`·`"none"`)은 다시 주지 않고 끝난다. 원본이 `"pending"`이었다면 그때 지급된다

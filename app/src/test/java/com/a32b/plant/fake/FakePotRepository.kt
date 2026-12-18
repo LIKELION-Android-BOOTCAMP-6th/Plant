@@ -77,6 +77,7 @@ class FakePotRepository(
     override suspend fun getUserPotById(uid: String, potId: String): Pot? = error("Unused")
     override suspend fun deleteEntirePot(uid: String, potId: String): Result<SaveResult> = error("Unused")
     override suspend fun completeStudyPlan(uid: String, potId: String): Result<SaveResult> = error("Unused")
+    override suspend fun restoreCompletedPot(uid: String, potId: String): Result<SaveResult> = error("Unused")
     override suspend fun getTodayStudyLogs(uid: String, potId: String, startOfToday: Date): Result<List<StudyLog>> =
         todayStudyLogsResult ?: error("Unused")
 

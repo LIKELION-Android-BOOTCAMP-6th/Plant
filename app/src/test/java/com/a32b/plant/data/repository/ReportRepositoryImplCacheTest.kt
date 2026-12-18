@@ -120,6 +120,7 @@ class ReportRepositoryImplCacheTest {
         override suspend fun getPotPreferringCache(uid: String, potId: String): PotDto? = error("Unused")
         override suspend fun getPotOnServer(uid: String, potId: String): PotDto? = error("Unused")
         override fun completePot(uid: String, potId: String): Task<Void> = error("Unused")
+        override fun restorePot(uid: String, potId: String): Task<Void> = error("Unused")
         override fun deletePot(
             uid: String,
             potId: String,

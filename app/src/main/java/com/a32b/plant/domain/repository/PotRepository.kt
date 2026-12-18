@@ -30,6 +30,9 @@ interface PotRepository {
 
     /** 화분 완료 (#455). 이미 완료된 화분이면 보내지 않고 성공, 없는 화분이면 실패 */
     suspend fun completeStudyPlan(uid: String, potId: String): Result<SaveResult>
+
+    /** 화분 완료 되돌리기 (#887). 이미 완료가 아닌 화분이면 보내지 않고 성공, 없는 화분이면 실패 */
+    suspend fun restoreCompletedPot(uid: String, potId: String): Result<SaveResult>
     suspend fun getTodayStudyLogs(uid: String, potId: String, startOfToday: Date): Result<List<StudyLog>>
 
     /** 기기 캐시의 화분 (캐시에 없으면 기본 조회). 없는 화분이면 null — 레벨업 조건을 오프라인에서도 확인하기 위함 (#456) */

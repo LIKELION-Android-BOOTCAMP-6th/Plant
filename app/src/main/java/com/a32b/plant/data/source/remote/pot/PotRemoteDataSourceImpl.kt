@@ -111,6 +111,29 @@ class PotRemoteDataSourceImpl @Inject constructor(
             )
         }
 
+    override fun restorePot(uid: String, potId: String): Task<Void> =
+        db.runBatch { batch ->
+            batch.update(
+                potRef(uid, potId),
+                mapOf(
+                    "isCompleted" to false,
+                    // 새 화분과 같은 모양(completedAt = null)으로 되돌린다
+                    "completedAt" to null
+                )
+            )
+            // 규칙이 완료 수 -1이 어느 화분 때문인지 확인하도록 화분 ID를 함께 적는다.
+            // lastCompletedPotId는 규칙(userPotRestored)이 ''를 요구한다.
+            // 마지막으로 완료한 화분이 이 화분이면, 그대로 둘 때 다시 완료가 규칙(potCompleted)에서 거부된다
+            batch.update(
+                userRef(uid),
+                mapOf(
+                    "completedPotsCount" to FieldValue.increment(-1),
+                    "lastCompletedPotId" to "",
+                    "lastRestoredPotId" to potId
+                )
+            )
+        }
+
     override fun deletePot(uid: String, potId: String, potTotalStudyingTime: Long, isCompleted: Boolean): Task<Void> {
         // 규칙이 차감이 어느 화분 때문인지 확인하도록 화분 ID를 함께 적는다 (lastDeletedLogId = "": 기록 삭제가 아닌 화분 삭제)
         val userUpdates = mutableMapOf<String, Any>(

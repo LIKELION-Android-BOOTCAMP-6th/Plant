@@ -65,7 +65,10 @@ fun StudyPlanDetailScreen(
 
     val isCompleteDialogShown by viewModel.isCompleteDialogShown.collectAsState()
 
-    // 기록 삭제·화분 삭제·완료 처리 중 — 다이얼로그에 로딩 표시 (#455)
+    // 완료한 화분 다시 키우기 확인 다이얼로그 (#887)
+    val isRestoreDialogShown by viewModel.isRestoreDialogShown.collectAsState()
+
+    // 기록 삭제·화분 삭제·완료·다시 키우기 처리 중 — 다이얼로그에 로딩 표시 (#455, #887)
     val isWriting by viewModel.isWriting.collectAsState()
 
     //임시 텍스트
@@ -163,16 +166,18 @@ fun StudyPlanDetailScreen(
                 )
             },
             bottomBar = {
-                // 학습 완료 버튼
+                // 학습 완료 버튼 — 완료한 화분이면 "다시 키우기" (다시 공부 중으로 옮기기, #887)
                 if(!isShareMode) {
                     Button(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        enabled = !pot.isCompleted,
-                        onClick = { viewModel.setCompleteDialogShown(true) },
+                        onClick = {
+                            if (pot.isCompleted) viewModel.setRestoreDialogShown(true)
+                            else viewModel.setCompleteDialogShown(true)
+                        },
                     ) {
-                        Text(if (pot.isCompleted) "완료된 학습" else "학습 완료하기", style = MaterialTheme.typography.titleMedium)
+                        Text(if (pot.isCompleted) "다시 키우기" else "학습 완료하기", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
@@ -401,13 +406,30 @@ fun StudyPlanDetailScreen(
                     if (isCompleteDialogShown) {
                         ConfirmDialog(
                             text = "학습 완료",
-                            semiText = "이 화분의 학습을 최종 완료할까요?\n완료 후에는 '기른 나무'에서 확인할 수 있어요.",
+                            semiText = "이 화분의 학습을 최종 완료할까요?\n완료 후에는 '기른 나무'에서 확인할 수 있어요.\n※ '기른 화분'에서 다시 공부 중으로 옮길 수 있어요.",
                             onDismiss = { viewModel.setCompleteDialogShown(false) },
                             onConfirm = {
                                 viewModel.completeStudyPlan { notice ->
                                     context.showToast("\"${pot.name}\"화분의 학습을 완료했어요!")
                                     notice?.let { context.showToast(it) }
                                     navController.popBackStack()
+                                }
+                            },
+                            isLoading = isWriting
+                        )
+                    }
+
+                    // 다시 키우기 확인 다이얼로그 (#887) — 성공하면 완료처럼 목록으로 돌아간다
+                    if (isRestoreDialogShown) {
+                        ConfirmDialog(
+                            text = "다시 키우기",
+                            semiText = "이 화분을 다시 '공부 중'으로 옮길까요?",
+                            onDismiss = { viewModel.setRestoreDialogShown(false) },
+                            onConfirm = {
+                                viewModel.restoreCompletedPot { notice ->
+                                    context.showToast("\"${pot.name}\" 화분을 다시 공부 중으로 옮겼어요.")
+                                    notice?.let { context.showToast(it) }
+                                    popBackStackSafely()
                                 }
                             },
                             isLoading = isWriting

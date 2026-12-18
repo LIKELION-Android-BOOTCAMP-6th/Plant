@@ -20,8 +20,9 @@ users
     ├── lastStudySessionId: String?      ← 마지막 저장 세션 ID (#453)
     ├── gold: Int                        ← 서버(보상·출석·박스·상점 함수)만 씀, 앱은 가입 시 0으로 생성만 (#532). 상점 구매로 줄고 매일 골드로 늘어남 (#890)
     ├── dailyGoldClaimedDate: String?    ← 상점 매일 골드를 마지막으로 받은 날, 서버 시각 기준 KST "yyyy-MM-dd". functions claimDailyGold만 씀(앱 수정은 규칙이 거부), 앱은 상점 버튼 표시에만 읽음·회원가입 때 null (#890)
-    ├── completedPotsCount: Int          ← write-only. 화분 완료 batch에서 +1, 완료된 화분 삭제 batch에서 -1 (#455)
-    ├── lastCompletedPotId: String?      ← 마지막으로 완료한 화분 ID (완료 수 +1 검증, #455)
+    ├── completedPotsCount: Int          ← write-only. 화분 완료 batch에서 +1, 완료된 화분 삭제 batch에서 -1 (#455), 완료 되돌리기 batch에서 -1 (0 이하면 거부, #887)
+    ├── lastCompletedPotId: String?      ← 마지막으로 완료한 화분 ID (완료 수 +1 검증, #455). 완료 되돌리기 batch에서 ""로 비움 (#887)
+    ├── lastRestoredPotId: String?       ← 마지막으로 완료를 되돌린 화분 ID (완료 수 -1 검증, #887)
     ├── lastDeletedPotId: String?        ← 마지막 기록 삭제·화분 삭제의 화분 ID (학습 시간 차감 검증, #455)
     ├── lastDeletedLogId: String?        ← 마지막 기록 삭제의 기록 ID, 화분 삭제면 "" (#455)
     ├── lastLevelUpPotId: String?        ← 마지막으로 레벨업한 화분 ID (아이템 차감 검증, #456)
@@ -60,8 +61,8 @@ users
             ├── imageUrl: String
             ├── potTotalStudyingTime: Long    ← 학습 기록 저장 batch에서만 증가 (#453), 기록 삭제 batch에서만 감소 (#455)
             ├── createdAt: Timestamp?
-            ├── completedAt: Timestamp?       ← 화분 완료 batch에서 서버 시각 (#455)
-            ├── isCompleted: Boolean          ← 화분 완료 batch에서만 false → true (되돌릴 수 없음, #455)
+            ├── completedAt: Timestamp?       ← 화분 완료 batch에서 서버 시각 (#455), 완료 되돌리기 batch에서 null (#887)
+            ├── isCompleted: Boolean          ← 화분 완료 batch에서 false → true (#455), 완료 되돌리기 batch에서 true → false (#887)
             ├── lastStudiedAt: Timestamp?     ← 학습 기록 저장 시 서버 시각 (최근 학습순 정렬용)
             ├── lastStudySessionId: String?   ← 마지막 저장 세션 ID (#453)
             ├── lastDeletedLogId: String?     ← 마지막으로 삭제한 기록 ID (학습 시간 차감 검증, #455)

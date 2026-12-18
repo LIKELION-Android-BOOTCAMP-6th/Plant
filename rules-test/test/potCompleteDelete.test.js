@@ -1,14 +1,14 @@
-// 화분 완료·학습 기록 삭제·화분 삭제 검증 규칙 테스트 (#455)
-// 앱과 같은 batch(helpers.js의 completePotBatch·deleteStudyLogBatch·deletePotBatch)로 허용·거부를 확인한다
+// 화분 완료·완료 되돌리기(#887)·학습 기록 삭제·화분 삭제 검증 규칙 테스트 (#455)
+// 앱과 같은 batch(helpers.js의 completePotBatch·restorePotBatch·deleteStudyLogBatch·deletePotBatch)로 허용·거부를 확인한다
 const {describe, it, before, after, beforeEach} = require("node:test");
 const assert = require("node:assert");
 const {assertFails, assertSucceeds} = require("@firebase/rules-unit-testing");
 const {
-  Timestamp, deleteDoc, doc, getDoc, increment, setDoc, updateDoc,
+  Timestamp, deleteDoc, deleteField, doc, getDoc, increment, setDoc, updateDoc,
 } = require("firebase/firestore");
 const {
   ALICE, BOB, createTestEnv, seed,
-  completePotBatch, deleteStudyLogBatch, deletePotBatch,
+  completePotBatch, restorePotBatch, deleteStudyLogBatch, deletePotBatch,
 } = require("../helpers");
 
 const MINUTE = 60 * 1000;
@@ -131,6 +131,150 @@ describe("화분 완료·기록 삭제·화분 삭제 (#455)", () => {
       await assertFails(updateDoc(doc(asAlice(), "users", ALICE), {lastCompletedPotId: "pot1"}));
     });
     // 완료된 화분으로의 학습 저장 거부는 studyLogs.test.js (#453)
+  });
+
+  describe("완료 되돌리기 (#887)", () => {
+    async function userMarks() {
+      const snapshot = await read("users", ALICE);
+      return {
+        completed: snapshot.get("completedPotsCount"),
+        lastCompletedPotId: snapshot.get("lastCompletedPotId"),
+        lastRestoredPotId: snapshot.get("lastRestoredPotId"),
+      };
+    }
+
+    it("완료된 화분을 되돌리면 미완료·완료 시각 null과 완료 수 -1, 완료 표시 비우기가 함께 저장된다", async () => {
+      await assertSucceeds(restorePotBatch(asAlice()));
+      const pot = await read("users", ALICE, "pots", "done");
+      assert.strictEqual(pot.get("isCompleted"), false);
+      assert.strictEqual(pot.get("completedAt"), null);
+      assert.deepStrictEqual(await userMarks(), {completed: 0, lastCompletedPotId: "", lastRestoredPotId: "done"});
+    });
+
+    it("방금 완료한 화분(lastCompletedPotId = 이 화분)을 되돌리고 다시 완료할 수 있다 (완료 수 +1)", async () => {
+      await assertSucceeds(completePotBatch(asAlice()));
+      assert.strictEqual((await user()).completed, 2);
+      await assertSucceeds(restorePotBatch(asAlice(), {potId: "pot1"}));
+      assert.strictEqual((await user()).completed, 1);
+      await assertSucceeds(completePotBatch(asAlice()));
+      assert.strictEqual((await user()).completed, 2);
+    });
+
+    it("되돌리기 → 다시 완료 → 다시 되돌리기를 같은 화분으로 반복할 수 있다", async () => {
+      await assertSucceeds(restorePotBatch(asAlice()));
+      await assertSucceeds(completePotBatch(asAlice(), {potId: "done"}));
+      await assertSucceeds(restorePotBatch(asAlice()));
+      assert.deepStrictEqual(await userMarks(), {completed: 0, lastCompletedPotId: "", lastRestoredPotId: "done"});
+    });
+
+    it("완료 표시가 다른 화분이어도 되돌릴 수 있고, 표시는 비워진다", async () => {
+      await assertSucceeds(completePotBatch(asAlice()));
+      await assertSucceeds(restorePotBatch(asAlice(), {potId: "done"}));
+      assert.deepStrictEqual(await userMarks(), {completed: 1, lastCompletedPotId: "", lastRestoredPotId: "done"});
+    });
+
+    it("같은 되돌리기가 두 번 도착하면(연타·재전송) 두 번째는 거부되어 완료 수는 1번만 줄어든다", async () => {
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "users", ALICE), {completedPotsCount: 2});
+      });
+      await assertSucceeds(restorePotBatch(asAlice()));
+      await assertFails(restorePotBatch(asAlice()));
+      assert.strictEqual((await user()).completed, 1);
+    });
+
+    it("완료되지 않은 화분, 없는 화분, 다른 사람 화분은 되돌릴 수 없다", async () => {
+      await assertFails(restorePotBatch(asAlice(), {potId: "pot1"}));
+      await assertFails(restorePotBatch(asAlice(), {potId: "none"}));
+      await assertFails(restorePotBatch(asAlice(), {skipPot: true, markedPotId: "none"}));
+      await assertFails(restorePotBatch(asBob(), {uid: ALICE}));
+    });
+
+    it("완료 수가 0이면 거부 (음수 방지)", async () => {
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "users", ALICE), {completedPotsCount: 0});
+      });
+      await assertFails(restorePotBatch(asAlice()));
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "앨리스", totalStudyTime: 0});
+      });
+      await assertFails(restorePotBatch(asAlice()));
+    });
+
+    it("완료 수를 1이 아닌 만큼 바꾸면 거부", async () => {
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "users", ALICE), {completedPotsCount: 3});
+      });
+      await assertFails(restorePotBatch(asAlice(), {countDelta: -2}));
+      await assertFails(restorePotBatch(asAlice(), {countDelta: 0}));
+      await assertFails(restorePotBatch(asAlice(), {countDelta: 1}));
+    });
+
+    it("되돌리지 않고 완료 수만 줄이거나, 완료 수 없이 되돌리기만 하면 거부", async () => {
+      await assertFails(restorePotBatch(asAlice(), {skipPot: true}));
+      await assertFails(restorePotBatch(asAlice(), {skipUser: true}));
+    });
+
+    it("되돌리기 표시가 다른 화분이거나, 완료 표시를 비우지 않으면 거부", async () => {
+      await assertFails(restorePotBatch(asAlice(), {markedPotId: "pot1"}));
+      await assertFails(restorePotBatch(asAlice(), {clearedCompletedPotId: "done"}));
+    });
+
+    it("두 화분을 완료 수 -1 한 번으로 함께 되돌리면 거부", async () => {
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "users", ALICE), {completedPotsCount: 2});
+        await setDoc(doc(db, "users", ALICE, "pots", "done2"), {
+          name: "완료 화분2", potTotalStudyingTime: 0, isCompleted: true, completedAt: Timestamp.now(),
+        });
+      });
+      await assertFails(restorePotBatch(asAlice(), {extraPotIds: ["done2"]}));
+    });
+
+    it("되돌리며 다른 필드를 함께 바꾸면 거부 (완료 시각 남기기, 학습 시간, 프로필 해금 포함)", async () => {
+      await assertFails(restorePotBatch(asAlice(), {pot: {completedAt: Timestamp.now()}}));
+      await assertFails(restorePotBatch(asAlice(), {pot: {potTotalStudyingTime: 0}}));
+      await assertFails(restorePotBatch(asAlice(), {user: {totalStudyTime: 0}}));
+      await assertFails(restorePotBatch(asAlice(), {user: {unlockedProfileLevel: 0}}));
+    });
+
+    it("프로필 해금은 되돌리기로 바뀌지 않는다", async () => {
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "users", ALICE), {unlockedProfileLevel: 3});
+      });
+      await assertSucceeds(restorePotBatch(asAlice()));
+      assert.strictEqual((await read("users", ALICE)).get("unlockedProfileLevel"), 3);
+    });
+
+    it("되돌린 화분 삭제는 미완료 화분 삭제와 같다 (완료 수 그대로)", async () => {
+      await assertSucceeds(restorePotBatch(asAlice()));
+      await assertFails(deletePotBatch(asAlice(), {potId: "done", time: 30 * MINUTE, completed: true}));
+      await assertSucceeds(deletePotBatch(asAlice(), {potId: "done", time: 30 * MINUTE}));
+      assert.deepStrictEqual(await user(), {total: 3 * HOUR, completed: 0});
+    });
+
+    it("되돌리기 표시는 따로 바꿀 수 없다", async () => {
+      await assertFails(updateDoc(doc(asAlice(), "users", ALICE), {lastRestoredPotId: "done"}));
+      await assertFails(updateDoc(doc(asAlice(), "users", ALICE), {lastCompletedPotId: ""}));
+    });
+
+    it("완료 시각은 null 대신 필드 삭제로 비워도 된다", async () => {
+      await assertSucceeds(restorePotBatch(asAlice(), {pot: {completedAt: deleteField()}}));
+      const pot = await read("users", ALICE, "pots", "done");
+      assert.strictEqual(pot.get("isCompleted"), false);
+      assert.strictEqual(pot.get("completedAt"), undefined);
+    });
+
+    it("쓰기 전 표시가 이미 (이 화분, '')이면 완료 상태여도 거부되고, 표시를 비우면 통과한다 (콘솔 복원, FIRESTORE_BACKUP.md)", async () => {
+      // 앱 쓰기로는 생기지 않는 상태: 되돌린 뒤 삭제한 화분을 완료 상태 백업으로 되살린 경우
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "users", ALICE), {lastRestoredPotId: "done", lastCompletedPotId: ""});
+      });
+      await assertFails(restorePotBatch(asAlice()));
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "users", ALICE), {lastRestoredPotId: ""});
+      });
+      await assertSucceeds(restorePotBatch(asAlice()));
+      assert.deepStrictEqual(await userMarks(), {completed: 0, lastCompletedPotId: "", lastRestoredPotId: "done"});
+    });
   });
 
   describe("학습 기록 삭제", () => {
