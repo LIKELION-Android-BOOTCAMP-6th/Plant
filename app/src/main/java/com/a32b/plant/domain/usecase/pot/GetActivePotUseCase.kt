@@ -10,6 +10,6 @@ class GetActivePotUseCase @Inject constructor() {
      */
     operator fun invoke(studyingPots: List<Pot>, selectedPotId: String): Pot =
         studyingPots.find { it.id == selectedPotId }
-            ?:studyingPots.firstOrNull()
+            ?: studyingPots.firstOrNull()
             ?: Pot.EMPTY
 }

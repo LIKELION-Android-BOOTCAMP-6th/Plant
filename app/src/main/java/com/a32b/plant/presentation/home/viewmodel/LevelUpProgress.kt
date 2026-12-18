@@ -17,7 +17,7 @@ internal const val MAX_LEVEL_PROGRESS_TEXT = "최고 레벨"
  * - 레벨업을 늦게 하면 0%보다 큰 값에서 시작한다 (레벨업 때 화분은 potLevel만 바뀌고 그 시점의 누적 시간은 저장하지 않음)
  * - 구간을 벗어난 값(기록 삭제로 0% 아래, 레벨업을 미뤄 100% 위)은 구간 안으로 자른다.
  * - 퍼센트는 버림 — 레벨업 가능 전에는 문구가 100%로 보이지 않는다
- * - 문구 예: "45%",
+ * - 문구 예: "45%"
  */
 internal fun buildLevelUpProgress(pot: Pot): LevelUpProgress {
     val condition = PotLevelConditions.getCondition(pot.potLevel)
