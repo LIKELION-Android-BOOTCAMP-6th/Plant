@@ -280,20 +280,16 @@ class StudyPlanDetailViewModel @Inject constructor(
 
     /**
      * 완료한 화분 다시 키우기 (#887). 이미 완료가 아닌 화분이면 다시 보내지 않고 성공 처리된다 (UseCase·Repository).
-     * 이 화면에 머물며 화분을 다시 불러와 버튼을 "학습 완료하기"로 바꾼다
-     * (오프라인(Pending)이어도 기기 캐시에는 이미 반영됐으므로 다시 불러오면 미완료 상태가 보인다)
+     * [onRestored]: 성공하면 완료처럼 목록으로 돌아가므로, [completeStudyPlan]과 같은 이유로 안내를 콜백으로 넘긴다
      */
-    fun restoreCompletedPot(){
-        val pot = _potDetail.value ?: return
+    fun restoreCompletedPot(onRestored: (notice: String?) -> Unit){
         if (potId.isEmpty()) return
 
         runWrite(
             write = { restoreCompletedPotUseCase(potId) },
             onSaved = { result ->
                 setRestoreDialogShown(false)
-                loadPotDetail()
-                _event.send(StudyPlanDetailEvent.ShowToast("\"${pot.name}\" 화분을 다시 공부 중으로 옮겼어요."))
-                result.noticeOrNull()?.let { _event.send(StudyPlanDetailEvent.ShowToast(it)) }
+                onRestored(result.noticeOrNull())
             }
         )
     }

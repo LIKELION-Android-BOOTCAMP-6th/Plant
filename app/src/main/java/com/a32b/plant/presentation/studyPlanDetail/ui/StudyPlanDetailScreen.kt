@@ -419,13 +419,19 @@ fun StudyPlanDetailScreen(
                         )
                     }
 
-                    // 다시 키우기 확인 다이얼로그 (#887) — 성공하면 이 화면에 머물고 버튼이 "학습 완료하기"로 바뀐다
+                    // 다시 키우기 확인 다이얼로그 (#887) — 성공하면 완료처럼 목록으로 돌아간다
                     if (isRestoreDialogShown) {
                         ConfirmDialog(
                             text = "다시 키우기",
                             semiText = "이 화분을 다시 '공부 중'으로 옮길까요?",
                             onDismiss = { viewModel.setRestoreDialogShown(false) },
-                            onConfirm = { viewModel.restoreCompletedPot() },
+                            onConfirm = {
+                                viewModel.restoreCompletedPot { notice ->
+                                    context.showToast("\"${pot.name}\" 화분을 다시 공부 중으로 옮겼어요.")
+                                    notice?.let { context.showToast(it) }
+                                    popBackStackSafely()
+                                }
+                            },
                             isLoading = isWriting
                         )
                     }
