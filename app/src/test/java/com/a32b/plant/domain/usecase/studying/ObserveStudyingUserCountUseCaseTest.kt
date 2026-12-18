@@ -21,7 +21,7 @@ import org.junit.Test
 
 /**
  * 같은 분류 전체 인원 (#893): 기준 시각, max(센 값, 목록 인원), 실패 시 마지막 값, 다시 세는 시점
- * 목록은 [MutableSharedFlow]로 직접 보낸다 (실제로는 ObserveStudyingUsersUseCase가 1분마다 보냄)
+ * 목록은 [MutableSharedFlow]로 직접 보낸다 (실제로는 ObserveStudyingUsersUseCase가 1분 주기 신호와 구독 갱신 때 보냄)
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ObserveStudyingUserCountUseCaseTest {
