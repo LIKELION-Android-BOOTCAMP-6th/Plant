@@ -56,7 +56,7 @@ class FakeCommunityRepository(
     /** 검색 전체 조회를 부른 조건 (부른 순서대로) */
     val allPostsRequests = mutableListOf<AllPostsRequest>()
 
-    data class AllPostsRequest(val parentIds: List<String>, val sharedOnly: Boolean)
+    data class AllPostsRequest(val tagIds: List<String>, val sharedOnly: Boolean)
 
     override suspend fun isPostExist(postId: String): Result<Boolean> = isPostExistResult
 
@@ -81,13 +81,13 @@ class FakeCommunityRepository(
         return deleteActivityResult
     }
 
-    override suspend fun loadPostPage(cursor: Long?, pageSize: Int, parentIds: List<String>, sharedOnly: Boolean): Result<PostPage> {
+    override suspend fun loadPostPage(cursor: Long?, pageSize: Int, tagIds: List<String>, sharedOnly: Boolean): Result<PostPage> {
         val result = postPageResult ?: unused()
         postPageGate?.await()
         return result
     }
-    override suspend fun getAllPosts(parentIds: List<String>, sharedOnly: Boolean): Result<List<Post>> {
-        allPostsRequests += AllPostsRequest(parentIds, sharedOnly)
+    override suspend fun getAllPosts(tagIds: List<String>, sharedOnly: Boolean): Result<List<Post>> {
+        allPostsRequests += AllPostsRequest(tagIds, sharedOnly)
         val result = allPostsResult ?: unused()
         allPostsGate?.await()
         return result

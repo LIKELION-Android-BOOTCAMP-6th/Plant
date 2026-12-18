@@ -34,7 +34,7 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
     override suspend fun loadPostPage(
         cursor: Timestamp?,
         pageSize: Int,
-        parentIds: List<String>,
+        tagIds: List<String>,
         sharedOnly: Boolean
     ): List<PostDto> {
         var query: com.google.firebase.firestore.Query = db.collection("posts")
@@ -43,8 +43,8 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
         if (sharedOnly) {
             query = query.whereEqualTo("isShared", true)
         }
-        if (parentIds.isNotEmpty()) {
-            query = query.whereIn("tag.parentId", parentIds)
+        if (tagIds.isNotEmpty()) {
+            query = query.whereIn("tag.id", tagIds)
         }
         if (cursor != null) {
             query = query.startAfter(cursor)
@@ -64,7 +64,7 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
     }
 
     override suspend fun loadAllPosts(
-        parentIds: List<String>,
+        tagIds: List<String>,
         sharedOnly: Boolean
     ): List<PostDto> {
         var query: com.google.firebase.firestore.Query = db.collection("posts")
@@ -73,8 +73,8 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
         if (sharedOnly) {
             query = query.whereEqualTo("isShared", true)
         }
-        if (parentIds.isNotEmpty()) {
-            query = query.whereIn("tag.parentId", parentIds)
+        if (tagIds.isNotEmpty()) {
+            query = query.whereIn("tag.id", tagIds)
         }
         // limit 없음 → 전체 fetch
 

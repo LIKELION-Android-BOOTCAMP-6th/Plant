@@ -187,7 +187,7 @@
 | **학습 목표** | 기능 | 학습 시작 시 목표 입력 다이얼로그 (선택), 진행 중 체크/관리 | 시작 → 목표 입력(선택, 최대 10개×100자) → 진행 중 체크 → 종료 시 확인 | StudyingGoalCheckMode: CHECK/INTERRUPTED/FINISH |
 | **로컬 백업** | 기능 | 비정상 종료 대비 세션 저장 | 5초마다 `StudyingLocalDataSource`(DataStore)에 저장 | 학습 목표도 로컬 백업에 포함 |
 | **서버 동기화** | 기능 | Firestore `studying` 컬렉션에 학습 시간 업데이트 | 10분마다 동기화 (일시정지 시 삭제) | 25분 넘게 갱신 없는 문서는 예약 함수가 삭제 |
-| **함께 공부하는 사용자** | 기능 | 같은 대분류로 학습 중인 유저를 실시간 구독 (#893) | `observeStudyingUser`로 Firestore 구독, 전체 인원은 `countStudyingUsers`(개수 세기) | 현재 세션 공부 시간 기준 상위 5명 + "지금 N명이 함께 공부 중", "더 보기" 창에서 20명. 예전 세부 태그 화분도 대분류로 묶임 |
+| **함께 공부하는 사용자** | 기능 | 같은 대분류로 학습 중인 유저를 실시간 구독 (#893) | `observeStudyingUser`로 Firestore 구독, 전체 인원은 `countStudyingUsers`(개수 세기) | 현재 세션 공부 시간 기준 상위 5명 + "지금 N명이 함께 공부 중", "더 보기" 창에서 20명 |
 | **학습 종료** | 기능 | 학습 목표 확인 후 DB 저장 | 종료 → 목표 확인 다이얼로그 → DB 저장(화분·유저 시간 반영) → 커뮤니티 공유 토글 → 결과 화면 | — |
 | **결과 화면** | 기능 | 공부 시간, 학습 내용, 화분 성장 결과 확인 | — | 갤러리 이미지 저장 가능 |
 
@@ -198,7 +198,7 @@
 | **게시글 종류** | 특징 | 일반 게시글(제목+본문+태그) / 학습 기록 공유 게시글(학습 로그 포함) | — | — |
 | **게시글 목록 조회** | 기능 | 게시글 목록 조회 및 새로고침 | pull-to-refresh | 커서 기반 페이지네이션(`createdAt` 기준) |
 | **검색** | 기능 | 게시글 제목/본문 검색 | 전체 게시글 로드 후 필터링 | 클라이언트 측 contains 필터 |
-| **태그 필터** | 기능 | 전체 / 공유(학습 기록 공유글만) / 대분류별 (#893) | `tag.parentId`로 거름 | 예전 글(세부 태그)도 소속 대분류 필터에 함께 나온다 |
+| **태그 필터** | 기능 | 전체 / 공유(학습 기록 공유글만) / 대분류별 (#893) | `tag.id`로 거름 (대분류 10개라 모두 골라도 whereIn 한도 안) | 예전 세부 태그 글은 콘솔에서 직접 대분류로 옮김 |
 | **좋아요** | 기능 | 게시글에 좋아요 표시 | — | `likedBy` 배열 기반, 본인 게시글 불가 |
 | **댓글** | 기능 | 댓글 작성/수정/삭제 | — | `comments` 서브컬렉션, 최대 100자 |
 | **북마크** | 기능 | 게시글 개인 저장 (좋아요와 별개) | — | `bookmarkedBy` 배열 기반 |
@@ -409,7 +409,7 @@ com.a32b.plant
 | `posts/{postId}/comments/{commentId}` | user{uid,nickname,profileImg}, content, activityId, createdAt | 댓글 |
 | `activities/{activityId}` | uid, type(게시물/댓글/좋아요/북마크), title, comment, commentId, targetId, createAt | 커뮤니티 활동 |
 | `studying/{uid}` | nickname, tag, studyingTime, profileImg, updatedAt | 실시간 학습 현황 |
-| `Tags/{tagId}` | id, name, parentId, no | 화분·커뮤니티 태그. 대분류 10개 + 예전 세부 32개(읽기용), 앱은 읽지 않음 (#893, DATA_MODEL.md) |
+| `Tags/{tagId}` | id, name, parentId, no | 화분·커뮤니티 태그. 대분류 10개 (예전 세부 32개는 지움), 이 버전 앱은 읽지 않음 (#893, DATA_MODEL.md) |
 | `nicknames/{nickname}` | nickname | 닉네임 중복 방지 |
 
 ---

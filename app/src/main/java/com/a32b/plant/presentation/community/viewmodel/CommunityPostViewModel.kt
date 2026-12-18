@@ -102,7 +102,7 @@ class CommunityPostViewModel @Inject constructor(
     }
     /**
      * 화분 학습 기록 공유: 화분의 태그로 글 태그를 정한다
-     * 예전 세부 태그 화분이면 그 대분류로, 찾지 못하면 "기타"로 (#893)
+     * 대분류가 아닌 태그(이전되지 않은 예전 태그 등)면 "기타"로 (#893)
      */
     private fun matchSelectedTag(){
         val idToMatch = tagId ?: return // tagId가 없으면 중단
@@ -125,7 +125,7 @@ class CommunityPostViewModel @Inject constructor(
                         _uiState.update { it.copy(isShared = true, postId = post.postId, title = post.title, studyLogs = post.studyLogs, selected = TagCategory.of(post.tag.id), extraContent = post.content) }
                     }
                     else{
-                        // 예전 글(세부 태그)은 대분류로 바꿔 선택해 둔다. 수정을 저장하면 글 태그도 그 대분류가 된다 (#893)
+                        // 대분류가 아닌 태그(이전되지 않은 예전 글)는 "기타"로 선택해 둔다. 수정을 저장하면 글 태그도 "기타"가 된다 (#893)
                         _uiState.update { it.copy( postId = post.postId,title = post.title, content = post.content, selected = TagCategory.of(post.tag.id)) }
                     }
                     loaded() // BaseViewModel: 기존 글 로드 후 LoadableScreen 해제

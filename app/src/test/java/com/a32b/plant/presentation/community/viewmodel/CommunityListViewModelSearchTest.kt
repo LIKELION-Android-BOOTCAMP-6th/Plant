@@ -267,8 +267,8 @@ class CommunityListViewModelSearchTest {
     }
 
     @Test
-    fun `대분류를 모두 고르면 예전 이름을 포함한 parentId 12개로 검색한다`() = runSearchTest { repository, viewModel ->
-        // 예전에는 whereIn 한도 때문에 태그 10개 넘게 고르면 거절했다. 대분류는 10개라 모두 골라도 12개 (#893)
+    fun `대분류를 모두 고르면 대분류 id 10개로 검색한다`() = runSearchTest { repository, viewModel ->
+        // 예전에는 whereIn 한도 때문에 태그 10개 넘게 고르면 거절했다. 대분류는 10개라 모두 골라도 한도 안 (#893)
         searchAndWait(repository, viewModel, listOf(post("old", "사과")))
         val requestCount = repository.allPostsRequests.size
 
@@ -276,9 +276,7 @@ class CommunityListViewModelSearchTest {
         waitSearchDebounce()
 
         val request = repository.allPostsRequests.drop(requestCount).single()
-        assertEquals(TagCategory.ALL.flatMap { TagCategory.parentIdsOf(it) }, request.parentIds)
-        assertEquals(12, request.parentIds.size)
-        assertTrue("고등" in request.parentIds && "대학교" in request.parentIds)
+        assertEquals(TagCategory.ALL.map { it.id }, request.tagIds)
     }
 
     // ---------- 도우미 ----------

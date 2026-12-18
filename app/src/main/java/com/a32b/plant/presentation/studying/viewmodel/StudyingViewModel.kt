@@ -66,7 +66,7 @@ data class StudyLogUi(
     val isCompleted: Boolean = false
 )
 data class StudyingUiState(
-    // 화분의 태그 이름 (예전 화분은 세부 태그, 예: 고등수학). 공부 중 배지·결과 화면에 그대로 보인다
+    // 화분의 태그 이름. 공부 중 배지·결과 화면에 보인다
     val tag: String,
     // 함께 공부 중 목록을 묶는 대분류 이름 (#893). 화분 태그에서 정해지고 바뀌지 않는다
     val studyingCategory: String = "",
@@ -152,7 +152,7 @@ class StudyingViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(StudyingUiState(
         tag = savedStateHandle["tagName"] ?: "",
-        // 예전 세부 태그 화분이면 그 대분류, 찾지 못하면 "기타" (#893)
+        // 대분류가 아닌 태그(이전되지 않은 예전 태그 등)면 "기타" (#893)
         studyingCategory = TagCategory.of(savedStateHandle["tagId"] ?: "").name,
         title = savedStateHandle["title"] ?: "",
         level = savedStateHandle["level"] ?: "",

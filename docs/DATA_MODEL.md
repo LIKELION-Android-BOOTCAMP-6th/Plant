@@ -54,7 +54,7 @@ users
     └── pots
         └── {potsId}
             ├── id: String
-            ├── tag_id: String                ← 대분류 id (예: category_high). 예전 화분은 세부 태그 id (예: high_math), 규칙상 바꿀 수 없음 (#893)
+            ├── tag_id: String                ← 대분류 id (예: category_high). 예전 세부 태그는 콘솔에서 직접 대분류로 옮긴다 (#893, 아래 "Tags")
             ├── tag_name: String
             ├── name: String                  ← 1~15자(UTF-16 단위), 앞뒤 공백·줄바꿈 없음 — 생성·이름 변경 시 규칙 검사 (#532). batch 검증 없이 앱이 바꿀 수 있는 화분 필드는 이것뿐
             ├── imageUrl: String
@@ -107,10 +107,10 @@ posts
     │   └── profileImg: String
     ├── title: String
     ├── content: String?
-    ├── tag                        ← 새 글은 대분류 태그, 예전 글은 세부 태그 (#893)
+    ├── tag                        ← 대분류 태그 (#893, 예전 글도 콘솔에서 직접 옮김). 글 목록 태그 필터는 tag.id로 거른다
     │   ├── id: String
     │   ├── name: String
-    │   ├── parentId: String       ← 소속 대분류 이름. 글 목록 태그 필터가 이 값으로 걸러낸다 (아래 "Tags")
+    │   ├── parentId: String       ← 대분류는 빈 값 (예전 글은 상위 분류 이름이 남아 있을 수 있음, 쓰는 곳 없음)
     │   └── no: Int
     ├── commentCount: Int          ← 앱은 쓰지 않음, 댓글 생성·삭제 트리거(functions)가 댓글 수를 세어 저장 (#528)
     ├── likeCount: Int
@@ -138,7 +138,7 @@ posts
 studying
 └── {uid}
     ├── nickname: String
-    ├── tag: String                ← 화분 태그의 대분류 이름 (#893, 예: 고등·입시). 업데이트하지 않은 앱은 화분 태그 이름을 그대로 쓴다
+    ├── tag: String                ← 화분 태그의 대분류 이름 (#893, 예: 고등·입시). 업데이트하지 않은 앱은 화분 태그 이름을 쓰는데, 이전 뒤에는 그것도 대분류 이름이다
     ├── studyingTime: Long
     ├── profileImg: String
     └── updatedAt: Timestamp       # 마지막 갱신 서버 시각 (#525)
@@ -154,27 +154,38 @@ Tags
 └── {tagId}
     ├── id: String
     ├── name: String
-    ├── parentId: String
+    ├── parentId: String           ← 대분류 문서에는 없음 (아래)
     └── no: Int
 ```
-- 대분류 10개만 쓴다 (#893). 앱(이 변경 이후 버전)은 이 컬렉션을 읽지 않고 코드의 `TagCategory.ALL`을 쓴다. 대분류 문서는 업데이트하지 않은 앱이 고를 수 있게 둔다
-- 대분류 문서: `parentId`는 자기 이름. 예전 세부 문서의 `parentId`도 소속 분류 이름이라, 글 필터가 `tag.parentId`로 새 글과 예전 글을 함께 찾는다
+- 대분류 10개만 쓴다 (#893). 앱(이 변경 이후 버전)은 이 컬렉션을 읽지 않고 코드의 `TagCategory.ALL`을 쓴다. 이 컬렉션은 업데이트하지 않은 앱이 읽는다
+- 대분류 문서에는 `parentId`를 넣지 않는다 (앱은 빈 값으로 읽음). 업데이트하지 않은 앱의 태그 시트는 `parentId`로 묶어 제목을 붙이므로, 모두 빈 값이면 한 묶음으로 `no` 순서대로 한 줄에 나온다. 이름을 넣으면 분류마다 제목·칩 한 줄씩 생기고 순서도 섞인다 (옛 코드 기준, 화면으로는 확인 안 함)
 
-| id | name | parentId | no |
-|---|---|---|---|
-| category_middle | 중등 | 중등 | 0 |
-| category_high | 고등·입시 | 고등·입시 | 1 |
-| category_univ | 대학·대학원 | 대학·대학원 | 2 |
-| category_job | 취업준비 | 취업준비 | 3 |
-| category_civil | 공무원·고시 | 공무원·고시 | 4 |
-| category_certificate | 자격증 | 자격증 | 5 |
-| category_language | 어학 | 어학 | 6 |
-| category_self | 자기계발 | 자기계발 | 7 |
-| category_hobby | 취미 | 취미 | 8 |
-| category_others | 기타 | 기타 | 9 |
+| id | name | no (int64) |
+|---|---|---|
+| category_middle | 중등 | 0 |
+| category_high | 고등·입시 | 1 |
+| category_univ | 대학·대학원 | 2 |
+| category_job | 취업준비 | 3 |
+| category_civil | 공무원·고시 | 4 |
+| category_certificate | 자격증 | 5 |
+| category_language | 어학 | 6 |
+| category_self | 자기계발 | 7 |
+| category_hobby | 취미 | 8 |
+| category_others | 기타 | 9 |
 
-- 예전 세부 문서 32개(`parentId` 중등·고등·대학교·취업준비·자기계발)는 지우지 않는다. 예전 화분·글이 이 id를 갖고 있고, 대분류는 코드의 대응표(`TagCategory`)로 찾는다. 이름이 바뀐 분류: 고등 → 고등·입시, 대학교 → 대학·대학원
-- 업데이트하지 않은 앱의 태그 시트는 `parentId`로 묶으므로, 대분류 문서가 같은 이름 묶음(중등·취업준비·자기계발)에 칩 하나로 붙거나 새 묶음(고등·입시 등)으로 보인다
+- 예전 세부 문서 32개는 지우고, 그 태그를 쓰던 화분(`tag_id`·`tag_name`)·글(`tag`의 id·name·no, `parentId`는 빈 문자열)을 Firestore 콘솔에서 직접 대분류로 옮긴다 (글의 `updatedAt`은 그대로). `studying`은 25분 뒤 목록에서 빠지는 임시 문서라 옮기지 않는다
+- 대응은 예전 문서의 소속 분류(`parentId`)를 따른다. 세부 "자격증"·"언어"·"기타"도 이름이 아니라 소속 분류로 간다. 표에 없는 값은 기타
+
+| 예전 parentId | 예전 태그 id | 대분류 |
+|---|---|---|
+| 중등 | mid_korean, mid_english, mid_math, mid_social, mid_science, mid_others | category_middle (중등) |
+| 고등 | high_korean, high_english, high_math, high_social, high_science, exam_prep, sat_prep, high_others | category_high (고등·입시) |
+| 대학교 | univ_humanities, univ_engineering, univ_arts_sports, univ_natural_sciences, univ_medicine, univ_law_school, univ_activities | category_univ (대학·대학원) |
+| 취업준비 | job_resume, job_interview, job_portfolio, job_aptitude_test, job_others | category_job (취업준비) |
+| 자기계발 | self_certification, self_language_test, self_reading, self_exercise, self_investment, self_others | category_self (자기계발) |
+
+- 이름의 가운뎃점은 `·`(U+00B7)이다. 한글 자판의 `ㆍ`(아래아)와 다르므로 복사해서 넣는다
+- 이전 뒤에는 업데이트하지 않은 앱도 대분류만 고를 수 있고, 공부 중 목록(`tag` 이름)·글 필터(`tag.id`)가 새 앱과 같은 값을 쓴다
 
 ### nicknames
 ```

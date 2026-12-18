@@ -25,13 +25,13 @@ interface CommunityRemoteDataSource {
     suspend fun loadPostPage(
         cursor: Timestamp?,
         pageSize: Int,
-        parentIds: List<String>,
+        tagIds: List<String>,
         sharedOnly: Boolean
     ): List<PostDto>
 
     // 검색용: limit 없이 전체 로드 (클라이언트 contains 필터 전용)
     suspend fun loadAllPosts(
-        parentIds: List<String>,
+        tagIds: List<String>,
         sharedOnly: Boolean
     ): List<PostDto>
 

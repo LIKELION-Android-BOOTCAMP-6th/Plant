@@ -210,13 +210,6 @@ class CommunityListViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 고른 대분류에 걸리는 글의 tag.parentId 값 (#893). 예전 글(세부 태그)도 parentId가 소속 분류 이름이라 함께 걸린다
-     * 대분류 10개를 모두 골라도 12개라 Firestore whereIn 한도(30개) 안이다 (TagCategory.parentIdsOf)
-     */
-    private fun selectedParentIds(selected: List<Tag>): List<String> =
-        selected.flatMap { TagCategory.parentIdsOf(it) }
-
     // 필터 상태 기반으로 첫 페이지부터 새로 가져온다
     private fun loadInitial() {
         loadJob?.cancel()
@@ -233,7 +226,7 @@ class CommunityListViewModel @Inject constructor(
                 repository.loadPostPage(
                     cursor = null,
                     pageSize = PAGE_SIZE,
-                    parentIds = selectedParentIds(state.selected),
+                    tagIds = state.selected.map { it.id },
                     sharedOnly = state.isSharedShown
                 )
             } ?: Result.Failure(AppError.Network())
@@ -284,7 +277,7 @@ class CommunityListViewModel @Inject constructor(
                 repository.loadPostPage(
                     cursor = curState.cursor,
                     pageSize = PAGE_SIZE,
-                    parentIds = selectedParentIds(curState.selected),
+                    tagIds = curState.selected.map { it.id },
                     sharedOnly = curState.isSharedShown
                 )
             } ?: Result.Failure(AppError.Network())
@@ -331,7 +324,7 @@ class CommunityListViewModel @Inject constructor(
                 repository.loadPostPage(
                     cursor = null,
                     pageSize = PAGE_SIZE,
-                    parentIds = selectedParentIds(state.selected),
+                    tagIds = state.selected.map { it.id },
                     sharedOnly = state.isSharedShown
                 )
             } ?: Result.Failure(AppError.Network())
@@ -362,7 +355,7 @@ class CommunityListViewModel @Inject constructor(
     }
 
     // 태그 선택 변경 → 서버 재쿼리
-    // 대분류는 10개라 모두 골라도 whereIn 한도 안이다 (selectedParentIds)
+    // 대분류는 10개라 모두 골라도 Firestore whereIn 한도(30개) 안이다 (#893, 예전에는 10개 넘게 고르면 거절)
     fun onSelectedChanged(tags: List<Tag>) {
         _uiState.update { it.copy(selected = tags) }
         loadInitial()
@@ -412,7 +405,7 @@ class CommunityListViewModel @Inject constructor(
 
             val state = _uiState.value
             repository.getAllPosts(
-                parentIds = selectedParentIds(state.selected),
+                tagIds = state.selected.map { it.id },
                 sharedOnly = state.isSharedShown
             ).onSuccess { posts ->
                 _uiState.update { it.copy(searchResults = posts, isSearchLoading = false) }
@@ -460,7 +453,7 @@ class CommunityListViewModel @Inject constructor(
                 repository.loadPostPage(
                     cursor = null,
                     pageSize = refreshSize,
-                    parentIds = selectedParentIds(state.selected),
+                    tagIds = state.selected.map { it.id },
                     sharedOnly = state.isSharedShown
                 )
             }

@@ -50,11 +50,11 @@ class CommunityRepositoryImpl @Inject constructor(
     override suspend fun loadPostPage(
         cursor: Long?,
         pageSize: Int,
-        parentIds: List<String>,
+        tagIds: List<String>,
         sharedOnly: Boolean
     ): Result<PostPage> = safeRunCatching {
         val cursorTs = cursor?.toTimestamp()
-        val fetched = communityRemoteDataSource.loadPostPage(cursorTs, pageSize, parentIds, sharedOnly)
+        val fetched = communityRemoteDataSource.loadPostPage(cursorTs, pageSize, tagIds, sharedOnly)
         val hasMore = fetched.size > pageSize
         val visible = if (hasMore) fetched.take(pageSize) else fetched
         val items = visible.map { it.toDomain(currentUid, emptyList()) }
@@ -69,10 +69,10 @@ class CommunityRepositoryImpl @Inject constructor(
     )
 
     override suspend fun getAllPosts(
-        parentIds: List<String>,
+        tagIds: List<String>,
         sharedOnly: Boolean
     ): Result<List<Post>> = safeRunCatching {
-        communityRemoteDataSource.loadAllPosts(parentIds, sharedOnly)
+        communityRemoteDataSource.loadAllPosts(tagIds, sharedOnly)
             .map { it.toDomain(currentUid, emptyList()) }
     }.fold(
         onSuccess = { Result.Success(it) },

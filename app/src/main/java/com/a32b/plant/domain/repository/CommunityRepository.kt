@@ -16,13 +16,13 @@ interface CommunityRepository {
     suspend fun loadPostPage(
         cursor: Long?,
         pageSize: Int,
-        parentIds: List<String>,
+        tagIds: List<String>,
         sharedOnly: Boolean
     ): Result<PostPage>
 
     // 검색용: 전체 로드 (클라이언트 contains 필터 전용)
     suspend fun getAllPosts(
-        parentIds: List<String>,
+        tagIds: List<String>,
         sharedOnly: Boolean
     ): Result<List<Post>>
 
