@@ -150,6 +150,26 @@ class PotRepositoryImpl @Inject constructor(
             }
         )
 
+    override suspend fun restoreCompletedPot(uid: String, potId: String): Result<SaveResult> =
+        safeRunCatching {
+            val pot = potRemoteDataSource.getPotPreferringCache(uid, potId) ?: throw PotNotFoundException()
+            // 이미 완료가 아닌 화분은 보내지 않는다 (연타, 다른 기기에서 되돌림) — 보내더라도 규칙이 거부해 완료 수는 1번만 줄어든다
+            if (!pot.isCompleted) return@safeRunCatching WriteResult.Confirmed
+            potRemoteDataSource.restorePot(uid, potId).awaitServerWrite(WRITE_TIMEOUT)
+        }.fold(
+            onSuccess = { write ->
+                write.toSaveResult("화분 완료 되돌리기", RESTORE_ERROR_MESSAGE) {
+                    // 거부됐지만 서버에서 이미 미완료 상태면 먼저 도착한 같은 되돌리기가 반영된 것
+                    val serverPot = potRemoteDataSource.getPotOnServer(uid, potId) ?: throw PotNotFoundException()
+                    !serverPot.isCompleted
+                }
+            },
+            onFailure = { e ->
+                Log.e("PotRepository", "화분 완료 되돌리기 실패", e)
+                Result.Failure(handleError(e, RESTORE_ERROR_MESSAGE, isWrite = true))
+            }
+        )
+
     /**
      * 서버 반영 결과를 [SaveResult]로 바꾼다 (#455).
      * - 제한 시간 안에 응답이 없으면 [SaveResult.Pending] (실패 아님, 다시 보내지 않음)
@@ -283,6 +303,7 @@ class PotRepositoryImpl @Inject constructor(
         private const val ADD_POT_ERROR_MESSAGE = "화분 추가에 실패했어요."
         private const val RENAME_ERROR_MESSAGE = "화분 이름 변경에 실패했어요."
         private const val COMPLETE_ERROR_MESSAGE = "학습 완료에 실패했어요. 다시 시도해주세요."
+        private const val RESTORE_ERROR_MESSAGE = "다시 키우기에 실패했어요. 다시 시도해주세요."
         private const val DELETE_POT_ERROR_MESSAGE = "화분 삭제에 실패했어요. 다시 시도해주세요."
         private const val POT_NOT_FOUND_MESSAGE = "존재하지 않거나 삭제된 화분이에요."
         private const val POT_LOAD_ERROR_MESSAGE = "화분 정보를 불러오지 못했어요."

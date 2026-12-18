@@ -32,6 +32,12 @@ interface PotRemoteDataSource {
     fun completePot(uid: String, potId: String): Task<Void>
 
     /**
+     * 화분 완료 되돌리기 batch를 시작하고 서버 반영 Task를 돌려준다 (#887, firestore.rules potRestored·userPotRestored).
+     * 미완료 상태·완료 시각 비우기 + 유저 완료 수 -1, lastCompletedPotId 비우기 (같은 화분을 다시 완료할 수 있게)
+     */
+    fun restorePot(uid: String, potId: String): Task<Void>
+
+    /**
      * 화분 삭제 batch를 시작하고 서버 반영 Task를 돌려준다 (#455, firestore.rules userPotDeleted).
      * 화분 삭제 + 유저 학습 시간 [potTotalStudyingTime]만큼 차감 (+ [isCompleted]면 완료 수 -1).
      * 두 값은 저장된 화분 문서의 값이어야 규칙을 통과한다. 하위 logs는 onPotDeleted 트리거가 지운다

@@ -121,7 +121,7 @@ describe("보상·재화·학습 시간 잠금 (#532)", () => {
       await assertFails(updateDoc(aliceRef(), {lastStudyEndedAt: Timestamp.now()}));
       await assertFails(updateDoc(aliceRef(), {completedPotsCount: increment(1)}));
       for (const key of ["lastStudyPotId", "lastStudySessionId", "lastCompletedPotId",
-        "lastDeletedPotId", "lastDeletedLogId", "lastLevelUpPotId"]) {
+        "lastDeletedPotId", "lastDeletedLogId", "lastLevelUpPotId", "lastRestoredPotId"]) {
         await assertFails(updateDoc(aliceRef(), {[key]: "pot1"}));
       }
     });
