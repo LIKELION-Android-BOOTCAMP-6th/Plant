@@ -239,7 +239,7 @@ describe("기타 컬렉션", () => {
       await assertFails(deleteDoc(doc(asAlice(), "nicknames", "alice")));
     });
 
-    it("#875 이전 형식(대문자가 든 ID) 내 문서는 사용 중이어도 지울 수 있다 (키와 달라 중복 확인에 쓰이지 않음)", async () => {
+    it("#875 이전 형식(대문자가 든 ID) 내 문서는 사용 중이어도 지울 수 있다 (키와 달라 새 규칙의 중복 확인에 쓰이지 않음)", async () => {
       await seed(testEnv, async (db) => {
         await setDoc(doc(db, "users", ALICE), {nickname: "Alice", profileImg: "1"});
         await setDoc(doc(db, "nicknames", "Alice"), {nickname: "Alice", uid: ALICE});

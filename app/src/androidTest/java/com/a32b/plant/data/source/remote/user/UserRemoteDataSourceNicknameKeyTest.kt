@@ -115,7 +115,7 @@ class UserRemoteDataSourceNicknameKeyTest {
 
     // --- 에뮬레이터 REST (Bearer owner: 규칙을 거치지 않는 관리자 권한) ---
 
-    // 시드는 documents:commit(POST)으로 넣는다 (HttpURLConnection은 PATCH를 보내지 못함)
+    // 시드는 documents:commit(POST)으로 넣는다
     private fun documentsUrl(path: String) =
         "http://$HOST:8080/v1/projects/$PROJECT_ID/databases/(default)/documents/" +
             path.split("/").joinToString("/") { Uri.encode(it) }
