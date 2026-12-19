@@ -356,12 +356,51 @@ service cloud.firestore {
         !name.matches('(?s).*\\n.*');
     }
 
-    // pots/{potId} 수정 중 위 검증이 없는 쓰기: 앱은 이름 변경(updatePotName)만 한다 (#532)
+    // pots/{potId} 수정 중 위 검증이 없는 쓰기: 이름 변경(updatePotName) (#532)
+    // (자주 쓰는 목표 변경은 아래 potGoalPresetsChanged가 따로 검사한다, #895)
     // 학습 시간·학습 저장·완료·삭제 표시 필드와 레벨, 태그 등 그 외 필드는 바꿀 수 없다
     // 이름은 바꿀 때만 검사한다 — 바뀌는 것이 없는 쓰기(레벨업 재전송 등)는 이름 때문에 거부되지 않는다
     function potRenamedOnly() {
       return changedKeys().hasOnly(['name']) &&
         (!changedKeys().hasAny(['name']) || isValidPotName(request.resource.data.name));
+    }
+
+    // 화분별 자주 쓰는 목표(goalPresets) 최대 개수 (#895) — 앱의 자주 쓰는 목표 최대 개수와 같은 값으로 맞춘다
+    // 목표 한 개 최대 길이는 학습 목표와 같은 maxStudyGoalLength()
+    function maxGoalPresetCount() {
+      return 20;
+    }
+
+    // 규칙은 반복문이 없어 최대 개수(20개)만큼 칸을 하나씩 확인한다 (goalFits와 같은 방식)
+    function goalPresetFits(presets, i) {
+      return presets.size() <= i ||
+        (presets[i] is string && presets[i].size() >= 1 && presets[i].size() <= maxStudyGoalLength());
+    }
+
+    // 자주 쓰는 목표 목록 (#895): 문자열 목록, 20개 이하, 각 1~100자, 같은 목표 중복 없음
+    // 앱은 저장 전에 빈 칸·공백만 있는 칸·중복을 걸러 내므로 앱이 보내는 목록을 거부하지 않는다
+    function isValidGoalPresets(presets) {
+      return presets is list &&
+        presets.size() <= maxGoalPresetCount() &&
+        presets.toSet().size() == presets.size() &&
+        goalPresetFits(presets, 0) && goalPresetFits(presets, 1) &&
+        goalPresetFits(presets, 2) && goalPresetFits(presets, 3) &&
+        goalPresetFits(presets, 4) && goalPresetFits(presets, 5) &&
+        goalPresetFits(presets, 6) && goalPresetFits(presets, 7) &&
+        goalPresetFits(presets, 8) && goalPresetFits(presets, 9) &&
+        goalPresetFits(presets, 10) && goalPresetFits(presets, 11) &&
+        goalPresetFits(presets, 12) && goalPresetFits(presets, 13) &&
+        goalPresetFits(presets, 14) && goalPresetFits(presets, 15) &&
+        goalPresetFits(presets, 16) && goalPresetFits(presets, 17) &&
+        goalPresetFits(presets, 18) && goalPresetFits(presets, 19);
+    }
+
+    // pots/{potId} 수정 중 자주 쓰는 목표 변경 (#895): 목표 목록만 바뀌고, 완료된 화분이 아니어야 한다
+    // 필드를 지우는 쓰기(deleteField)는 newValue가 null이라 거부된다 — 앱은 빈 목록으로 비운다
+    function potGoalPresetsChanged() {
+      return changedKeys().hasOnly(['goalPresets']) &&
+        oldValue('isCompleted', false) == false &&
+        isValidGoalPresets(newValue('goalPresets', null));
     }
 
     // users/{uid} 수정 중 기록 삭제: 같은 쓰기에서 지워지는 기록의 저장된 학습 시간만큼만 줄어든다
@@ -721,11 +760,13 @@ service cloud.firestore {
         // 이름은 isValidPotName 기준 (#561)
         // 필드는 앱 PotDto가 보내는 것과 종류(potType)만 (#889). 배포된 앱(1.0.2 이하)도 같은 9개 필드를 보낸다
         // (id는 @DocumentId라 저장되지 않는다). 학습 저장·기록 삭제 표시 필드(lastStudySessionId 등)는 batch로만 생긴다
+        // 자주 쓰는 목표(goalPresets, #895)는 이후 앱의 PotDto가 빈 목록으로 함께 보낸다. 없으면(배포된 앱) 검사하지 않는다
         allow create: if isUid(userId) &&
           request.resource.data.keys().hasOnly([
             'tag_id', 'tag_name', 'name', 'potTotalStudyingTime', 'createdAt', 'completedAt',
-            'isCompleted', 'lastStudiedAt', 'potLevel', 'potType'
+            'isCompleted', 'lastStudiedAt', 'potLevel', 'potType', 'goalPresets'
           ]) &&
+          (!('goalPresets' in request.resource.data) || isValidGoalPresets(request.resource.data.goalPresets)) &&
           isValidPotName(newValue('name', null)) &&
           newValue('potTotalStudyingTime', 0) == 0 &&
           newValue('potLevel', 0) == 0 &&
@@ -736,6 +777,7 @@ service cloud.firestore {
 
         allow update: if isUid(userId) &&
           (potRenamedOnly() ||
+            potGoalPresetsChanged() ||
             potStudySaved(userId, potsId) ||
             potCompleted(userId, potsId) ||
             potRestored(userId, potsId) ||
