@@ -232,5 +232,19 @@ describe("화분 자주 쓰는 목표 (#895)", () => {
       await assertSucceeds(updateDoc(potRef(asAlice()), {name: "새 이름"}));
       await assertSucceeds(completePotBatch(asAlice()));
     });
+
+    // 문서를 통째로 덮어쓰는 쓰기가 생겨 목표가 빠지면 규칙이 거부한다 (두 테스트는 goalPresets 유무만 다르다)
+    const pot1Fields = {
+      name: "화분", potTotalStudyingTime: 10 * HOUR, potLevel: 0, isCompleted: false, completedAt: null,
+    };
+
+    it("거부: 목표를 뺀 채 문서를 통째로 덮어쓰기", async () => {
+      await assertFails(setDoc(potRef(asAlice()), pot1Fields));
+      assert.deepStrictEqual(await storedPresets(), SAVED);
+    });
+
+    it("목표를 넣어 같은 내용으로 통째로 덮어쓰기는 바뀌는 필드가 없어 허용", async () => {
+      await assertSucceeds(setDoc(potRef(asAlice()), {...pot1Fields, goalPresets: SAVED}));
+    });
   });
 });
