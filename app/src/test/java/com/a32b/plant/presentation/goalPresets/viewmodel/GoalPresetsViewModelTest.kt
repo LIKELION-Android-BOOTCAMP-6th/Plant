@@ -243,25 +243,31 @@ class GoalPresetsViewModelTest {
     }
 
     @Test
-    fun `저장 중에는 다시 보내거나 고치거나 닫지 않는다`() = runVmTest(potsFlow("가")) { vm ->
-        val gate = CompletableDeferred<Unit>()
-        repository.updateGoalPresetsGate = gate
-        vm.onPresetClick("가")
-        vm.onTextChange("나")
-        vm.onSaveClick()
-        assertTrue(vm.state.isLoading)
+    fun `저장 중에는 다시 보내거나 고치거나 닫지 않는다`() {
+        val pots = potsFlow("가")
+        runVmTest(pots) { vm ->
+            val gate = CompletableDeferred<Unit>()
+            repository.updateGoalPresetsGate = gate
+            vm.onPresetClick("가")
+            vm.onTextChange("나")
+            vm.onSaveClick()
+            assertTrue(vm.state.isLoading)
 
-        vm.onSaveClick()
-        vm.onDeleteClick()
-        vm.onTextChange("다")
-        vm.onCloseRequest()
-        assertEquals(GoalPresetEditor("가", "나"), vm.state.editor)
-        assertFalse(vm.state.isDiscardConfirmShown)
+            // 서버 응답 전에 목록이 먼저 바뀌어도 "이미 저장한 목표"로 안내하지 않는다
+            pots.value = listOf(pot(listOf("나")))
+            vm.onSaveClick()
+            vm.onDeleteClick()
+            assertTrue(toasts.isEmpty())
+            vm.onTextChange("다")
+            vm.onCloseRequest()
+            assertEquals(GoalPresetEditor("가", "나"), vm.state.editor)
+            assertFalse(vm.state.isDiscardConfirmShown)
 
-        gate.complete(Unit)
-        assertEquals(1, savedLists.size)
-        assertNull(vm.state.editor)
-        assertFalse(vm.state.isLoading)
+            gate.complete(Unit)
+            assertEquals(1, savedLists.size)
+            assertNull(vm.state.editor)
+            assertFalse(vm.state.isLoading)
+        }
     }
 
     @Test
@@ -316,7 +322,7 @@ class GoalPresetsViewModelTest {
             vm.onPresetClick("가")
             vm.onTextChange("가나")
         }
-        // 같은 SavedStateHandle로 다시 만든다 (강제 종료 뒤 복원)
+        // 같은 SavedStateHandle로 다시 만든다 (시스템이 프로세스를 정리한 뒤 복원)
         runVmTest(potsFlow("가")) { vm ->
             assertEquals(GoalPresetEditor("가", "가나"), vm.state.editor)
             vm.onDiscardConfirm()

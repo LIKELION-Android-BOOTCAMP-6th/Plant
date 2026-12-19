@@ -107,10 +107,12 @@ class GoalPresetsViewModel @Inject constructor(
     }
 
     fun onSaveClick() {
+        // 저장 중에는 목록이 먼저 바뀌어 있어, 다시 누르면 "이미 저장한 목표"로 잘못 안내할 수 있다
+        if (_uiState.value.isLoading) return
         val editor = _uiState.value.editor ?: return
         val presets = editablePresetsOrNotify() ?: return
         val goal = GoalPresetRule.normalize(editor.text)
-        // 수정 중이던 목표가 다른 기기에서 지워졌으면 -1 → 새 목표로 추가한다
+        // 수정 중이던 목표가 다른 기기에서 지워졌거나 바뀌었으면 -1 → 새 목표로 추가한다
         val index = editor.original?.let(presets::indexOf) ?: -1
 
         when {
@@ -124,6 +126,7 @@ class GoalPresetsViewModel @Inject constructor(
     }
 
     fun onDeleteClick() {
+        if (_uiState.value.isLoading) return
         val original = _uiState.value.editor?.original ?: return
         val presets = editablePresetsOrNotify() ?: return
         save(presets, presets - original)
@@ -180,7 +183,7 @@ class GoalPresetsViewModel @Inject constructor(
         _uiState.update { it.copy(isDiscardConfirmShown = false) }
     }
 
-    /** 작성 중인 글은 앱이 강제 종료됐다 복원돼도 남도록 SavedStateHandle에도 둔다 */
+    /** 작성 중인 글은 시스템이 백그라운드에서 앱 프로세스를 정리한 뒤 돌아와도 남도록 SavedStateHandle에도 둔다 */
     private fun setEditor(editor: GoalPresetEditor?) {
         savedStateHandle[KEY_EDITOR_TEXT] = editor?.text
         savedStateHandle[KEY_EDITOR_ORIGINAL] = editor?.original

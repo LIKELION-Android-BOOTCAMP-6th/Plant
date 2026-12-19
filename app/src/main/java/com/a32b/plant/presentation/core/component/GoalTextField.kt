@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 /**
  * 목표 입력칸 — 학습 목표 창(StudyingGoalInputDialog)과 자주 쓰는 목표 창(GoalPresetInputDialog) 공용 (#895)
  * [maxLength]를 넘는 입력은 통째로 무시한다. 높이는 주어진 최대 높이의 90%다 ([modifier]로 최대 높이를 정한다.
- * 높이를 고정하면 글자 수가 입력칸 밖에 놓이므로 heightIn(max)이나 weight를 쓴다)
+ * 높이를 고정하면 글자 수가 입력칸 밖에 놓이므로 heightIn(max)이나 Column의 weight(fill = false)를 쓴다)
  */
 @Composable
 fun GoalTextField(
