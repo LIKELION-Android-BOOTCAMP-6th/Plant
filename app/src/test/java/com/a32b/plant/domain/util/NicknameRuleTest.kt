@@ -372,7 +372,7 @@ class NicknameRuleTest {
         }
     }
 
-    // 중복 확인용 키 (#875). 규칙 테스트(others.test.js의 "#875" 테스트)·rules-test/helpers.js의 nicknameKey와 같은 값
+    // 중복 확인용 키 (#875). functions/test/unit/migrateNicknameKeys.test.js의 nicknameKey 테스트와 같은 값
     @Test
     fun `duplicate key lowercases only ASCII letters`() {
         assertEquals("tester001", NicknameRule.toDuplicateKey("Tester001"))

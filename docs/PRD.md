@@ -122,7 +122,7 @@
 | **이메일 인증** | 특징 | ⛔ 제거 예정 | — | 개인정보 민감성 이슈, 기존 이메일 유저 마이그레이션 필요 |
 | **Google 가입 흐름** | 기능 | Google 계정으로 Firebase 인증 후 유저 문서 생성 | Google 계정 선택 → idToken 추출 → Firebase 인증 → Firestore 유저 문서 생성 → 첫 로그인 시 닉네임 설정 | — |
 | **자동 로그인** | 기능 | Firebase SDK 세션 토큰 기반 | 앱 재시작 시 `auth.currentUser`로 판단 | — |
-| **닉네임 설정** | 기능 | 첫 로그인 시 필수 입력 | — | 2~10자, `nicknames` 컬렉션 중복 검사 |
+| **닉네임 설정** | 기능 | 첫 로그인 시 필수 입력 | — | 2~10자, `nicknames` 컬렉션 중복 검사 (영문 대소문자 무시) |
 | **로그아웃** | 기능 | 세션 종료 후 로그인 화면으로 이동 | 로그아웃 버튼 → 확인 다이얼로그 → 세션 종료 | — |
 | **~~비밀번호 재설정~~** | 기능 | ⛔ 이메일 인증 제거와 함께 폐기 | — | — |
 | **회원탈퇴** | 기능 | 모든 사용자 데이터 삭제 후 계정 제거 | 2단계 확인 → Google 재인증 → Callable Function `deleteAccount`가 데이터 → `nicknames` → `users` → Auth 순으로 삭제 (`users` 삭제 전에 실패하면 재시도로 이어서 처리, 그 뒤에 실패하면 세션 만료로 로그인 화면) | — |
@@ -209,7 +209,7 @@
 | 항목 | 분류 | 설명 | 플로우 | 비고 |
 |------|------|------|--------|------|
 | **프로필** | 기능 | 닉네임, 프로필 이미지, 총 공부 시간 표시 | — | 프로필 이미지는 화분 레벨 이미지 기반 |
-| **닉네임 변경** | 기능 | 닉네임 수정 | — | 2~10자, `nicknames` 컬렉션 중복 검사 |
+| **닉네임 변경** | 기능 | 닉네임 수정 | — | 2~10자, `nicknames` 컬렉션 중복 검사 (영문 대소문자 무시) |
 | **다크모드** | 기능 | 다크모드 토글 | — | DataStore 기반, 기기별 로컬 저장 |
 
 ---
@@ -410,7 +410,7 @@ com.a32b.plant
 | `activities/{activityId}` | uid, type(게시물/댓글/좋아요/북마크), title, comment, commentId, targetId, createAt | 커뮤니티 활동 |
 | `studying/{uid}` | nickname, tag, studyingTime, profileImg, updatedAt | 실시간 학습 현황 |
 | `Tags/{tagId}` | id, name, parentId, no | 화분·커뮤니티 태그. 대분류 10개 (예전 세부 32개는 지움), 이 버전 앱은 읽지 않음 (#893, DATA_MODEL.md) |
-| `nicknames/{nickname}` | nickname | 닉네임 중복 방지 |
+| `nicknames/{닉네임 키}` | nickname, uid | 닉네임 중복 방지. 키는 영문 대문자만 소문자로 바꾼 값 (#875) |
 
 ---
 

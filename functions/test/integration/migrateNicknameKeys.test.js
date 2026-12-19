@@ -8,6 +8,7 @@ const {migrateNicknameKeys} = require("../../scripts/migrateNicknameKeys");
 
 const PROJECT = "demo-plant";
 const nicknames = db.collection("nicknames");
+const users = db.collection("users");
 
 /**
  * 스크립트를 부른다. 출력은 버린다.
@@ -37,6 +38,10 @@ describe("migrateNicknameKeys", () => {
     await nicknames.doc("tester001").set({nickname: "tester001", uid: "b"});
     await nicknames.doc("Bob").set({nickname: "Bob", uid: "c"});
     await nicknames.doc("밥").set({nickname: "밥", uid: "d"});
+    await users.doc("a").set({nickname: "Tester001"});
+    await users.doc("b").set({nickname: "tester001"});
+    await users.doc("c").set({nickname: "Bob"});
+    await users.doc("d").set({nickname: "밥"});
   });
 
   it("dry-run은 아무것도 쓰지 않는다", async () => {
@@ -70,5 +75,48 @@ describe("migrateNicknameKeys", () => {
       throw new Error("confirm이 호출되면 안 됨");
     }});
     assert.strictEqual(again.status, "nothing");
+  });
+
+  it("확인을 기다리는 동안 닉네임을 바꾸거나 탈퇴하면 그 문서를 되살리지 않는다", async () => {
+    const result = await run({confirm: async () => {
+      // a: "Tester001" → "새이름" (b가 tester001을 계속 쓴다)
+      await nicknames.doc("Tester001").delete();
+      await nicknames.doc("새이름").set({nickname: "새이름", uid: "a"});
+      await users.doc("a").update({nickname: "새이름"});
+      // c: 탈퇴
+      await nicknames.doc("Bob").delete();
+      await users.doc("c").delete();
+      return PROJECT;
+    }});
+    assert.strictEqual(result.status, "migrated");
+    assert.deepStrictEqual(await allNicknames(), {
+      "tester001": {nickname: "tester001", uid: "b"},
+      "새이름": {nickname: "새이름", uid: "a"},
+      "밥": {nickname: "밥", uid: "d"},
+    });
+  });
+
+  it("확인을 기다리는 동안 새로 등록된 키 문서도 읽어 겹침으로 보고한다", async () => {
+    const result = await run({confirm: async () => {
+      await nicknames.doc("bob").set({nickname: "bob", uid: "e"});
+      await users.doc("e").set({nickname: "bob"});
+      return PROJECT;
+    }});
+    assert.deepStrictEqual(
+        (await allNicknames())["bob"], {nickname: "Bob", uid: "c"});
+    const overlap = result.plan.overlaps.find((o) => o.key === "bob");
+    assert.deepStrictEqual(overlap.others.map((d) => d.uid), ["e"]);
+  });
+
+  it("이전 뒤 예전 앱으로 닉네임을 바꿔 남은 키 문서를 다시 실행해 지운다", async () => {
+    await run({confirm: async () => PROJECT});
+    // 예전 앱은 nicknames/Bob(이미 없음)을 지우려 해 bob이 남는다
+    await nicknames.doc("새이름").set({nickname: "새이름", uid: "c"});
+    await users.doc("c").update({nickname: "새이름"});
+
+    const result = await run({confirm: async () => PROJECT});
+    assert.deepStrictEqual(result.plan.deletes, ["bob"]);
+    assert.strictEqual((await nicknames.doc("bob").get()).exists, false);
+    assert.strictEqual((await nicknames.doc("새이름").get()).exists, true);
   });
 });
