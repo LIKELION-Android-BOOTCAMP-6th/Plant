@@ -99,7 +99,7 @@ class BackTopBarLayoutTest {
         is Finder.Description -> composeRule.onNodeWithContentDescription(f.key)
     }
 
-    // 상단바가 자기 높이에 더하는 상태바 높이(px). 앱이 상태바 밑까지 그려지는 기기(targetSdk 35 이상 + Android 15 이상)만 0보다 크다
+    // 상단바가 자기 높이에 더하는 위쪽 여백(상태바 등, px). 테스트 창이 상태바 밑까지 그려지는지에 따라 달라서 실제 값을 읽어 기대 높이에 더한다
     private var statusBarInsetPx = 0
 
     @OptIn(ExperimentalMaterial3Api::class)
