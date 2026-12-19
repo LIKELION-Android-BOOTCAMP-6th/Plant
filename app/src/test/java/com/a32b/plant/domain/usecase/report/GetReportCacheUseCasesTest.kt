@@ -101,7 +101,8 @@ class GetReportCacheUseCasesTest {
                 isCompleted = false,
                 lastStudiedAt = null,
                 potLevel = 0,
-                potType = PotType.DEFAULT
+                potType = PotType.DEFAULT,
+                goalPresets = emptyList()
             ),
             logs = listOf(
                 StudyLog(

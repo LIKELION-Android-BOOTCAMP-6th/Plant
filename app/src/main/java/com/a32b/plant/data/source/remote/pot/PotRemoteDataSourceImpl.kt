@@ -78,6 +78,10 @@ class PotRemoteDataSourceImpl @Inject constructor(
             .collection("pots").document(potId)
             .update("name", name)
 
+    // 자주 쓰는 목표 저장 (#895) — 이름 변경처럼 기다리지 않고 Task를 그대로 돌려준다
+    override fun updateGoalPresets(uid: String, potId: String, goalPresets: List<String>): Task<Void> =
+        potRef(uid, potId).update("goalPresets", goalPresets)
+
     private fun userRef(uid: String) = db.collection("users").document(uid)
 
     private fun potRef(uid: String, potId: String) = userRef(uid).collection("pots").document(potId)

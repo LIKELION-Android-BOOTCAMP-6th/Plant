@@ -23,6 +23,12 @@ interface PotRepository {
     suspend fun updatePotName(uid: String, potId: String, newName: String): Result<SaveResult>
 
     /**
+     * 자주 쓰는 목표 목록 전체를 [goalPresets]로 바꾼다 (#895). 오프라인이면 [SaveResult.Pending] (연결되면 전송됨, 재전송 금지)
+     * 기준(GoalPresetRule)에 맞지 않는 목록이거나 완료된 화분이면 보안 규칙이 거부해 실패
+     */
+    suspend fun updateGoalPresets(uid: String, potId: String, goalPresets: List<String>): Result<SaveResult>
+
+    /**
      * 화분 삭제 (#455). 유저 학습 시간 차감량·완료 수 감소 여부는 저장된 화분 값으로 정한다.
      * 이미 없는 화분이면(연타·다른 기기에서 삭제) 성공. 하위 학습 기록은 서버(onPotDeleted)가 지운다
      */

@@ -109,6 +109,7 @@ class ReportRepositoryImplCacheTest {
         override fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Task<Void> = error("Unused")
         override suspend fun getPotsOnce(uid: String): GetPotsOnceResult = result
         override fun updatePotName(uid: String, potId: String, name: String): Task<Void> = error("Unused")
+        override fun updateGoalPresets(uid: String, potId: String, goalPresets: List<String>): Task<Void> = error("Unused")
         override suspend fun getTodayStudyLogs(uid: String, potId: String, startOfToday: Date): List<StudyLogDto> =
             error("Unused")
         override fun levelUpPot(

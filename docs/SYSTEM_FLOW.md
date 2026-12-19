@@ -85,7 +85,7 @@ UI (자동 리컴포지션)
 
 | 데이터 | 구독 메서드 | 사용 화면 |
 |--------|-----------|----------|
-| 화분 목록 | `PotRepository.getPots()` | HomeScreen, PotListScreen |
+| 화분 목록 | `PotRepository.getPots()` | HomeScreen, PotListScreen, GoalPresetsScreen |
 | 학습 중인 유저 | `StudyingRepository.observeStudyingUser()` | StudyingScreen |
 | 커뮤니티 활동 | `CommunityRepository.observeActivity()` | CommunityActivityScreen |
 | 학습 기록 | `StudyLogRepository.getStudyLogs()` | StudyPlanDetailScreen |

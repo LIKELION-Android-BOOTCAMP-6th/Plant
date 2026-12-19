@@ -19,6 +19,12 @@ interface PotRemoteDataSource {
     /** 화분 이름 변경 쓰기를 시작하고, 서버 반영을 나타내는 Task를 돌려준다. (오프라인이면 Task가 끝나지 않음) */
     fun updatePotName(uid: String, potId: String, name: String): Task<Void>
 
+    /**
+     * 자주 쓰는 목표 목록 전체를 [goalPresets]로 바꾸는 쓰기를 시작하고, 서버 반영을 나타내는 Task를 돌려준다 (#895).
+     * 비울 때도 빈 목록을 보낸다 (필드 삭제는 firestore.rules potGoalPresetsChanged가 거부)
+     */
+    fun updateGoalPresets(uid: String, potId: String, goalPresets: List<String>): Task<Void>
+
     /** 기기 캐시의 화분 (캐시에 없으면 기본 조회). 없는 화분이면 null (#455) */
     suspend fun getPotPreferringCache(uid: String, potId: String): PotDto?
 

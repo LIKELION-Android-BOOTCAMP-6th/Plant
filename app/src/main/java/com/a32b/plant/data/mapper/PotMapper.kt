@@ -17,7 +17,8 @@ fun PotDto.toDomain(): Pot = Pot(
     isCompleted = isCompleted,
     lastStudiedAt = lastStudiedAt.toLong(),
     potLevel = potLevel,
-    potType = PotType.fromId(potType)
+    potType = PotType.fromId(potType),
+    goalPresets = goalPresets
 )
 
 fun Pot.toDto(): PotDto = PotDto(
@@ -31,5 +32,6 @@ fun Pot.toDto(): PotDto = PotDto(
     isCompleted = isCompleted,
     lastStudiedAt = lastStudiedAt.toTimestamp(),
     potLevel = potLevel,
-    potType = potType.id
+    potType = potType.id,
+    goalPresets = goalPresets
 )

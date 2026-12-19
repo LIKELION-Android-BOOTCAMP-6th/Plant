@@ -430,7 +430,8 @@ SplashScreen (자동 로그인 판단)
     ├── [나의 정원 탭] PotListScreen
     │   ├── NewBornTreeScreen (화분 생성)
     │   └── StudyPlanDetailScreen (화분 상세/학습 기록)
-    │       └── StudyLogDetailDialog
+    │       ├── StudyLogDetailDialog
+    │       └── GoalPresetsScreen (자주 쓰는 목표)
     │
     ├── [홈 탭 (중앙)] HomeScreen
     │   └── Studying Flow

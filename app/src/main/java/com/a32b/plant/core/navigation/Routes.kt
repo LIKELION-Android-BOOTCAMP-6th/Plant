@@ -20,6 +20,8 @@ sealed interface Routes {
     @Serializable data object Shop : Routes
 
     @Serializable data class StudyPlanDetail(val potId: String) : Routes
+    // 자주 쓰는 목표 (#895) — 화분 상세 상단바 아이콘
+    @Serializable data class GoalPresets(val potId: String) : Routes
     // potType: 화분 종류 id (#889). 기본값은 업데이트 전에 저장된 SavedStateHandle(프로세스 복원)에 이 필드가 없어도 읽히게 하려는 것
     @Serializable data class Studying(val potId: String, val tagId: String, val tagName: String, val title: String, val level: String, val potType: String = PotType.DEFAULT_ID): Routes
     // completed 기본값은 의도적으로 유지: 구버전에서 저장된 SavedStateHandle(프로세스 복원)에는 이 필드가 없어서,

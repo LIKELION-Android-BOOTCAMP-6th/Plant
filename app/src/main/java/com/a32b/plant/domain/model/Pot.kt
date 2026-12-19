@@ -19,6 +19,8 @@ data class Pot(
     val potLevel: Int,
     // 화분 종류 (#889). 옛 화분·앱이 모르는 종류는 기본 화분
     val potType: PotType,
+    // 자주 쓰는 학습 목표 (#895). 기준은 GoalPresetRule
+    val goalPresets: List<String>,
     ) {
 
     companion object {
@@ -33,7 +35,8 @@ data class Pot(
             isCompleted = false,
             lastStudiedAt = null,
             potLevel = 0,
-            potType = PotType.DEFAULT
+            potType = PotType.DEFAULT,
+            goalPresets = emptyList()
         )
     }
 }
