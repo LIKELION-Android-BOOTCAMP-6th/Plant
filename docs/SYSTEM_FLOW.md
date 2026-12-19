@@ -109,7 +109,7 @@ UI (자동 리컴포지션)
 │                                                        ▼         │
 │                                                 ┌─────────────┐  │
 │                                                 │  nicknames/ │  │
-│                                                 │ {nickname}  │  │
+│                                                 │ {닉네임 키} │  │
 │                                                 └─────────────┘  │
 └──────────────────────────────────────────────────────────────────┘
 
@@ -117,7 +117,7 @@ UI (자동 리컴포지션)
 1. Credential Manager → Google idToken 획득
 2. Firebase Auth → idToken으로 인증 → uid 발급
 3. Firestore users/{uid} 문서 조회 or 생성
-4. nicknames/{nickname} 중복 검사 + 등록
+4. nicknames/{닉네임 키} 중복 검사 + 등록 (키: 영문 대문자만 소문자로 바꾼 값)
 5. UserRepository.startUserSession(user) → 실시간 구독 시작
 ```
 

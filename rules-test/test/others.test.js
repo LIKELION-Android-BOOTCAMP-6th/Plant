@@ -2,7 +2,7 @@
 const {describe, it, before, after, beforeEach} = require("node:test");
 const {assertFails, assertSucceeds} = require("@firebase/rules-unit-testing");
 const {deleteDoc, doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch} = require("firebase/firestore");
-const {ALICE, BOB, createTestEnv, seed} = require("../helpers");
+const {ALICE, BOB, createTestEnv, nicknameKey, seed} = require("../helpers");
 
 describe("기타 컬렉션", () => {
   let testEnv;
@@ -43,10 +43,37 @@ describe("기타 컬렉션", () => {
       await assertSucceeds(deleteDoc(doc(asAlice(), "nicknames", "앨리스")));
     });
 
+    // 문서 ID는 중복 확인용 키 (#875): 영문 대문자(A–Z)만 소문자로 바꾼 값
+    it("영문 대소문자만 다른 닉네임은 같은 키라 선점할 수 없다 (#875)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "nicknames", "tester001"), {nickname: "Tester001", uid: ALICE});
+      });
+      for (const nickname of ["tester001", "TESTER001", "Tester001"]) {
+        await assertFails(setDoc(doc(asBob(), "nicknames", "tester001"), {nickname, uid: BOB}));
+      }
+    });
+
+    it("문서 ID가 닉네임의 키와 같아야 선점할 수 있다 (#875)", async () => {
+      // 키가 아닌 ID(옛 앱처럼 닉네임 그대로)로는 거부 — 대문자를 넣어 중복 확인을 피하지 못하게
+      await assertFails(setDoc(doc(asBob(), "nicknames", "Tester002"), {nickname: "Tester002", uid: BOB}));
+      await assertFails(setDoc(doc(asBob(), "nicknames", "tester002"), {nickname: "Tester003", uid: BOB}));
+      await assertSucceeds(setDoc(doc(asBob(), "nicknames", "tester002"), {nickname: "Tester002", uid: BOB}));
+    });
+
+    it("영문 이외 글자는 키에서 바꾸지 않는다 (#875, 알려진 한계: É와 é는 다른 닉네임)", async () => {
+      await assertFails(setDoc(doc(asBob(), "nicknames", "école"), {nickname: "École", uid: BOB}));
+      await assertSucceeds(setDoc(doc(asBob(), "nicknames", "École"), {nickname: "École", uid: BOB}));
+      await assertSucceeds(setDoc(doc(asBob(), "nicknames", "straße"), {nickname: "STRAßE", uid: BOB}));
+    });
+
+    it("nickname 필드가 문자열이 아니면 거부 (#875)", async () => {
+      await assertFails(setDoc(doc(asBob(), "nicknames", "123"), {nickname: 123, uid: BOB}));
+    });
+
     // 닉네임 형식 검사 (#535) — 앱(NicknameRule)이 허용하는 닉네임은 규칙도 허용해야 한다
     // 허용·거부 값은 앱 유닛 테스트(app/src/test/.../domain/util/NicknameRuleTest.kt)와 같은 값을 쓴다. 한쪽을 바꾸면 함께 바꿀 것
     const register = (nickname) =>
-      setDoc(doc(asBob(), "nicknames", nickname), {nickname, uid: BOB});
+      setDoc(doc(asBob(), "nicknames", nicknameKey(nickname)), {nickname, uid: BOB});
 
     it("정상 닉네임(공백 1칸, 키보드 자모, 숫자만, ASCII 기호 포함)은 선점할 수 있다", async () => {
       const allowed = [
@@ -202,6 +229,22 @@ describe("기타 컬렉션", () => {
         await setDoc(doc(db, "users", ALICE), {nickname: "유령", profileImg: "1"});
       });
       await assertSucceeds(deleteDoc(doc(asAlice(), "nicknames", "유령")));
+    });
+
+    it("users.nickname의 키가 그 문서 ID면 대소문자가 달라도 지울 수 없다 (#875)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "ALICE", profileImg: "1"});
+        await setDoc(doc(db, "nicknames", "alice"), {nickname: "Alice", uid: ALICE});
+      });
+      await assertFails(deleteDoc(doc(asAlice(), "nicknames", "alice")));
+    });
+
+    it("#875 이전 형식(대문자가 든 ID) 내 문서는 사용 중이어도 지울 수 있다 (키와 달라 새 규칙의 중복 확인에 쓰이지 않음)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "Alice", profileImg: "1"});
+        await setDoc(doc(db, "nicknames", "Alice"), {nickname: "Alice", uid: ALICE});
+      });
+      await assertSucceeds(deleteDoc(doc(asAlice(), "nicknames", "Alice")));
     });
 
     it("다른 사람 소유 닉네임 문서는 내 users.nickname과 상관없이 거부", async () => {

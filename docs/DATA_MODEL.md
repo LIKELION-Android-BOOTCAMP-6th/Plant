@@ -191,9 +191,16 @@ Tags
 ### nicknames
 ```
 nicknames
-└── {nickname}
-    └── nickname: String
+└── {닉네임 키}                 # 영문 대문자(A–Z)만 소문자로 바꾼 값 (#875)
+    ├── nickname: String       # 등록한 표기 그대로
+    └── uid: String            # 소유자
 ```
+- 문서 ID를 키로 써서 영문 대소문자만 다른 닉네임("Tester001"·"tester001")을 같은 닉네임으로 본다. 키는 앱 `NicknameRule.toDuplicateKey`, 보안 규칙 `asciiLower`, 이전 스크립트 `functions/scripts/migrateNicknameKeys.js`가 같은 방식으로 만든다
+- 영문 이외 글자(É·Σ 등)와 전각 영문은 키에서 바꾸지 않는다
+- 대소문자만 바꾸는 닉네임 변경은 이 문서를 다시 쓰지 않아 `nickname`은 처음 등록한 표기로 남는다 (화면 표시는 `users.nickname`)
+- #875 이전 문서는 닉네임 그대로가 ID다. 운영 반영 순서: 보안 규칙 배포 → `migrateNicknameKeys.js` 실행 → 앱 출시 ([FORCE_UPDATE.md](FORCE_UPDATE.md)의 일반 순서와 다르다: 새 앱이 옛 규칙에서 대문자가 든 닉네임을 등록하지 못해 규칙을 먼저 올린다). 이미 겹쳐 등록된 계정은 그대로 두고, 먼저 만든 문서가 키를 가진다
+- 이전 스크립트는 소유자의 지금 닉네임(`users.nickname`)과 키가 다른 문서를 남은 문서로 보고 지운다. #875 이전 앱으로 닉네임을 바꿔 남은 키 문서도 다시 실행하면 정리된다
+- 겹친 계정 중 키를 갖지 못한 계정은 닉네임을 지켜 줄 문서가 없다. 키를 가진 계정이 닉네임을 바꾸거나 탈퇴하면 다른 사람이 그 닉네임을 등록할 수 있다
 
 ### config
 ```

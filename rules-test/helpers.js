@@ -193,8 +193,18 @@ function levelUpBatch(db, {
   return batch.commit();
 }
 
+/**
+ * 닉네임 중복 확인용 키 (#875): 영문 대문자(A–Z)만 소문자로 바꾼다. nicknames 문서 ID로 쓴다
+ * 앱의 NicknameRule.toDuplicateKey, 규칙의 asciiLower와 같은 방식
+ * @param {string} nickname
+ * @return {string}
+ */
+function nicknameKey(nickname) {
+  return nickname.replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
 module.exports = {
-  ALICE, BOB, createTestEnv, seed,
+  ALICE, BOB, createTestEnv, seed, nicknameKey,
   completePotBatch, restorePotBatch, deleteStudyLogBatch, deletePotBatch,
   levelUpBatch,
 };
