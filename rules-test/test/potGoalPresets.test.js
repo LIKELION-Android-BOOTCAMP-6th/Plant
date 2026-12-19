@@ -179,7 +179,7 @@ describe("화분 자주 쓰는 목표 (#895)", () => {
     }
   });
 
-  // 배포된 앱은 goalPresets를 모르지만 화분 쓰기는 모두 필드 단위 update라 목표가 지워지지 않는다
+  // 배포된 앱은 goalPresets를 모르지만, 있는 화분을 고치는 쓰기는 모두 필드 단위 update(batch 포함)라 목표가 남는다 (화분 삭제는 문서째 지운다)
   describe("목표가 있는 화분의 다른 쓰기는 목표를 남긴다", () => {
     it("이름 변경", async () => {
       await assertSucceeds(updateDoc(potRef(asAlice()), {name: "새 이름"}));
