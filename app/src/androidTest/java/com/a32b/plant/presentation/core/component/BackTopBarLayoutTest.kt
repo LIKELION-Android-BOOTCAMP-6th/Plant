@@ -6,13 +6,16 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -96,9 +99,15 @@ class BackTopBarLayoutTest {
         is Finder.Description -> composeRule.onNodeWithContentDescription(f.key)
     }
 
+    // 상단바가 자기 높이에 더하는 상태바 높이(px). 앱이 상태바 밑까지 그려지는 기기(targetSdk 35 이상 + Android 15 이상)만 0보다 크다
+    private var statusBarInsetPx = 0
+
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun Frame(width: Dp, fontScale: Float, darkTheme: Boolean, scenario: Scenario) {
         val density = LocalDensity.current
+        val insetPx = TopAppBarDefaults.windowInsets.getTop(density)
+        SideEffect { statusBarInsetPx = insetPx }
         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
             PlantTheme(darkTheme = darkTheme) {
                 Column(modifier = Modifier.requiredWidth(width)) {
@@ -193,7 +202,7 @@ class BackTopBarLayoutTest {
     }
 
     /**
-     * 높이는 같은 제목의 TabTopBar와 같다 (기본 64dp, 큰 글꼴로 제목이 더 크면 제목 높이).
+     * 높이는 같은 제목의 TabTopBar와 같다 (기본 64dp, 큰 글꼴로 제목이 더 크면 제목 높이. 둘 다 상태바 높이가 더해질 수 있다).
      * 제목 글자가 더 작은 화면(smallerTitle)은 TabTopBar보다 높지 않은지만 본다
      */
     @Test
@@ -208,7 +217,7 @@ class BackTopBarLayoutTest {
             }
             if (f == 1.0f) {
                 val px64 = with(composeRule.density) { 64.dp.roundToPx() }
-                assertEquals("${s.name}, 폭 $w: 글꼴 1.0 높이 64dp", px64, back)
+                assertEquals("${s.name}, 폭 $w: 글꼴 1.0 높이 64dp + 상태바 ${statusBarInsetPx}px", px64 + statusBarInsetPx, back)
             }
         }
     }
