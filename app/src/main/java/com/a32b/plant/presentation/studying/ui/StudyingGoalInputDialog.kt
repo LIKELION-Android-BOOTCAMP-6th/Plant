@@ -2,7 +2,6 @@ package com.a32b.plant.presentation.studying.ui
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,7 +20,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +37,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.a32b.plant.R
+import com.a32b.plant.presentation.core.component.GoalTextField
 import com.a32b.plant.presentation.studying.StudyingConstants.MAX_STUDY_LOG_SIZE
 
 @Composable
@@ -129,38 +128,13 @@ fun StudyingGoalInputDialog(
                     }
 
                     if (isEditing) Spacer(Modifier.width(10.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        OutlinedTextField(
-                            value = currentText,
-                            shape = RoundedCornerShape(10.dp),
-                            onValueChange = { newValue ->
-                                if (newValue.length <= maxLength) {
-                                    updateLog(index, newValue)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.9f),
-                            placeholder = {
-                                Text(
-                                    text = "오늘의 학습 목표를 기록해보세요!",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.outline
-                                )
-                            },
-                            maxLines = 11,
-                            textStyle = MaterialTheme.typography.bodyMedium
-                        )
-
-                        Text(
-                            "${currentText.length}/$maxLength",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (currentText.length >= maxLength) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.onSecondary,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 12.dp, bottom = 8.dp)
-                        )
-
-                    }
+                    GoalTextField(
+                        value = currentText,
+                        onValueChange = { updateLog(index, it) },
+                        placeholder = "오늘의 학습 목표를 기록해보세요!",
+                        maxLength = maxLength,
+                        modifier = Modifier.weight(1f)
+                    )
                     if (isEditing) Spacer(Modifier.width(10.dp))
 
 

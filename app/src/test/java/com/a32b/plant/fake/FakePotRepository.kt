@@ -66,6 +66,21 @@ class FakePotRepository(
         return updatePotNameResult
     }
 
+    /** updateGoalPresets 결과 (#895) */
+    var updateGoalPresetsResult: Result<SaveResult> = Result.Success(SaveResult.Saved)
+
+    /** 넣으면 updateGoalPresets가 게이트가 완료될 때까지 끝나지 않는다 (저장 중 상태 확인용) */
+    var updateGoalPresetsGate: CompletableDeferred<Unit>? = null
+
+    /** updateGoalPresets 호출 기록 (uid, potId, goalPresets) */
+    val goalPresetsUpdates = mutableListOf<Triple<String, String, List<String>>>()
+
+    override suspend fun updateGoalPresets(uid: String, potId: String, goalPresets: List<String>): Result<SaveResult> {
+        goalPresetsUpdates += Triple(uid, potId, goalPresets)
+        updateGoalPresetsGate?.await()
+        return updateGoalPresetsResult
+    }
+
     override fun getPots(uid: String): Flow<List<Pot>> = pots ?: error("Unused")
     override suspend fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Result<SaveResult> {
         val result = addPotResult ?: error("Unused")

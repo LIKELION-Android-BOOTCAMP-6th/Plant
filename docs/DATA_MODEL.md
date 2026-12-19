@@ -57,7 +57,7 @@ users
             ├── id: String
             ├── tag_id: String                ← 대분류 id (예: category_high). 예전 세부 태그는 콘솔에서 직접 대분류로 옮긴다 (#893, 아래 "Tags")
             ├── tag_name: String
-            ├── name: String                  ← 1~15자(UTF-16 단위), 앞뒤 공백·줄바꿈 없음 — 생성·이름 변경 시 규칙 검사 (#532). batch 검증 없이 앱이 바꿀 수 있는 화분 필드는 이것뿐
+            ├── name: String                  ← 1~15자(UTF-16 단위), 앞뒤 공백·줄바꿈 없음 — 생성·이름 변경 시 규칙 검사 (#532). batch 검증 없이 앱이 바꿀 수 있는 화분 필드는 이것과 goalPresets뿐
             ├── imageUrl: String
             ├── potTotalStudyingTime: Long    ← 학습 기록 저장 batch에서만 증가 (#453), 기록 삭제 batch에서만 감소 (#455)
             ├── createdAt: Timestamp?
@@ -68,6 +68,7 @@ users
             ├── lastDeletedLogId: String?     ← 마지막으로 삭제한 기록 ID (학습 시간 차감 검증, #455)
             ├── potLevel: Int                 ← 0으로 생성, 레벨업 batch에서만 +1 (최대 6, 조건 표는 LevelUpCondition.kt, #456)
             ├── potType: String?              ← 화분 종류 id. 없거나 "default"면 기본 화분. 생성 때만 정하고 바꿀 수 없음. 기본이 아니면 users.ownedPotTypes에 있어야 생성 가능 (#889, POT_TYPES.md)
+            ├── goalPresets: List<String>?    ← 자주 쓰는 학습 목표 (#895). 최대 20개, 각 1~100자(UTF-16 단위), 중복 없음. 예전 화분은 없을 수 있음(빈 목록으로 읽음). 완료된 화분은 바꿀 수 없음
             │
             └── logs                          ← 화분을 삭제하면 onPotDeleted 트리거가 함께 삭제 (#455)
                 └── {logId}                   ← 학습 세션 ID (같은 세션은 한 번만 저장, #453)

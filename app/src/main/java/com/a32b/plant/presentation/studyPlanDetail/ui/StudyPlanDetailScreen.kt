@@ -21,6 +21,7 @@ import androidx.navigation.NavController
 import com.a32b.plant.presentation.studyPlanDetail.viewmodel.StudyPlanDetailEvent
 import com.a32b.plant.presentation.studyPlanDetail.viewmodel.StudyPlanDetailViewModel
 import com.a32b.plant.R
+import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.core.navigation.rememberPopBackStackSafely
 import com.a32b.plant.domain.model.StudyLog
 import androidx.compose.foundation.lazy.items
@@ -155,6 +156,12 @@ fun StudyPlanDetailScreen(
                                 Icon(painterResource(id = R.drawable.ic_check), contentDescription = stringResource(R.string.common_confirm), modifier = Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurface)
                             }
                         } else {
+                            // 자주 쓰는 목표 (#895). 완료한 화분은 목표를 바꿀 수 없어 숨긴다
+                            if (!pot.isCompleted) {
+                                IconButton(onClick = dropUnlessStarted { navController.navigate(Routes.GoalPresets(pot.id)) }) {
+                                    Icon(painterResource(R.drawable.ic_content_paste), contentDescription = "자주 쓰는 목표", modifier = Modifier.size(21.dp))
+                                }
+                            }
                             // 수정·공유·삭제 아이콘 3개를 더보기 메뉴 하나로 합쳐 제목 칸을 넓힌다 (#808)
                             StudyPlanDetailMoreMenu(
                                 onEdit = { viewModel.setEditDialogShown(true) },

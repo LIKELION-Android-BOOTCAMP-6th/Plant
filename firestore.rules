@@ -365,8 +365,8 @@ service cloud.firestore {
         (!changedKeys().hasAny(['name']) || isValidPotName(request.resource.data.name));
     }
 
-    // 화분별 자주 쓰는 목표(goalPresets) 최대 개수 (#895) — 앱의 자주 쓰는 목표 최대 개수와 같은 값으로 맞춘다
-    // 목표 한 개 최대 길이는 학습 목표와 같은 maxStudyGoalLength()
+    // 화분별 자주 쓰는 목표(goalPresets) 최대 개수 (#895) — 앱의 GoalPresetRule.MAX_COUNT와 같은 값으로 맞춘다
+    // 목표 한 개 최대 길이는 학습 목표와 같은 maxStudyGoalLength() (앱의 GoalPresetRule.MAX_LENGTH)
     function maxGoalPresetCount() {
       return 20;
     }

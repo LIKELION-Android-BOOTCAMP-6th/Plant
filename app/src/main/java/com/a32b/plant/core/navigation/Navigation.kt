@@ -21,6 +21,7 @@ import com.a32b.plant.presentation.feedback.ui.BugReportScreen
 import com.a32b.plant.presentation.feedback.ui.ImprovementSuggestionScreen
 import com.a32b.plant.presentation.home.ui.HomeScreen
 import com.a32b.plant.presentation.shop.ui.ShopScreen
+import com.a32b.plant.presentation.goalPresets.ui.GoalPresetsScreen
 import com.a32b.plant.presentation.mypage.ui.AccountManageScreen
 import com.a32b.plant.presentation.mypage.ui.BlockedUsersScreen
 import com.a32b.plant.presentation.mypage.ui.FeedbackMenuScreen
@@ -105,6 +106,7 @@ fun PlantAppNavigation(navController: NavHostController, viewModel: SplashViewMo
             composable<Routes.SignIn> { SignInScreen(navController) }
             composable<Routes.NewBornTree> { NewBornTreeScreen(navController) }
             composable<Routes.StudyPlanDetail> { StudyPlanDetailScreen(navController = navController) }
+            composable<Routes.GoalPresets> { GoalPresetsScreen(navController) }
 
             composable<Routes.PotList> { PotListScreen(navController = navController) }
             composable<Routes.Report> { ReportScreen(navController) }

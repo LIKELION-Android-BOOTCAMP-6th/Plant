@@ -109,6 +109,28 @@ class PotRepositoryImpl @Inject constructor(
             }
         )
 
+    // 이름 변경과 같은 방식: 시간 초과(Pending)는 실패가 아니라 "전송 대기"이고, 같은 쓰기를 다시 보내지 않는다
+    override suspend fun updateGoalPresets(uid: String, potId: String, goalPresets: List<String>): Result<SaveResult> =
+        safeRunCatching {
+            potRemoteDataSource.updateGoalPresets(uid, potId, goalPresets)
+                .awaitServerWrite(WRITE_TIMEOUT)
+        }.fold(
+            onSuccess = { write ->
+                when (write) {
+                    WriteResult.Confirmed -> Result.Success(SaveResult.Saved)
+                    WriteResult.Pending -> Result.Success(SaveResult.Pending)
+                    is WriteResult.Rejected -> {
+                        Log.e("PotRepository", "자주 쓰는 목표 저장 거부", write.error)
+                        Result.Failure(handleError(write.error, GOAL_PRESETS_ERROR_MESSAGE, isWrite = true))
+                    }
+                }
+            },
+            onFailure = { e ->
+                Log.e("PotRepository", "자주 쓰는 목표 저장 실패", e)
+                Result.Failure(handleError(e, GOAL_PRESETS_ERROR_MESSAGE, isWrite = true))
+            }
+        )
+
     override suspend fun deleteEntirePot(uid: String, potId: String): Result<SaveResult> =
         safeRunCatching {
             // 차감량은 화면 값이 아니라 저장된 화분 값으로 정한다 (규칙이 저장된 값과 같은지 확인)
@@ -298,10 +320,11 @@ class PotRepositoryImpl @Inject constructor(
         }.await()
 
     companion object {
-        /** 화분 생성·이름 변경·완료·삭제·레벨업 제한 시간 — 학습 기록 저장(StudyingRepositoryImpl.SAVE_TIMEOUT)과 같은 5초 */
+        /** 화분 생성·이름 변경·자주 쓰는 목표 저장·완료·되돌리기·삭제·레벨업 제한 시간 — 학습 기록 저장(StudyingRepositoryImpl.SAVE_TIMEOUT)과 같은 5초 */
         private val WRITE_TIMEOUT = 5.seconds
         private const val ADD_POT_ERROR_MESSAGE = "화분 추가에 실패했어요."
         private const val RENAME_ERROR_MESSAGE = "화분 이름 변경에 실패했어요."
+        private const val GOAL_PRESETS_ERROR_MESSAGE = "자주 쓰는 목표 저장에 실패했어요."
         private const val COMPLETE_ERROR_MESSAGE = "학습 완료에 실패했어요. 다시 시도해주세요."
         private const val RESTORE_ERROR_MESSAGE = "다시 키우기에 실패했어요. 다시 시도해주세요."
         private const val DELETE_POT_ERROR_MESSAGE = "화분 삭제에 실패했어요. 다시 시도해주세요."
