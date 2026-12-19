@@ -17,6 +17,7 @@ import com.a32b.plant.domain.model.StudySaveResult
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.model.StudyingUser
 import com.a32b.plant.domain.model.TagCategory
+import com.a32b.plant.domain.repository.PotRepository
 import com.a32b.plant.domain.repository.StudyingRepository
 import com.a32b.plant.domain.repository.UserRepository
 import com.a32b.plant.domain.result.getOrNull
@@ -37,6 +38,7 @@ import com.a32b.plant.domain.usecase.studying.SaveStudyingUserUseCase
 import com.a32b.plant.domain.usecase.studying.StartStudyingSessionUseCase
 import com.a32b.plant.domain.usecase.studying.UpdateLocalStudyingSessionUseCase
 import com.a32b.plant.presentation.core.type.StudyingGoalCheckMode
+import com.a32b.plant.presentation.goalPresets.viewmodel.GOAL_PRESET_POT_MISSING_MESSAGE
 import com.a32b.plant.presentation.studying.NotificationAccess
 import com.a32b.plant.presentation.studying.StudyingConstants.LOCAL_BACKUP_INTERVAL_MS
 import com.a32b.plant.presentation.studying.StudyingConstants.MAX_STUDY_LOG_SIZE
@@ -103,6 +105,7 @@ data class StudyingUiState(
     // 목표 입력 창에서 작성 중인 글 — 창 안 remember에 두면 화면 재생성·닫기로 사라지므로 ViewModel이 들고 있음
     val goalDraft: List<String> = listOf(""),
     val isGoalDiscardConfirmShown: Boolean = false, // 작성 중인 글이 있는 상태에서 닫기를 눌렀을 때 버릴지 확인
+    val goalPresetPicker: StudyingGoalPresetPicker? = null, // 자주 쓰는 목표 불러오기 창 (#895). null이면 닫힘
     val isNotificationGuideShown: Boolean = false, // 알림이 꺼져 있어 설정 화면으로 안내 (#610)
     val isTimeLimitNoticeShown: Boolean = false, // 최대 학습 시간(24시간)에 도달해 일시정지했다는 안내 (#623)
 )
@@ -136,6 +139,7 @@ class StudyingViewModel @Inject constructor(
     private val finishStudyingUseCase: FinishStudyingUseCase,
     private val getRecoverySessionUseCase: GetRecoverySessionUseCase,
     private val userRepository: UserRepository,
+    private val potRepository: PotRepository,
     private val ensureCurrentUserUseCase: EnsureCurrentUserUseCase,
     private val saveStudyingGoalDraftUseCase: SaveStudyingGoalDraftUseCase,
     private val getStudyingGoalDraftUseCase: GetStudyingGoalDraftUseCase,
@@ -180,6 +184,8 @@ class StudyingViewModel @Inject constructor(
     private var studyingUserDeleteJob: Job? = null
     // "더 보기" 목록 불러오기 (#893) — 창을 닫거나 다시 시도하면 이전 요청을 그만둔다
     private var moreStudyingUsersJob: Job? = null
+    // 자주 쓰는 목표 불러오기 (#895) — 창을 닫으면 그만둔다
+    private var goalPresetJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -287,6 +293,8 @@ class StudyingViewModel @Inject constructor(
     /** 목표 입력 창 닫기 버튼 — 작성한 내용이 있으면 버릴지 먼저 확인 */
     fun onGoalInputDialogCloseRequest() {
         val state = _uiState.value
+        // 불러오기와 닫기를 거의 동시에 눌러 불러오기 창이 먼저 열렸으면 무시 (버리기 확인 창이 겹쳐 뜨지 않게)
+        if (state.goalPresetPicker != null) return
         val hasContent = if (state.isEditing) {
             // 수정 창은 기존 목표가 채워져 있으므로 원래 글에서 바뀌었을 때만 확인
             val index = state.logIndex
@@ -306,6 +314,56 @@ class StudyingViewModel @Inject constructor(
         _uiState.update { it.copy(isGoalDiscardConfirmShown = false) }
         onGoalInputDialogChange(false)
     }
+
+    /**
+     * 자주 쓰는 목표 불러오기 창 열기 (#895). [index]: 지금 보고 있는 칸 — 고른 목표가 이 칸을 덮어쓴다
+     * 이 기기에서 저장한 목표는 기기 캐시에 바로 반영되므로 캐시에서 먼저 읽는다 (오프라인에서도 열림)
+     */
+    fun onGoalPresetPickerOpen(index: Int) {
+        if (_uiState.value.goalPresetPicker != null) return
+        _uiState.update { it.copy(goalPresetPicker = StudyingGoalPresetPicker(targetIndex = index)) }
+        goalPresetJob = viewModelScope.launch {
+            val user = ensureCurrentUserUseCase().getOrNull()
+            if (user == null) { // 세션 만료 안내는 유즈케이스가 보낸다
+                closeGoalPresetPicker()
+                return@launch
+            }
+            potRepository.getPotPreferringCache(user.uid, potId)
+                .onSuccess { pot ->
+                    updateGoalPresetPicker {
+                        it.copy(
+                            isLoading = false,
+                            presets = pot?.goalPresets.orEmpty(),
+                            errorMessage = if (pot == null) GOAL_PRESET_POT_MISSING_MESSAGE else null
+                        )
+                    }
+                }
+                .onFailure { e -> updateGoalPresetPicker { it.copy(isLoading = false, errorMessage = e.message) } }
+        }
+    }
+
+    /** 목표를 고르면 지금 칸을 바꾸고 창을 닫는다. 다른 칸에 같은 목표가 있으면 넣지 않고 안내만 한다 (다른 목표를 고를 수 있게 창은 유지) */
+    fun onGoalPresetSelect(preset: String) {
+        val picker = _uiState.value.goalPresetPicker ?: return
+        val logs = _uiState.value.goalDraft.withLoadedPreset(picker.targetIndex, preset)
+        if (logs == null) {
+            sendToast(GOAL_PRESET_IN_OTHER_SLOT_MESSAGE)
+            return
+        }
+        closeGoalPresetPicker()
+        onGoalDraftChange(logs)
+    }
+
+    fun onGoalPresetPickerDismiss() = closeGoalPresetPicker()
+
+    private fun closeGoalPresetPicker() {
+        goalPresetJob?.cancel()
+        goalPresetJob = null
+        _uiState.update { it.copy(goalPresetPicker = null) }
+    }
+
+    private fun updateGoalPresetPicker(transform: (StudyingGoalPresetPicker) -> StudyingGoalPresetPicker) =
+        _uiState.update { it.copy(goalPresetPicker = it.goalPresetPicker?.let(transform)) }
 
     private fun observeTimer() {
         viewModelScope.launch {
@@ -524,6 +582,7 @@ class StudyingViewModel @Inject constructor(
         if (!StudyLog.isTooOldToSave(state.startedAt, System.currentTimeMillis())) return false
 
         sendServiceIntent(StudyingTimerService.ACTION_STOP)
+        closeGoalPresetPicker()
         _uiState.update {
             it.copy(
                 isStudying = false,
@@ -664,6 +723,7 @@ class StudyingViewModel @Inject constructor(
 
     /** 학습 목표 설정 다이얼로그 표출 여부 제어*/
     fun onGoalInputDialogChange(value: Boolean) {
+        closeGoalPresetPicker() // 불러오기 창은 입력 창 위에만 뜬다 (#895)
         if (!_uiState.value.isEditing) {
             if (value) {
                 val wasStudying = _uiState.value.isStudying
@@ -974,6 +1034,7 @@ class StudyingViewModel @Inject constructor(
         private const val GOAL_DRAFT_SAVE_DELAY_MS = 500L
         // 일시정지 후 "공부 중" 표시를 지우기까지 기다리는 시간 (#667)
         private const val STUDYING_USER_DELETE_DELAY_MS = 10_000L
+        private const val GOAL_PRESET_IN_OTHER_SLOT_MESSAGE = "이미 다른 칸에 있는 목표예요."
         private const val SAVE_PENDING_MESSAGE = "네트워크에 연결되면 학습 기록이 자동으로 저장돼요."
         private const val NOTIFICATION_DENIED_MESSAGE = "알림을 허용하면 다른 앱을 쓰는 중에도 학습 시간을 볼 수 있어요."
     }

@@ -4,17 +4,13 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -33,6 +28,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.a32b.plant.R
 import com.a32b.plant.domain.util.GoalPresetRule
+import com.a32b.plant.presentation.core.component.GoalDialogButton
 import com.a32b.plant.presentation.core.component.GoalTextField
 import com.a32b.plant.presentation.core.component.LoadingBox
 import com.a32b.plant.presentation.theme.PlantTheme
@@ -92,7 +88,7 @@ fun GoalPresetInputDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (isEditing) {
-                            DialogButton(
+                            GoalDialogButton(
                                 stringResource(R.string.common_delete),
                                 MaterialTheme.colorScheme.error.copy(0.3f),
                                 onDelete
@@ -100,12 +96,12 @@ fun GoalPresetInputDialog(
                         } else {
                             Spacer(Modifier.weight(1f))
                         }
-                        DialogButton(
+                        GoalDialogButton(
                             stringResource(R.string.common_save),
                             MaterialTheme.colorScheme.primary.copy(0.7f),
                             onSave
                         )
-                        DialogButton(
+                        GoalDialogButton(
                             stringResource(R.string.common_close),
                             MaterialTheme.colorScheme.surfaceVariant,
                             onClose
@@ -116,20 +112,6 @@ fun GoalPresetInputDialog(
             if (isSaving) LoadingBox(modifier = Modifier.matchParentSize().clip(DialogShape))
         }
     }
-}
-
-@Composable
-private fun RowScope.DialogButton(text: String, containerColor: Color, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
-    ) { Text(text, style = MaterialTheme.typography.titleSmall) }
 }
 
 @Preview(name = "추가")
