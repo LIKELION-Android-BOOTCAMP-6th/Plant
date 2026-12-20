@@ -58,7 +58,7 @@ class HomeBodyLayoutModeSwitchTest {
     // HomeBodyLayout이 다시 재진 횟수. 버그가 있으면 한 프레임 안에서 끝없이 늘어난다
     private var measureCount = 0
 
-    private fun setBody(initialHeight: Dp, initialFontScale: Float = 1f) {
+    private fun setBody(initialHeight: Dp, initialFontScale: Float = 1f, pots: List<Pot> = emptyList()) {
         bodyHeight = initialHeight
         fontScale = initialFontScale
         composeRule.setContent {
@@ -85,6 +85,7 @@ class HomeBodyLayoutModeSwitchTest {
                         ) { compact ->
                             MainPlantCard(
                                 displayPot = pot,
+                                studyingPots = pots,
                                 hasNoPot = false,
                                 todayStudyTime = "1시간 20분",
                                 levelUpProgress = 0.4f,
@@ -156,6 +157,23 @@ class HomeBodyLayoutModeSwitchTest {
     @Test
     fun 일반_간격_모드를_여러_번_오가도_멈추지_않음() {
         setBody(NORMAL_HEIGHT)
+        repeat(3) {
+            measureCount = 0
+            bodyHeight = COMPACT_HEIGHT
+            composeRule.waitForIdle()
+            assertMode(compact = true)
+
+            measureCount = 0
+            bodyHeight = NORMAL_HEIGHT
+            composeRule.waitForIdle()
+            assertMode(compact = false)
+        }
+    }
+
+    /** 양옆 화분과 위치 표시가 있는 카드도 같은지 (#956) */
+    @Test
+    fun 화분이_여러_개여도_일반_간격_모드를_오갈_때_멈추지_않음() {
+        setBody(NORMAL_HEIGHT, pots = List(3) { pot.copy(id = if (it == 0) pot.id else "pot-$it") })
         repeat(3) {
             measureCount = 0
             bodyHeight = COMPACT_HEIGHT
