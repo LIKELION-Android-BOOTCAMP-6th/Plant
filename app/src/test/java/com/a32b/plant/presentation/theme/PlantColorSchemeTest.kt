@@ -147,7 +147,7 @@ class PlantColorSchemeTest {
 
     @Test
     fun `강조 글자 tertiary는 다이얼로그·메뉴 배경 위에서 3 대 1 이상`() {
-        // 박스 개봉 창 개수·MAX(primaryContainer 위), 정렬 메뉴 선택 항목(surfaceContainer 위)
+        // 박스 개봉 창 개수(primaryContainer 위), 정렬 메뉴 선택 항목(surfaceContainer 위)
         // primary는 다크 414141 위에서 약 1.97:1이라 tertiary로 바꿈 — 같은 문제가 다시 생기지 않게 확인
         for ((mode, s) in schemes) {
             assertContrast("$mode tertiary on primaryContainer", s.tertiary, s.primaryContainer, 3.0)

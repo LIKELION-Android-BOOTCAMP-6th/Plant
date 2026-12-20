@@ -94,6 +94,7 @@ import com.a32b.plant.domain.type.StudyingSessionStatus
 import com.a32b.plant.domain.usecase.item.OpenBonusBoxUseCase
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
+import com.a32b.plant.presentation.core.component.StepButton
 import com.a32b.plant.presentation.core.component.getLogoImage
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.core.extension.showToast
@@ -111,6 +112,7 @@ import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 import com.a32b.plant.presentation.theme.deleteAccountButtonContentDark
 import com.a32b.plant.presentation.theme.homeItemLabel
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -1475,6 +1477,9 @@ private fun RecoveryDialog(
     )
 }
 
+// 재확인 창이 뜬 뒤 "예"를 무시하는 시간 (연타의 두 번째 터치를 거른다)
+internal const val BONUS_BOX_CONFIRM_GUARD_MILLIS = 300L
+
 @Composable
 fun BonusBoxOpenDialog(
     ownedCount: Int,
@@ -1484,6 +1489,7 @@ fun BonusBoxOpenDialog(
     onConfirm: (Int) -> Unit
 ) {
     var count by remember { mutableStateOf(1) }
+    var showConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(maxCount) {
         if (count > maxCount) {
@@ -1520,51 +1526,50 @@ fun BonusBoxOpenDialog(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
-                        onClick = { if (count > 1) count-- },
-                        enabled = count > 1 && !isOpening,
-                        modifier = Modifier.size(40.dp),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Text("-", style = MaterialTheme.typography.titleMedium)
-                    }
-
-                    Spacer(modifier = Modifier.width(20.dp))
-
-                    // 다크 다이얼로그 배경(primaryContainer 414141) 위 primary(627347)는 대비 약 1.97:1이라 진한 초록(tertiary) (#643)
-                    Text(
-                        text = "${count}개",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.tertiary
+                    // 1에서 한 번 누르면 최대 개수로 간다. 누르고 있을 때는 1에서 멈춘다 (#885)
+                    StepButton(
+                        text = "-",
+                        enabled = maxCount > 1 && !isOpening,
+                        onClick = { count = if (count > 1) count - 1 else maxCount },
+                        onHoldStep = { if (count > 1 && !showConfirm) count-- }
                     )
 
                     Spacer(modifier = Modifier.width(20.dp))
 
-                    OutlinedButton(
-                        onClick = { if (count < maxCount) count++ },
-                        enabled = count < maxCount && !isOpening,
-                        modifier = Modifier.size(40.dp),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Text("+", style = MaterialTheme.typography.titleMedium)
+                    Box(contentAlignment = Alignment.Center) {
+                        // 최대 개수의 자릿수만큼 폭을 잡아 두는 보이지 않는 글자.
+                        // 누르고 있는 동안 자릿수가 바뀌어도 버튼이 손가락 밑에서 움직이지 않게 한다 (#885)
+                        Text(
+                            text = "0".repeat(maxCount.toString().length) + "개",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.alpha(0f).clearAndSetSemantics {}
+                        )
+                        // 다크 다이얼로그 배경(primaryContainer 414141) 위 primary(627347)는 대비 약 1.97:1이라 진한 초록(tertiary) (#643)
+                        Text(
+                            text = "${count}개",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
                     }
-                }
 
-                TextButton(
-                    onClick = { count = maxCount },
-                    enabled = count < maxCount && !isOpening
-                ) {
-                    Text("전체 선택 (MAX)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary)
+                    Spacer(modifier = Modifier.width(20.dp))
+
+                    StepButton(
+                        text = "+",
+                        enabled = count < maxCount && !isOpening,
+                        onClick = { if (count < maxCount) count++ },
+                        onHoldStep = { if (count < maxCount && !showConfirm) count++ }
+                    )
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(count) },
+                onClick = { showConfirm = true },
                 enabled = !isOpening,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text(if (isOpening) "개봉 중..." else "${count}개 개봉하기", style = MaterialTheme.typography.titleMedium)
+                Text(if (isOpening) "개봉 중..." else "개봉하기", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
@@ -1574,6 +1579,29 @@ fun BonusBoxOpenDialog(
         },
         shape = RoundedCornerShape(24.dp)
     )
+
+    if (showConfirm) {
+        // 이 창의 "예"는 "개봉하기"와 자리가 겹친다 (글꼴이 클수록 많이). 연타의 두 번째 터치가
+        // 재확인을 지나쳐 바로 개봉하지 않도록 창이 뜬 직후의 "예"는 무시한다 (#885)
+        var canConfirm by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(BONUS_BOX_CONFIRM_GUARD_MILLIS)
+            canConfirm = true
+        }
+        ConfirmDialog(
+            text = "보너스 박스 ${count}개를 개봉할까요?",
+            onDismiss = { showConfirm = false },
+            onConfirm = {
+                // 창이 사라지기 전에 한 번 더 눌려도 개봉은 한 번만 요청한다
+                if (canConfirm && showConfirm) {
+                    showConfirm = false
+                    onConfirm(count)
+                }
+            },
+            // "개봉하기"를 연타하면 두 번째 터치가 이 창의 바깥에 닿아 바로 닫힐 수 있어 바깥 터치는 무시한다
+            dismissOnClickOutside = false
+        )
+    }
 }
 
 /**
