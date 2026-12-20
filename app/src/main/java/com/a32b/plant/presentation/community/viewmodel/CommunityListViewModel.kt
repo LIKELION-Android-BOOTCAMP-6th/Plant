@@ -491,7 +491,15 @@ class CommunityListViewModel @Inject constructor(
 
     // PullToRefresh 인디케이터 없이 백그라운드로 조용히 갱신 (화면 복귀 전용)
     private fun silentRefresh() {
-        if (_uiState.value.isRefreshing) return
+        val stateOnResume = _uiState.value
+        if (stateOnResume.isRefreshing) return
+        // 필터 변경 등으로 글을 비운 채 첫 페이지를 받는 중이면 조용히 갱신할 목록이 없다 → 첫 페이지 조회를 다시 시작한다 (#968).
+        // 아래의 조용한 갱신으로 이어지면 로딩 표시가 꺼져, 다시 받는 동안 "글 없음"이 보이고 실패해도 안내가 없다.
+        // 받던 조회를 그대로 기다리지 않는 이유: 나간 사이 쓴 글이 빠진 응답으로 동기화가 끝난 것으로 처리될 수 있다
+        if (stateOnResume.posts.isEmpty() && stateOnResume.isLoadingMore) {
+            loadInitial()
+            return
+        }
         loadJob?.cancel()
         loadMoreJob?.cancel()
         // loadMoreJob 취소 시 코루틴이 CancellationException으로 종료되어 onFailure가 실행되지 않음
