@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -194,51 +193,22 @@ private fun AttendanceBoard(
                 shape = RoundedCornerShape(20.dp)
             )
             .padding(horizontal = 16.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column {
-            Text(
-                text = "이번 달 출석판",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "${rewards.size}칸 중 ${checkedCount}칸 완료",
-                modifier = Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondary
-            )
-        }
-
-        LinearProgressIndicator(
-            progress = { checkedCount.toFloat() / rewards.size },
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp)),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            gapSize = 0.dp,
-            drawStopIndicator = {}
-        )
-
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            rewards.chunked(7).forEach { rowRewards ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    rowRewards.forEach { reward ->
-                        AttendanceRewardItem(
-                            reward = reward,
-                            isChecked = reward.day <= checkedCount,
-                            isNext = reward.day == checkedCount + 1,
-                            // weight(fill = false): 폭이 넉넉하면 지금처럼 SpaceBetween으로 벌어지고,
-                            // 좁으면(360dp 등) 7칸이 같은 폭으로 줄어 마지막 칸이 잘리지 않게 한다
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
+        rewards.chunked(7).forEach { rowRewards ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                rowRewards.forEach { reward ->
+                    AttendanceRewardItem(
+                        reward = reward,
+                        isChecked = reward.day <= checkedCount,
+                        isNext = reward.day == checkedCount + 1,
+                        // weight(fill = false): 폭이 넉넉하면 지금처럼 SpaceBetween으로 벌어지고,
+                        // 좁으면(360dp 등) 7칸이 같은 폭으로 줄어 마지막 칸이 잘리지 않게 한다
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
                 }
             }
         }
