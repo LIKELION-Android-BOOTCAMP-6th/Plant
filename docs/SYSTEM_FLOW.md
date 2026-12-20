@@ -282,7 +282,8 @@ SplashViewModel.checkAuthLogin()
 │                                                                  │
 │   응답(SUCCESS: 횟수·보상) → 출석판 갱신 + 보상 다이얼로그          │
 │   응답(ALREADY_CHECKED·MONTH_COMPLETED) → 버튼 완료 표시 + 토스트   │
-│   모든 응답의 서버 시각(serverTimeMs) → 이후 이 시각의 날짜 기준 (#882)│
+│   세 결과 모두 서버 시각(serverTimeMs) 포함 (#882)                  │
+│   → 이후 오늘 = 서버 시각 + 응답 뒤 흐른 시간                        │
 │   연결 끊김 / 20초 응답 없음 → 네트워크 안내,                       │
 │   출석판은 users 문서 구독 값으로 갱신                              │
 │                                                                  │

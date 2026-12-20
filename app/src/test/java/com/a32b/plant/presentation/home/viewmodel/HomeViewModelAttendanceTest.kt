@@ -49,7 +49,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** 기기 날짜가 틀려도 서버 결과대로 출석판을 표시하는지 확인한다 (#882). 서버의 오늘은 항상 2026-12-20 */
+/** 기기 날짜가 틀려도 서버 결과대로 출석판을 표시하는지 확인한다 (#882). 서버가 응답하는 시각은 항상 2026-12-20 12:00 */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelAttendanceTest {
 
@@ -200,6 +200,19 @@ class HomeViewModelAttendanceTest {
         env.viewModel.checkAttendance()
 
         assertTodayDone(env.state, count = 10)
+    }
+
+    @Test
+    fun 유저_문서가_아직_지난달_값이면_이미_출석한_응답에도_지난달_횟수를_보여주지_않는다() = runTest(dispatcher) {
+        // 첫 요청의 응답과 유저 문서 갱신을 모두 받지 못한 채 다시 누른 상황
+        val env = createEnv(SERVER_TODAY.atTime(12, 0), check(15, "2026-11-30"))
+        env.serverReturns(AttendanceDecision.AlreadyChecked)
+
+        env.viewModel.checkAttendance()
+        assertTodayDone(env.state, count = 0)
+        env.userDocumentUpdated(1, "2026-12-20")
+
+        assertTodayDone(env.state, count = 1)
     }
 
     @Test

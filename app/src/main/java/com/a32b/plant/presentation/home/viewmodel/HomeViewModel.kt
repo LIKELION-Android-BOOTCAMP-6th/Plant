@@ -618,11 +618,13 @@ class HomeViewModel @Inject constructor(
             }
 
             AttendanceDecision.AlreadyChecked -> {
-                // 오늘 출석했으므로 저장된 횟수가 이번 달 횟수다 (기기 날짜가 다음 달이라 0칸으로 보이던 것도 바로잡는다)
-                val savedCount = userRepository.currentUser.value?.monthCheck?.count
+                // 응답에는 횟수가 없어 저장된 출석 정보로 다시 계산한다 (기기 날짜가 다음 달이라 0칸으로 보이던 것도 바로잡는다)
+                // 유저 문서가 아직 갱신되지 않았으면 실제보다 적을 수 있고, 갱신되면 observeUserItem이 바로잡는다
+                val savedCount = userRepository.currentUser.value?.monthCheck
+                    ?.toAttendanceUiState(serverDateTracker.today())?.count
                 _attendanceUiState.update {
                     it.copy(
-                        count = (savedCount ?: it.count).coerceIn(0, MONTHLY_ATTENDANCE_LIMIT),
+                        count = savedCount ?: it.count,
                         buttonText = ATTENDANCE_TODAY_DONE_TEXT,
                         isAttendanceCompleted = true
                     )
