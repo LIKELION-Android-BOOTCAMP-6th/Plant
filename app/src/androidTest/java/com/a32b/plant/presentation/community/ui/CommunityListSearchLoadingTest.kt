@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -39,6 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.After
@@ -50,7 +52,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 다음 페이지를 불러오는 중에 검색할 때(#835), 검색 중에 필터를 바꿀 때(#966)의 로딩 표시·빈 목록 문구 확인
+ * 다음 페이지를 불러오는 중에 검색할 때(#835), 검색 중에 필터를 바꿀 때(#966),
+ * 필터 변경 조회 중에 화면을 나갔다 돌아올 때(#968)의 로딩 표시·빈 목록 문구 확인
  *
  * 페이지와 검색 응답을 gate로 붙잡아 느린 응답을 만들고, 로딩 표시 개수·위치와 페이지 요청 횟수를 본다.
  */
@@ -61,12 +64,13 @@ class CommunityListSearchLoadingTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val repository = GatedRepository()
+    private val postCreatedSignal = MutableSharedFlow<String>(extraBufferCapacity = 1)
     private val viewModel by lazy {
         CommunityListViewModel(
             repository = repository,
             postUpdateObserver = object : PostUpdateObserver {
                 override val event: Flow<PostUpdate> = emptyFlow()
-                override val postCreated: Flow<String> = emptyFlow()
+                override val postCreated: Flow<String> = postCreatedSignal
                 override val postDeleted: Flow<String> = emptyFlow()
             },
             observeBlockedUsersUseCase = ObserveBlockedUsersUseCase(
@@ -294,7 +298,139 @@ class CommunityListSearchLoadingTest {
         indicators().assertCountEquals(0)
     }
 
+    // ---------- 필터 변경 조회 중 화면 복귀 (#968) ----------
+
+    @Test
+    fun resumeWhileFilteredPagePendingReloadsFirstPageWithCenterIndicator() {
+        showScreen()
+        toggleSharedOnly()
+        waitForPageRequests(2)
+
+        leaveAndReturn(createPost = true)
+        waitForPageRequests(3)
+        waitForIndicatorDelay()
+        assertOneIndicatorAtCenter()
+        assertNoEmptyText()
+
+        repository.filteredPageGate.complete(Unit)
+        waitForText(title(0, 0))
+        waitForIndicatorDelay()
+        indicators().assertCountEquals(0)
+        assertEquals("첫 페이지를 더 부름", 3, repository.pageRequests.get())
+
+        // 로딩 상태가 남지 않아 끝까지 내리면 다음 페이지를 부른다
+        repository.nextPageGate.complete(Unit)
+        scrollToIndex(PAGE_SIZE - 1)
+        composeRule.waitUntil(WAIT_MS) { viewModel.uiState.value.posts.size == PAGE_SIZE * 2 }
+    }
+
+    @Test
+    fun failureAfterResumeClearsIndicatorAndShowsEmptyMessage() {
+        showScreen()
+        toggleSharedOnly()
+        waitForPageRequests(2)
+        leaveAndReturn(createPost = true)
+        waitForPageRequests(3)
+
+        failFilteredPage()
+        waitForText(EMPTY_LIST_TEXT)
+        waitForIndicatorDelay()
+        indicators().assertCountEquals(0)
+        // 안내 토스트는 loadInitial()의 실패 처리에서만 hasMore = false와 함께 보낸다 — 조용한 새로고침의 실패가 아님을 이 값으로 본다
+        assertFalse("첫 페이지 조회의 실패 처리가 아님", viewModel.uiState.value.hasMore)
+    }
+
+    @Test
+    fun resumeDuringSearchKeepsResultsAndClearingQueryShowsCenterIndicator() {
+        showScreen()
+        showSearchResultThenChangeFilter()
+        repository.searchGate.complete(Unit)
+        waitForText(FILTERED_RESULT)
+        waitForPageRequests(2)
+
+        leaveAndReturn(createPost = true)
+        waitForPageRequests(3)
+        waitForIndicatorDelay()
+        composeRule.onNodeWithText(FILTERED_RESULT).assertExists()
+        indicators().assertCountEquals(0)
+
+        clearQuery()
+        waitForIndicatorDelay()
+        assertOneIndicatorAtCenter()
+        assertNoEmptyText()
+
+        repository.filteredPageGate.complete(Unit)
+        waitForText(title(0, 0))
+        indicators().assertCountEquals(0)
+    }
+
+    @Test
+    fun resumeWithoutResyncConditionKeepsWaitingForPendingPage() {
+        showScreen()
+        toggleSharedOnly()
+        waitForPageRequests(2)
+
+        leaveAndReturn(createPost = false)
+        waitForIndicatorDelay()
+        assertOneIndicatorAtCenter()
+
+        repository.filteredPageGate.complete(Unit)
+        waitForText(title(0, 0))
+        assertEquals("첫 페이지를 다시 부름", 2, repository.pageRequests.get())
+    }
+
+    @Test
+    fun resumeDuringPullToRefreshDoesNotRestartRequest() {
+        showScreen()
+        toggleSharedOnly()
+        waitForPageRequests(2)
+        composeRule.runOnIdle { viewModel.refresh() }
+        waitForPageRequests(3)
+
+        leaveAndReturn(createPost = true)
+        assertTrue("새로고침이 취소됨", viewModel.uiState.value.isRefreshing)
+
+        repository.filteredPageGate.complete(Unit)
+        waitForText(title(0, 0))
+        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertEquals("새로고침 중에 첫 페이지를 또 부름", 3, repository.pageRequests.get())
+    }
+
+    @Test
+    fun resumeWithPostsRefreshesSilentlyWithoutIndicator() {
+        showScreen()
+        // 복귀 뒤 조회를 붙잡기 위해 공유글 필터로 받은 목록에서 시작한다
+        repository.filteredPageGate.complete(Unit)
+        toggleSharedOnly()
+        composeRule.waitUntil(WAIT_MS) { viewModel.uiState.value.posts.isNotEmpty() }
+        repository.filteredPageGate = CompletableDeferred()
+
+        leaveAndReturn(createPost = true)
+        waitForPageRequests(3)
+        waitForIndicatorDelay()
+        indicators().assertCountEquals(0)
+        composeRule.onNodeWithText(title(0, 0)).assertExists()
+        assertFalse("조용한 새로고침이 아님", viewModel.uiState.value.isLoadingMore)
+    }
+
     // ---------- 도우미 ----------
+
+    /** 화면을 나갔다(STOP) 돌아온다(RESUME). [createPost]면 나간 사이 새 글을 등록해, 복귀 때 다시 받는 조건을 만든다 */
+    private fun leaveAndReturn(createPost: Boolean) {
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        if (createPost) {
+            composeRule.activityRule.scenario.onActivity {
+                assertTrue("새 글 등록 신호를 보내지 못함", postCreatedSignal.tryEmit("new"))
+            }
+        }
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+    }
+
+    /** 요청은 다른 스레드에서 나가므로 [count]번이 될 때까지 기다린다 */
+    private fun waitForPageRequests(count: Int) {
+        composeRule.waitUntil(WAIT_MS) { repository.pageRequests.get() == count }
+    }
 
     /** 검색 결과를 띄운 뒤 "공유글만 보기"를 켜고, 새 필터의 첫 페이지와 검색 응답을 모두 기다리는 상태로 둔다 */
     private fun showSearchResultThenChangeFilter(
@@ -395,8 +531,11 @@ class CommunityListSearchLoadingTest {
      */
     private class GatedRepository : CommunityRepository by unused() {
         val nextPageGate = CompletableDeferred<Unit>()
-        val filteredPageGate = CompletableDeferred<Unit>()
         val pageRequests = AtomicInteger(0)
+
+        // 응답한 뒤 다음 조회를 다시 붙잡을 수 있게 바꿔 끼운다
+        @Volatile
+        var filteredPageGate = CompletableDeferred<Unit>()
 
         // 검색을 한 번 응답한 뒤 다음 검색을 다시 붙잡을 수 있게 바꿔 끼운다
         @Volatile
