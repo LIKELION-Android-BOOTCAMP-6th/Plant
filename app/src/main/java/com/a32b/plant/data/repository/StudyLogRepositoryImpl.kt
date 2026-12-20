@@ -4,8 +4,10 @@ import android.util.Log
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.datasource.StudyLogRemoteDataSource
 import com.a32b.plant.data.firestore.WriteResult
+import com.a32b.plant.data.firestore.alreadyAppliedResult
 import com.a32b.plant.data.firestore.awaitServerWrite
 import com.a32b.plant.data.firestore.isRuleRejection
+import com.a32b.plant.data.firestore.resolveRejectedWrite
 import com.a32b.plant.data.mapper.toDomain
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.SaveResult
@@ -85,17 +87,14 @@ class StudyLogRepositoryImpl @Inject constructor(
         error: Throwable
     ): Result<SaveResult> {
         Log.e("StudyLogRepositoryImpl", "학습 기록 삭제 거부", error)
-        if (!error.isRuleRejection()) return Result.Failure(mapToAppError(error))
-
-        return safeRunCatching {
-            remoteDataSource.existsStudyLogOnServer(uid, potId, logId)
-        }.fold(
-            onSuccess = { exists ->
-                if (exists) Result.Failure(AppError.Custom(DELETE_ERROR_MESSAGE))
-                else Result.Success(SaveResult.Saved)
-            },
-            onFailure = { e -> Result.Failure(mapToAppError(e)) }
-        )
+        return resolveRejectedWrite(
+            error = error,
+            isRuleRejection = error.isRuleRejection(),
+            toAppError = ::mapToAppError
+        ) {
+            val exists = remoteDataSource.existsStudyLogOnServer(uid, potId, logId)
+            alreadyAppliedResult(isStudyLogDeleteApplied(exists), DELETE_ERROR_MESSAGE)
+        }
     }
 
     private fun mapToAppError(throwable: Throwable): AppError {
@@ -118,5 +117,8 @@ class StudyLogRepositoryImpl @Inject constructor(
         /** 기록 삭제 제한 시간 — 학습 기록 저장(StudyingRepositoryImpl.SAVE_TIMEOUT)과 같은 5초 */
         private val DELETE_TIMEOUT = 5.seconds
         private const val DELETE_ERROR_MESSAGE = "학습 기록 삭제에 실패했어요. 다시 시도해주세요."
+
+        /** 삭제가 거부된 뒤, 서버에 기록이 없으면 먼저 도착한 같은 삭제가 반영된 것으로 본다 (#872) */
+        internal fun isStudyLogDeleteApplied(existsOnServer: Boolean): Boolean = !existsOnServer
     }
 }
