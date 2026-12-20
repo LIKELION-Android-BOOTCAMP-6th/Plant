@@ -4,6 +4,8 @@ import android.util.Log
 import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.error.toFunctionsAppError
+import com.a32b.plant.data.firestore.WriteResult
+import com.a32b.plant.data.firestore.awaitServerWrite
 import com.a32b.plant.data.mapper.toDomain
 import com.a32b.plant.data.mapper.toDto
 import com.a32b.plant.data.source.local.SettingsLocalDataSource
@@ -14,6 +16,7 @@ import com.a32b.plant.data.source.remote.user.UserRemoteDataSource
 import com.a32b.plant.di.qualifier.ApplicationScope
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.AttendanceDecision
+import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.model.UserSnapshot
 import com.a32b.plant.domain.repository.UserRepository
@@ -21,7 +24,6 @@ import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.session.SessionExpiredNotifier
 import com.a32b.plant.domain.session.SessionExpiredReason
 import com.google.firebase.FirebaseNetworkException
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CoroutineScope
@@ -37,15 +39,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
 
 private const val COMPLETE_FIRST_LOGIN_TIMEOUT_MS = 10_000L
 private const val UPDATE_PROFILE_TIMEOUT_MS = 10_000L
 private const val GET_USER_SERVER_TIMEOUT_MS = 2_000L
 private const val SESSION_TOKEN_WRITE_TIMEOUT_MS = 1_500L
+// 화분 쓰기(PotRepositoryImpl.WRITE_TIMEOUT)와 같은 5초
+private val LAST_SELECTED_POT_WRITE_TIMEOUT = 5.seconds
 
 // 출석 함수가 users 문서가 없을 때 보내는 details.reason (functions/index.js checkAttendance)
 private const val ATTENDANCE_USER_NOT_FOUND_REASON = "USER_NOT_FOUND"
@@ -56,7 +60,6 @@ class UserRepositoryImpl @Inject constructor(
     private val authRemoteDataSource: AuthRemoteDataSource,
     private val settingsLocalDataSource: SettingsLocalDataSource,
     private val sessionExpiredNotifier: SessionExpiredNotifier,
-    private val db: FirebaseFirestore,
     private val serverDateTracker: ServerDateTracker,
     @param:ApplicationScope private val scope: CoroutineScope
 ) : UserRepository {
@@ -197,11 +200,22 @@ class UserRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun updateLastSelectedPot(uid: String, potId: String) {
-        db.collection("users").document(uid)
-            .update("lastSelectedPotId", potId)
-            .await() // Firebase 확장 함수 사용
-    }
+    override suspend fun updateLastSelectedPot(uid: String, potId: String): Result<SaveResult> =
+        safeRunCatching {
+            // 오프라인이면 응답이 오지 않으므로 제한 시간만큼만 기다린다 (#627).
+            // 시간 초과(Pending)여도 쓰기는 대기열에 남아 연결되면 전송되므로, 같은 쓰기를 다시 보내지 않는다.
+            userRemoteDataSource.updateLastSelectedPot(uid, potId)
+                .awaitServerWrite(LAST_SELECTED_POT_WRITE_TIMEOUT)
+        }.fold(
+            onSuccess = { write ->
+                when (write) {
+                    WriteResult.Confirmed -> Result.Success(SaveResult.Saved)
+                    WriteResult.Pending -> Result.Success(SaveResult.Pending)
+                    is WriteResult.Rejected -> Result.Failure(handleError(write.error, "대표 화분 저장 거부"))
+                }
+            },
+            onFailure = { e -> Result.Failure(handleError(e, "대표 화분 저장 실패")) }
+        )
 
     override suspend fun getUser(uid: String): Result<User?> = safeRunCatching {
         userRemoteDataSource.getUser(uid)?.toDomain()

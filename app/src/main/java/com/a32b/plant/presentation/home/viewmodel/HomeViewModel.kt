@@ -542,12 +542,9 @@ class HomeViewModel @Inject constructor(
         saveLastPotJob?.cancel()
         saveLastPotJob = viewModelScope.launch {
             delay(1_000L)
-            safeRunCatching {
-                ensureCurrentUserUseCase { user ->
-                    userRepository.updateLastSelectedPot(user.uid, potId)
-                }
-            }.onFailure { e ->
-                Log.e("HomeViewModel", "대표 화분 저장 실패", e)
+            // 실패해도 화면은 selectedPotId로 선택한 화분을 유지하므로 결과를 따로 처리하지 않는다 (로그는 Repository가 남김)
+            ensureCurrentUserUseCase { user ->
+                userRepository.updateLastSelectedPot(user.uid, potId)
             }
         }
     }

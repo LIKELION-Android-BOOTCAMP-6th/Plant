@@ -1,6 +1,7 @@
 package com.a32b.plant.domain.repository
 
 import com.a32b.plant.domain.model.AttendanceDecision
+import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.model.UserSnapshot
 import com.a32b.plant.domain.result.Result
@@ -31,7 +32,12 @@ interface UserRepository {
      */
     fun takeExpiredSessionReason(): SessionExpiredReason?
 
-    suspend fun updateLastSelectedPot(uid: String, potId: String)
+    /**
+     * 대표 화분을 저장한다. 제한 시간 안에 서버 응답이 없으면(대부분 오프라인) [SaveResult.Pending]으로 성공 처리하며,
+     * 쓰기는 대기열에 남아 연결되면 전송된다 (#627). 제한 시간 안에 확인된 실패(서버 거부 등)는 로그를 남기고
+     * Result.Failure로 반환한다. Pending을 반환한 뒤의 거부는 호출한 쪽에 알리지 않는다.
+     */
+    suspend fun updateLastSelectedPot(uid: String, potId: String): Result<SaveResult>
 
     suspend fun getUser(uid: String): Result<User?>
     /** 서버 조회를 먼저 시도하고, 오프라인이거나 시간이 초과되면 로컬 캐시에서 읽는다. */

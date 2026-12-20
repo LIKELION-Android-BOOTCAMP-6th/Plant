@@ -4,6 +4,7 @@ import com.a32b.plant.data.model.AttendanceResultDto
 import com.a32b.plant.data.model.AttendanceRewardDto
 import com.a32b.plant.data.model.UserDto
 import com.a32b.plant.domain.util.NicknameRule
+import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -190,5 +191,9 @@ class UserRemoteDataSourceImpl @Inject constructor(
             .update("activeSessionToken", token)
             .await()
     }
+
+    override fun updateLastSelectedPot(uid: String, potId: String): Task<Void> =
+        db.collection("users").document(uid)
+            .update("lastSelectedPotId", potId)
 
 }
