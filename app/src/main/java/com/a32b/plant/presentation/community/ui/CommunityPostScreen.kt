@@ -302,8 +302,8 @@ internal fun StudyLogsHeader(isEditable: Boolean, onReload: () -> Unit, onRemove
         Text("공유 기록", style = MaterialTheme.typography.titleMedium)
         if (isEditable) {
             FlowRow(horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onReload) { Text("다시 불러오기", style = MaterialTheme.typography.titleSmall) }
-                TextButton(onClick = onRemove) { Text("불러오기 취소", style = MaterialTheme.typography.titleSmall) }
+                TextButton(onClick = onReload) { Text("다시 불러오기", style = MaterialTheme.typography.titleMedium) }
+                TextButton(onClick = onRemove) { Text("불러오기 취소", style = MaterialTheme.typography.titleMedium) }
             }
         }
     }

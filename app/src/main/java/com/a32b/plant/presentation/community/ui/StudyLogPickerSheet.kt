@@ -114,7 +114,7 @@ internal fun StudyLogPickerContent(
             TextButton(onClick = onDismiss) {
                 Text(
                     stringResource(R.string.common_close),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSecondary
                 )
             }
