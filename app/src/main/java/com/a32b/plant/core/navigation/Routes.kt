@@ -29,7 +29,8 @@ sealed interface Routes {
     // sessionId: 보상 지급 상태를 구독할 학습 기록 ID, isSavePending: 오프라인 등으로 서버 반영을 확인하지 못함 (#453)
     @Serializable data class StudyResult(val timestamp: String, val tag: String,val title: String, val log: List<String>, val completed: List<Boolean> = emptyList(), val time: Long, val potId: String, val level: String, val sessionId: String = "", val isSavePending: Boolean = false, val potType: String = PotType.DEFAULT_ID ) : Routes
 
-    @Serializable data class CommunityPost(val postId: String? = null, val potId: String? = null, val tagId: String? = null, val tagName: String? = null, val title: String? = null, val studyLogIds: List<String>? = emptyList()) : Routes
+    // postId: 글 수정. potId: 화분 상세의 "커뮤니티에 공유" — 이 화분이 선택된 채 공부 기록 선택부터 시작 (#894). 둘 다 없으면 새 글
+    @Serializable data class CommunityPost(val postId: String? = null, val potId: String? = null) : Routes
     @Serializable data class CommunityDetail(val postId: String) : Routes
     @Serializable data object PotList : Routes
 

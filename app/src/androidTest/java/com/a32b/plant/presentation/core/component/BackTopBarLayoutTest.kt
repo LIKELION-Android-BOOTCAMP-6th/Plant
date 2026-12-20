@@ -57,7 +57,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * BackTopBar를 쓰는 화면 11곳의 상단바가 좁은 화면·큰 글꼴에서도 겹치지 않고, TabTopBar와 같은 높이인지 확인 (#645)
+ * BackTopBar를 쓰는 화면 중 11곳의 상단바가 좁은 화면·큰 글꼴에서도 겹치지 않고, TabTopBar와 같은 높이인지 확인 (#645)
  * (제목 글자가 작은 공부 기록 상세는 TabTopBar보다 높지 않은지만 확인, #808)
  *
  * - 화면 폭은 requiredWidth로, 글꼴 배율은 LocalDensity의 fontScale로 바꾼다 (BottomBarLargeFontTest와 같은 방식)
@@ -74,7 +74,6 @@ class BackTopBarLayoutTest {
     private class Scenario(
         val name: String,
         val title: String,
-        val backDescription: String = "뒤로가기",
         // actions 안 요소를 찾는 방법 (merged 트리 기준: 버튼 하나가 노드 하나)
         val actionFinders: List<Finder> = emptyList(),
         // 글꼴 1.0(모든 폭)에서 제목이 말줄임 없이 다 보여야 하는지 (긴 화분 이름은 말줄임이 정상)
@@ -154,7 +153,7 @@ class BackTopBarLayoutTest {
     private fun assertNoOverlap(s: Scenario, width: Dp, fontScale: Float) {
         val label = "${s.name}, 폭 $width, 글꼴 $fontScale"
         val bar = composeRule.onNodeWithTag(BACK_BAR).getUnclippedBoundsInRoot()
-        val back = composeRule.onNodeWithContentDescription(s.backDescription).getUnclippedBoundsInRoot()
+        val back = composeRule.onNodeWithContentDescription("뒤로가기").getUnclippedBoundsInRoot()
         val title = titleBounds(s.title)
         val actions = s.actionFinders.map { node(it).getUnclippedBoundsInRoot() }
 
@@ -307,18 +306,6 @@ class BackTopBarLayoutTest {
         const val LONG_POT_TITLE = "[자격증] 정보처리기사실기대비하는새화분"
 
         @Composable
-        private fun StudyDetailActions(isShareMode: Boolean) {
-            // StudyPlanDetailScreen의 actions와 같은 구성: 더보기 메뉴(실제 컴포넌트), 공유 모드는 ✓만 (#808)
-            if (isShareMode) {
-                IconButton(onClick = {}) {
-                    Icon(painterResource(R.drawable.ic_check), "확인", modifier = Modifier.size(19.dp))
-                }
-            } else {
-                StudyPlanDetailMoreMenu(onEdit = {}, onShare = {}, onDelete = {})
-            }
-        }
-
-        @Composable
         private fun RowScope.ActivityActions(isSelectionMode: Boolean, selectedCount: Int = 99) {
             // CommunityActivityScreen의 actions와 같은 구성 (선택 모드: 가장 긴 문구 "북마크 취소" + "(n)" + 취소)
             if (isSelectionMode) {
@@ -378,27 +365,19 @@ class BackTopBarLayoutTest {
             },
             Scenario(
                 "공부 기록 상세", LONG_POT_TITLE,
-                actionFinders = listOf(Finder.Description("더보기")),
+                actionFinders = listOf(Finder.Description("자주 쓰는 목표"), Finder.Description("더보기")),
                 fitsAtDefault = false,
                 smallerTitle = true
             ) { m ->
                 BackTopBar(
                     title = LONG_POT_TITLE, onBack = {}, modifier = m,
                     titleStyle = MaterialTheme.typography.titleMedium
-                ) { StudyDetailActions(isShareMode = false) }
-            },
-            Scenario(
-                "공부 기록 상세 공유 모드", LONG_POT_TITLE, backDescription = "공유 취소",
-                actionFinders = listOf(Finder.Description("확인")),
-                fitsAtDefault = false,
-                smallerTitle = true
-            ) { m ->
-                BackTopBar(
-                    title = LONG_POT_TITLE, onBack = {}, modifier = m,
-                    titleStyle = MaterialTheme.typography.titleMedium,
-                    backIcon = painterResource(R.drawable.ic_study_result_close),
-                    backContentDescription = "공유 취소"
-                ) { StudyDetailActions(isShareMode = true) }
+                ) {
+                    IconButton(onClick = {}) {
+                        Icon(painterResource(R.drawable.ic_content_paste), "자주 쓰는 목표", modifier = Modifier.size(21.dp))
+                    }
+                    StudyPlanDetailMoreMenu(onEdit = {}, onShare = {}, onDelete = {})
+                }
             },
         )
     }

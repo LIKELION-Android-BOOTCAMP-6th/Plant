@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.a32b.plant.core.base.BaseViewModel
 import com.a32b.plant.domain.community.PostUpdate
 import com.a32b.plant.domain.community.PostUpdateNotifier
+import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.model.Tag
@@ -13,15 +14,21 @@ import com.a32b.plant.domain.model.TagCategory
 import com.a32b.plant.domain.network.NetworkMonitor
 import com.a32b.plant.domain.repository.CommunityRepository
 import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.result.getOrNull
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.usecase.community.CreatePostUseCase
 import com.a32b.plant.domain.service.PostCooldownManager
+import com.a32b.plant.domain.type.PotSortType
+import com.a32b.plant.domain.usecase.pot.GetPotListUseCase
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.domain.usecase.studyLog.GetSelectedStudyLogUseCase
+import com.a32b.plant.domain.usecase.studyLog.GetStudyLogsUseCase
+import com.a32b.plant.domain.util.sortedByType
 import com.a32b.plant.presentation.community.CommunityConstants
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,8 +47,16 @@ data class CommunityPostUiState(
     val content: String? = null,
     val extraContent: String? = null,
     val selected: Tag? = null,
+    // 불러온 공부 기록과 그 화분 (#894). 수정 화면에서는 potId 없이 글에 저장된 기록만 있다
     val potId: String? = null,
     val studyLogs: List<StudyLog>? = null,
+    // 기록을 불러올 때 화분 이름으로 자동으로 채운 제목. 제목이 이 값 그대로면 다른 화분을 불러올 때 새 이름으로 바꾼다
+    val autoTitle: String? = null,
+    // 기록을 불러와 제목을 채운 횟수 — 제목 입력란은 처음 값만 읽으므로 화면이 이 값으로 입력란을 다시 만든다
+    val titleRevision: Int = 0,
+    val isEditMode: Boolean = false,
+    // 공부 기록 불러오기 시트. null이면 닫힘
+    val picker: StudyLogPicker? = null,
     val isDismissDialogShow: Boolean = false,
     val isShared: Boolean = false,
     // 고를 수 있는 태그: 대분류 10개 (#893). Firestore Tags를 읽지 않는다
@@ -54,19 +69,29 @@ sealed class CommunityPostEvent{
     data class ShowToast(val message: String) : CommunityPostEvent()
     object NavigateBack : CommunityPostEvent()
 }
+
+internal const val NO_STUDY_LOG_SELECTED_MESSAGE = "공유할 기록을 선택해주세요."
+internal const val STUDY_LOG_RESTORE_FAILED_MESSAGE = "불러온 기록 중 찾을 수 없는 기록이 있어요."
+
 @HiltViewModel
 class CommunityPostViewModel @Inject constructor(
     private val repository: CommunityRepository,
     private val createPostUseCase: CreatePostUseCase,
     private val postCooldownManager: PostCooldownManager,
     private val ensureCurrentUserUseCase: EnsureCurrentUserUseCase,
+    private val getPotListUseCase: GetPotListUseCase,
+    private val getStudyLogsUseCase: GetStudyLogsUseCase,
     private val getSelectedStudyLogUseCase: GetSelectedStudyLogUseCase,
     private val postUpdateNotifier: PostUpdateNotifier,
     private val networkMonitor: NetworkMonitor,
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel() {
 
-    private val _uiState = MutableStateFlow(CommunityPostUiState())
+    // Routes.CommunityPost 인자
+    private var postId: String? = savedStateHandle["postId"]
+    private val initialPotId: String? = savedStateHandle["potId"]
+
+    private val _uiState = MutableStateFlow(initialUiState())
     val uiState = _uiState.asStateFlow()
 
     private val _eventChannel = Channel<CommunityPostEvent>(Channel.BUFFERED)
@@ -76,38 +101,39 @@ class CommunityPostViewModel @Inject constructor(
     val isOnline: StateFlow<Boolean> = networkMonitor.observeIsOnline()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), networkMonitor.isOnline())
 
-    private var postId: String? = savedStateHandle["postId"]
-    private val potId: String? = savedStateHandle["potId"]
-    private val title: String? = savedStateHandle["title"]
-    private val studyLogIds: List<String>? = savedStateHandle.get<Array<String>>("studyLogIds")?.toList()
-    private val tagId: String? = savedStateHandle["tagId"]
+    private var pickerPotsJob: Job? = null
+    private var pickerLogsJob: Job? = null
 
     init {
-        // 새 글이면 태그 시트를 펼쳐 둔다
-        _uiState.update { it.copy(isTagSheetShown = postId == null && potId == null) }
-        matchSelectedTag()
-        // 공유 모드(potId 존재): 학습 기록 로드 후 getStudyLog()에서 loaded()
-        onIsSharedChange()
+        val savedLogIds = savedStateHandle.get<ArrayList<String>>(KEY_LOG_IDS)
+        val savedPotId = savedStateHandle.get<String>(KEY_POT_ID)
         when {
             // 수정 모드: 기존 게시글 로드 후 getPost()에서 loaded()
             postId != null -> getPost(postId!!)
-            // 일반 신규 작성: 불러올 데이터가 없으므로 즉시 loaded()
-            potId == null -> loaded()
+            // 프로세스 복원: 불러왔던 기록을 다시 읽은 뒤 loaded()
+            savedLogIds != null && savedPotId != null -> restoreStudyLogs(savedPotId, savedLogIds)
+            else -> {
+                loaded()
+                // 화분 상세에서 왔으면 그 화분의 기록 선택부터. 이미 닫은 적이 있으면(프로세스 복원) 다시 열지 않는다
+                if (initialPotId != null && savedStateHandle.get<Boolean>(KEY_PICKER_CLOSED) != true) {
+                    openPicker(initialPotId)
+                }
+            }
         }
     }
+
+    private fun initialUiState(): CommunityPostUiState {
+        val state = CommunityPostUiState(isEditMode = postId != null).withDraft()
+        // 새 글이면 태그 시트를 펼쳐 둔다
+        return state.copy(isTagSheetShown = postId == null && state.selected == null)
+    }
+
     fun onIsTagSheetShownChange() {
         if (!_uiState.value.isShared) {
             _uiState.update { it.copy(isTagSheetShown = !_uiState.value.isTagSheetShown) }
         }
     }
-    /**
-     * 화분 학습 기록 공유: 화분의 태그로 글 태그를 정한다
-     * 대분류가 아닌 태그(이전되지 않은 예전 태그 등)면 "기타"로 (#893)
-     */
-    private fun matchSelectedTag(){
-        val idToMatch = tagId ?: return // tagId가 없으면 중단
-        _uiState.update { state -> state.copy(selected = TagCategory.of(idToMatch)) }
-    }
+
     // ✅ 기존 글을 불러오는 함수
     private fun getPost(postId: String) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -122,11 +148,11 @@ class CommunityPostViewModel @Inject constructor(
                         return@onSuccess
                     }
                     if (post.isShared?:false){
-                        _uiState.update { it.copy(isShared = true, postId = post.postId, title = post.title, studyLogs = post.studyLogs, selected = TagCategory.of(post.tag.id), extraContent = post.content) }
+                        _uiState.update { it.copy(isShared = true, postId = post.postId, title = post.title, studyLogs = post.studyLogs, selected = TagCategory.of(post.tag.id), extraContent = post.content).withDraft() }
                     }
                     else{
                         // 대분류가 아닌 태그(이전되지 않은 예전 글)는 "기타"로 선택해 둔다. 수정을 저장하면 글 태그도 "기타"가 된다 (#893)
-                        _uiState.update { it.copy( postId = post.postId,title = post.title, content = post.content, selected = TagCategory.of(post.tag.id)) }
+                        _uiState.update { it.copy( postId = post.postId,title = post.title, content = post.content, selected = TagCategory.of(post.tag.id)).withDraft() }
                     }
                     loaded() // BaseViewModel: 기존 글 로드 후 LoadableScreen 해제
                 }
@@ -138,43 +164,182 @@ class CommunityPostViewModel @Inject constructor(
         }
     }
 
-    // 모든 종료 경로에서 loaded() 호출 — 빠지면 공유 모드 진입 시 무한 로딩
-    private fun getStudyLog() {
-        val currentPotId = potId ?: return loaded()
-        val currentStudyLogIds = studyLogIds ?: return loaded()
-        //개별 학습 기록 공유 시
-        viewModelScope.launch(Dispatchers.IO) {
-            val user = when (val result = ensureCurrentUserUseCase()) {
-                is Result.Success -> result.data
-                is Result.Failure -> {
-                    loaded()
-                    return@launch // 세션 만료는 UseCase 내부에서 이미 알림
-                }
+    /** 불러왔던 기록을 다시 읽는다. 찾지 못한 기록(삭제·조회 실패)은 빼고, 하나도 남지 않으면 일반 글로 돌린다 */
+    private fun restoreStudyLogs(potId: String, logIds: List<String>) {
+        viewModelScope.launch {
+            val user = ensureCurrentUserUseCase().getOrNull()
+            if (user != null) { // 세션 만료는 UseCase 내부에서 이미 알림
+                val logs = logIds.mapNotNull { id -> getSelectedStudyLogUseCase(user.uid, potId, id) }
+                _uiState.update { it.copy(isShared = true, potId = potId, studyLogs = logs) }
+                if (logs.isEmpty()) detachStudyLogs()
+                if (logs.size < logIds.size) sendToast(STUDY_LOG_RESTORE_FAILED_MESSAGE)
             }
-            val logs = currentStudyLogIds.mapNotNull { id ->
-                getSelectedStudyLogUseCase(user.uid, currentPotId, id)
-            }
-            _uiState.update { it.copy(studyLogs = logs) }
-            loaded() // BaseViewModel: 학습 기록 로드 후 LoadableScreen 해제
+            loaded() // 모든 경로에서 호출 — 빠지면 무한 로딩
         }
     }
-    fun onTitleChange(title: String) = _uiState.update { it.copy(title = title) }
-    fun onContentChange(content: String) = _uiState.update { it.copy(content = content) }
-    fun onExtraContentChange(content: String) = _uiState.update { it.copy(extraContent = content) }
+
+    fun onTitleChange(title: String) = updateDraft { it.copy(title = title) }
+    fun onContentChange(content: String) = updateDraft { it.copy(content = content) }
+    fun onExtraContentChange(content: String) = updateDraft { it.copy(extraContent = content) }
 
     fun onSelectedTagChange(tag:Tag) {
         if (!_uiState.value.isShared) {
-            _uiState.update { it.copy(selected = tag, isTagSheetShown = false) }
+            updateDraft { it.copy(selected = tag, isTagSheetShown = false) }
         }
     }
     fun onIsDismissDialogShowChange() = _uiState.update { it.copy(isDismissDialogShow = !it.isDismissDialogShow) }
 
-    fun onIsSharedChange(){
-        potId?.let {
-            _uiState.update { it.copy(isShared = true) }
-            getStudyLog()
-            title?.let { onTitleChange(it) }
+    // ---- 공부 기록 불러오기 (#894) ----
+
+    fun onPickerOpen() = openPicker(potId = null)
+
+    /** [potId]를 넣으면 화분 목록을 받는 대로 그 화분의 기록 선택 단계로 넘어간다 (목록에 없으면 화분 선택부터) */
+    private fun openPicker(potId: String?) {
+        val state = _uiState.value
+        if (state.isEditMode || state.isSubmitting || state.picker != null) return
+        _uiState.update { it.copy(picker = StudyLogPicker()) }
+        pickerPotsJob = viewModelScope.launch {
+            val user = ensureCurrentUserUseCase().getOrNull()
+            if (user == null) { // 세션 만료는 UseCase 내부에서 이미 알림
+                closePicker()
+                return@launch
+            }
+            var requestedPotId = potId
+            getPotListUseCase(user.uid).collect { pots ->
+                // 최근에 만든 순, 공부 중인 화분 먼저 (sortedBy는 같은 값끼리 순서를 유지)
+                updatePicker { it.copy(pots = pots.sortedByType(PotSortType.DEFAULT).sortedBy(Pot::isCompleted)) }
+                val requested = pots.find { it.id == requestedPotId }
+                requestedPotId = null
+                if (requested != null) onPickerPotSelect(requested)
+            }
+            // 구독이 목록 없이 끝나면(조회 실패는 Repository가 로그만 남기고 끝냄) 로딩 대신 실패 안내
+            updatePicker { it.copy(isPotsFailed = it.pots == null) }
         }
+    }
+
+    fun onPickerPotSelect(pot: Pot) {
+        pickerLogsJob?.cancel()
+        updatePicker { it.copy(pot = pot, logs = null, logsErrorMessage = null, selectedLogIds = emptySet()) }
+        pickerLogsJob = viewModelScope.launch {
+            val user = ensureCurrentUserUseCase().getOrNull()
+            if (user == null) {
+                closePicker()
+                return@launch
+            }
+            getStudyLogsUseCase(user.uid, pot.id).collect { result ->
+                result
+                    .onSuccess { logs ->
+                        // 고르는 사이 지워진 기록은 선택에서도 뺀다
+                        val ids = logs.map { it.id }.toSet()
+                        updatePicker { it.copy(logs = logs, selectedLogIds = it.selectedLogIds intersect ids) }
+                    }
+                    .onFailure { e -> updatePicker { it.copy(logsErrorMessage = e.message) } }
+            }
+        }
+    }
+
+    fun onPickerBackToPots() {
+        pickerLogsJob?.cancel()
+        updatePicker { it.copy(pot = null, logs = null, logsErrorMessage = null, selectedLogIds = emptySet()) }
+    }
+
+    fun onPickerLogToggle(logId: String) = updatePicker {
+        it.copy(selectedLogIds = if (logId in it.selectedLogIds) it.selectedLogIds - logId else it.selectedLogIds + logId)
+    }
+
+    fun onPickerSelectAllChange(selected: Boolean) = updatePicker {
+        it.copy(selectedLogIds = if (selected) it.logs.orEmpty().map(StudyLog::id).toSet() else emptySet())
+    }
+
+    /** 시트만 닫는다. 글쓰기 화면은 열기 전 상태 그대로 */
+    fun onPickerDismiss() = closePicker()
+
+    fun onPickerConfirm() {
+        val picker = _uiState.value.picker ?: return
+        val pot = picker.pot ?: return
+        val logs = picker.logs.orEmpty().filter { it.id in picker.selectedLogIds }
+        if (logs.isEmpty()) {
+            sendToast(NO_STUDY_LOG_SELECTED_MESSAGE)
+            return
+        }
+        closePicker()
+        attachStudyLogs(pot, logs)
+    }
+
+    /**
+     * 공유 모드로 바꾼다. 이미 공유 모드면 기록과 태그를 새로 고른 것으로 바꾸고 추가 내용은 그대로 둔다
+     * - 태그: 화분의 태그로 바꾸고 잠근다. 대분류가 아닌 태그(이전되지 않은 예전 태그 등)면 "기타"로 (#893)
+     * - 제목: 비어 있거나 전에 자동으로 채운 그대로면 화분 이름으로
+     * - 본문: 추가 내용으로 옮긴다
+     */
+    private fun attachStudyLogs(pot: Pot, logs: List<StudyLog>) = updateDraft {
+        val fillsTitle = it.title.isBlank() || it.title == it.autoTitle
+        it.copy(
+            isShared = true,
+            potId = pot.id,
+            studyLogs = logs,
+            selected = TagCategory.of(pot.tagId),
+            isTagSheetShown = false,
+            title = if (fillsTitle) pot.name else it.title,
+            autoTitle = if (fillsTitle) pot.name else null,
+            titleRevision = if (fillsTitle) it.titleRevision + 1 else it.titleRevision,
+            extraContent = if (it.isShared) it.extraContent else it.content?.ifBlank { null },
+            content = null
+        )
+    }
+
+    /** 불러오기 취소 — 일반 글로 돌아간다. 태그는 잠금만 풀고 제목과 함께 그대로 둔다 */
+    fun onStudyLogsRemove() {
+        val state = _uiState.value
+        if (state.isEditMode || state.isSubmitting || !state.isShared) return
+        detachStudyLogs()
+    }
+
+    private fun detachStudyLogs() = updateDraft {
+        it.copy(isShared = false, potId = null, studyLogs = null, content = it.extraContent, extraContent = null)
+    }
+
+    private fun updatePicker(transform: (StudyLogPicker) -> StudyLogPicker) =
+        _uiState.update { it.copy(picker = it.picker?.let(transform)) }
+
+    private fun closePicker() {
+        savedStateHandle[KEY_PICKER_CLOSED] = true
+        _uiState.update { it.copy(picker = null) }
+        pickerLogsJob?.cancel()
+        pickerPotsJob?.cancel()
+    }
+
+    // ---- 작성 중인 내용 보관 ----
+
+    /**
+     * 작성 중인 내용을 바꾸고 SavedStateHandle에도 둔다 — 시스템이 백그라운드에서 앱 프로세스를 정리한 뒤 돌아와도 남는다
+     * 기록은 크기를 알 수 없어 id만 저장하고 [restoreStudyLogs]에서 다시 읽는다
+     */
+    private fun updateDraft(transform: (CommunityPostUiState) -> CommunityPostUiState) {
+        _uiState.update(transform)
+        val state = _uiState.value
+        savedStateHandle[KEY_HAS_DRAFT] = true
+        savedStateHandle[KEY_TITLE] = state.title
+        savedStateHandle[KEY_AUTO_TITLE] = state.autoTitle
+        savedStateHandle[KEY_CONTENT] = state.content
+        savedStateHandle[KEY_EXTRA_CONTENT] = state.extraContent
+        savedStateHandle[KEY_TAG_ID] = state.selected?.id
+        savedStateHandle[KEY_POT_ID] = state.potId
+        // 수정 화면의 기록은 글에서 다시 읽으므로 저장하지 않는다
+        savedStateHandle[KEY_LOG_IDS] =
+            if (state.isEditMode) null else state.studyLogs?.mapTo(ArrayList()) { it.id }
+    }
+
+    /** 저장해 둔 작성 내용이 있으면 덮어쓴다 (수정 화면은 기존 글을 읽은 뒤에 한 번 더 부른다) */
+    private fun CommunityPostUiState.withDraft(): CommunityPostUiState {
+        if (savedStateHandle.get<Boolean>(KEY_HAS_DRAFT) != true) return this
+        return copy(
+            title = savedStateHandle[KEY_TITLE] ?: title,
+            autoTitle = savedStateHandle[KEY_AUTO_TITLE],
+            content = savedStateHandle[KEY_CONTENT],
+            extraContent = savedStateHandle[KEY_EXTRA_CONTENT],
+            selected = savedStateHandle.get<String>(KEY_TAG_ID)?.let(TagCategory::of) ?: selected
+        )
     }
 
     fun savePost() {
@@ -271,5 +436,17 @@ class CommunityPostViewModel @Inject constructor(
 
     private fun sendToast(message: String) {
         viewModelScope.launch { _eventChannel.send(CommunityPostEvent.ShowToast(message)) }
+    }
+
+    private companion object {
+        const val KEY_HAS_DRAFT = "draftSaved"
+        const val KEY_TITLE = "draftTitle"
+        const val KEY_AUTO_TITLE = "draftAutoTitle"
+        const val KEY_CONTENT = "draftContent"
+        const val KEY_EXTRA_CONTENT = "draftExtraContent"
+        const val KEY_TAG_ID = "draftTagId"
+        const val KEY_POT_ID = "draftPotId"
+        const val KEY_LOG_IDS = "draftStudyLogIds"
+        const val KEY_PICKER_CLOSED = "studyLogPickerClosed"
     }
 }

@@ -36,7 +36,7 @@ Play Console > 스토어 등록정보 > **기본 스토어 등록정보**(한국
 | 화분 레벨업 Lv.0~Lv.6: 누적 학습 시간(1·5·15·30·70·150시간)을 채우고 아이템을 써서 직접 레벨업 | "화분 레벨업" | `domain/model/LevelUpCondition.kt`, `presentation/home/ui/LevelUpDialog.kt` |
 | 출석체크 (하루 한 번, 28칸 출석판, 정해진 날에 보상) | "출석체크", "출석할수록 보상이 자라나요" | `presentation/home/ui/AttendanceCheckDialog.kt`, `domain/model/AttendanceRewardTable.kt` |
 | 내 화분 (공부 중·기른 화분 탭, 정렬) | "내 화분", "공부 중", "기른 화분" | `presentation/pot/ui/PotListScreen.kt` |
-| 화분별 공부 기록, 기록 공유 | 홈 "공부 기록" 버튼, 화분 상세 더보기 메뉴의 "공유" | `HomeScreen.kt`, `presentation/studyPlanDetail/ui/StudyPlanDetailScreen.kt` |
+| 화분별 공부 기록, 기록 공유 | 홈 "공부 기록" 버튼, 화분 상세 더보기 메뉴의 "커뮤니티에 공유", 글쓰기의 "공부 기록 불러오기" | `HomeScreen.kt`, `presentation/studyPlanDetail/ui/StudyPlanDetailScreen.kt`, `presentation/community/ui/CommunityPostScreen.kt` |
 | 리포트: 달력, 일간(총·최고·최저 기록)·월간(총·하루 평균·최장 연속·날짜별 막대 그래프) | "일간", "월간", "날짜별 공부 시간" | `presentation/report/` |
 | 커뮤니티: 글쓰기, 공부 기록 공유 글, 검색·태그·공유글만 보기, 댓글·좋아요·북마크, 내 활동 | "공유글만 보기", "내 활동" | `presentation/community/ui/` |
 | 신고·차단, 신고 5건 이상이면 숨김 | "신고", "사용자 차단" | `CommunityDetailScreen.kt`, `domain/model/Post.kt` |

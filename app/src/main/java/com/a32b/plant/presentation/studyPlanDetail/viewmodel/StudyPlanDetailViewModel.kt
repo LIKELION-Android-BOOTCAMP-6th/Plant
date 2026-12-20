@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.core.base.BaseViewModel
-import androidx.navigation.NavController
 import androidx.navigation.toRoute
 import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.core.util.NETWORK_SLOW_MESSAGE
@@ -83,9 +82,6 @@ class StudyPlanDetailViewModel @Inject constructor(
     // 완료한 화분 다시 키우기 확인 다이얼로그 (#887)
     private val _isRestoreDialogShown = MutableStateFlow(false)
     val isRestoreDialogShown = _isRestoreDialogShown.asStateFlow()
-
-    private val _isShareMode = MutableStateFlow(false)
-    val isShareMode = _isShareMode.asStateFlow()
 
     // 기록 삭제·화분 삭제·완료·다시 키우기 중 여부 — 진행 중에는 다시 보내지 않고, 다이얼로그를 닫지 않으며 로딩 표시 (#455)
     private val _isWriting = MutableStateFlow(false)
@@ -329,39 +325,4 @@ class StudyPlanDetailViewModel @Inject constructor(
 
     private fun SaveResult.noticeOrNull(): String? =
         if (this == SaveResult.Pending) NETWORK_SLOW_MESSAGE else null
-
-    val isAllSelected: Boolean
-        get() = _studyLogs.value.isEmpty() && _studyLogs.value.all { it.isSelected }
-
-    fun onLogSelectionChanged(logId: String, isSelected: Boolean){
-        _studyLogs.value = _studyLogs.value.map {
-            if (it.id == logId) it.copy(isSelected = isSelected) else it
-        }
-    }
-
-    fun toggleAllSelection(selected: Boolean){
-        _studyLogs.value = _studyLogs.value.map { it.copy(isSelected = selected) }
-    }
-
-    fun setShareMode(show: Boolean){
-        _isShareMode.value = show
-        if (!show) toggleAllSelection(false)
-    }
-
-    fun navigateToCommunityShare(navController: NavController){
-        val selectedIds = _studyLogs.value.filter { it.isSelected }.map { it.id }
-        val pot = _potDetail.value ?: return
-
-        if (selectedIds.isNotEmpty()){
-            navController.navigate(
-                Routes.CommunityPost(
-                    potId = pot.id,
-                    tagId = pot.tagId,
-                    title = pot.name,
-                    studyLogIds = selectedIds
-                )
-            )
-            setShareMode(false)
-        }
-    }
 }

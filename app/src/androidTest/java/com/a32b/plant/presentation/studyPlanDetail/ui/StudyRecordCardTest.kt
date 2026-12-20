@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -33,7 +32,6 @@ import org.junit.runner.RunWith
  * - 1줄 제목, 2줄 "공부 시간 " + formatToDigitalClock 결과. 제목에 이미 날짜가 있어 2줄에 날짜를 다시 쓰지 않음
  * - 제목이 없으면 날짜가 제목 (날짜는 한 번만), createAt도 없으면 "-"
  * - 학습 내용은 2개까지, 넘치면 "외 N개"
- * - 공유 모드: 체크박스 표시, 휴지통 숨김
  * - 카드 배경: primaryContainer, 다크에서 배경(background)과 다른 색
  */
 @RunWith(AndroidJUnit4::class)
@@ -64,7 +62,6 @@ class StudyRecordCardTest {
 
     private fun setCard(
         log: StudyLog,
-        isShareMode: Boolean = false,
         darkTheme: Boolean = false,
         onCardClick: () -> Unit = {},
         onDeleteClick: () -> Unit = {}
@@ -73,8 +70,6 @@ class StudyRecordCardTest {
             PlantTheme(darkTheme = darkTheme) {
                 StudyRecordCard(
                     log = log,
-                    isShareMode = isShareMode,
-                    onSelectionChange = {},
                     onCardClick = onCardClick,
                     onDeleteClick = onDeleteClick
                 )
@@ -131,7 +126,7 @@ class StudyRecordCardTest {
     }
 
     @Test
-    fun normalMode_showsTrashWithoutCheckbox_andClicksWork() {
+    fun showsTrashWithoutCheckbox_andClicksWork() {
         var cardClicks = 0
         var deleteClicks = 0
         setCard(log(), onCardClick = { cardClicks++ }, onDeleteClick = { deleteClicks++ })
@@ -143,13 +138,6 @@ class StudyRecordCardTest {
 
         composeRule.onNodeWithText("영단어 외우기").performClick()
         assertEquals(1, cardClicks)
-    }
-
-    @Test
-    fun shareMode_showsCheckboxAndHidesTrash() {
-        setCard(log(), isShareMode = true)
-        composeRule.onAllNodes(isToggleable()).assertCountEquals(1)
-        composeRule.onAllNodesWithContentDescription("상세 공부 기록 삭제").assertCountEquals(0)
     }
 
     // 카드 왼쪽 안쪽 여백(16dp) 세로 가운데 픽셀 = 카드 배경색
