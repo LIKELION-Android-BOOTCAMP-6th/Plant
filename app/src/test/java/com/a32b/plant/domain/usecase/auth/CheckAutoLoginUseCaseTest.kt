@@ -25,8 +25,9 @@ import org.junit.Test
  * 유저 조회 결과(서버·캐시, 문서 없음, 닉네임 미설정)와 토큰 저장 결과에 따른 분기도 확인한다 (#619)
  */
 class CheckAutoLoginUseCaseTest {
-    private val auth = FakeAuthRepository()
-    private val users = FakeUserRepository()
+    private val callLog = mutableListOf<String>()
+    private val auth = FakeAuthRepository(callLog = callLog)
+    private val users = FakeUserRepository(callLog = callLog)
     private val useCase = CheckAutoLoginUseCase(auth, users, SignOutUseCase(auth, users))
 
     private val savedUser = User.create().copy(uid = "uid-1", isFirstLogin = false)
@@ -171,16 +172,18 @@ class CheckAutoLoginUseCaseTest {
         assertEquals("old-token", users.startedSessions.single().activeSessionToken)
     }
 
-    // 유저 문서가 없거나 닉네임 미설정이면 로그인 화면으로 보낸다. 로그아웃은 서버 응답일 때만 한다
+    // 유저 문서가 없거나 닉네임 미설정이면 로그인 화면으로 보낸다. 로그아웃은 서버 응답일 때만,
+    // 유저 구독을 먼저 끊고 한다 (#842)
     @Test
     fun missingOrUnfinishedUserIsNotLoggedInAndSignsOutOnlyForServerResponse() {
         for (user in listOf(null, savedUser.copy(isFirstLogin = true))) {
             for (isFromServer in listOf(true, false)) {
-                auth.signOutCalls = 0
+                callLog.clear()
                 users.getUserPreferringServerResult = { Result.Success(UserSnapshot(user, isFromServer)) }
 
                 assertEquals(Result.Success(AutoLoginResult.NotLoggedIn), check())
-                assertEquals("user=$user, isFromServer=$isFromServer", if (isFromServer) 1 else 0, auth.signOutCalls)
+                val expectedCalls = if (isFromServer) listOf("endUserSession", "signOut") else emptyList()
+                assertEquals("user=$user, isFromServer=$isFromServer", expectedCalls, callLog)
             }
         }
         assertTrue(users.sessionTokenUpdates.isEmpty())
