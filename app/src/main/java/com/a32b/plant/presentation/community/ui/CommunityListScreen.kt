@@ -261,8 +261,10 @@ fun CommunityListScreen(
                         }
                     },
                 ) { innerPadding ->
-                    // 필터 변경(loadInitial)으로 첫 페이지를 다시 불러오는 중 — 글을 비운 채 불러온다
-                    val isFilterReloading = uiState.hasLoadedOnce && uiState.isLoadingMore && uiState.posts.isEmpty()
+                    // 필터 변경(loadInitial)으로 첫 페이지를 다시 불러오는 중 — 글을 비운 채 불러온다.
+                    // 검색 중에는 세지 않는다 (#966) — 검색 결과가 먼저 오면 결과 위에 로딩 표시가 남는다
+                    val isFilterReloading = searchQuery.isBlank() &&
+                        uiState.hasLoadedOnce && uiState.isLoadingMore && uiState.posts.isEmpty()
                     // 검색어를 입력해 결과를 기다리는 중 (디바운스 포함). 결과는 입력 즉시 비워진다 (#827).
                     // 검색 중 필터를 바꿔 새 필터로 다시 검색하는 동안도 포함한다 — 결과는 바꾸는 즉시 비워진다 (#834)
                     val isSearchPending = searchQuery.isNotBlank() && uiState.isSearchLoading
@@ -273,8 +275,9 @@ fun CommunityListScreen(
                                 .padding(top = innerPadding.calculateTopPadding())
                                 .background(MaterialTheme.colorScheme.background)
                         ) {
-                            // 검색 결과를 기다리는 동안에는 빈 목록 문구를 띄우지 않는다 (#827). 필터 재조회 중은 isLoadingMore로 이미 걸러진다
-                            if (uiState.posts.isEmpty() && !uiState.isLoadingMore && !isSearchPending) {
+                            // 검색 중에는 페이지 목록(posts)이 비었는지 보지 않는다 (#966) — 첫 페이지 조회가 실패해도 검색 결과를 보여 준다.
+                            // 검색 결과를 기다리는 동안(#827)과 결과가 없을 때의 문구는 아래 분기에서 정한다
+                            if (searchQuery.isBlank() && uiState.posts.isEmpty() && !uiState.isLoadingMore) {
                                 EmptyStateView()
                             } else {
                                 if (filteredPosts.isEmpty() && !uiState.isWaitingForPage(searchQuery) && !isSearchPending) {

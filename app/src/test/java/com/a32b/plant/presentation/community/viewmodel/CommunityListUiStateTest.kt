@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 검색 중에는 페이지 목록의 "더 불러오기" 상태를 화면에 반영하지 않는지 확인한다 (#835) */
+/** 검색 중에는 페이지 목록의 "더 불러오기"(#835)·"필터 재조회"(#966) 상태를 화면에 반영하지 않는지 확인한다 */
 class CommunityListUiStateTest {
 
     private val loadingMore = CommunityListUiState(posts = listOf(post), hasMore = true, isLoadingMore = true)
@@ -33,11 +33,11 @@ class CommunityListUiStateTest {
     }
 
     @Test
-    fun `빈 목록 문구는 검색 중이면 다음 페이지를 기다리지 않고 필터 재조회는 기다린다`() {
+    fun `빈 목록 문구는 검색어가 없을 때만 다음 페이지와 필터 재조회를 기다린다`() {
         assertTrue(loadingMore.isWaitingForPage(""))
         assertFalse(loadingMore.isWaitingForPage("사과"))
         assertTrue(filterReloading.isWaitingForPage(""))
-        assertTrue(filterReloading.isWaitingForPage("사과"))
+        assertFalse(filterReloading.isWaitingForPage("사과"))
         assertFalse(loadingMore.copy(isLoadingMore = false).isWaitingForPage(""))
     }
 

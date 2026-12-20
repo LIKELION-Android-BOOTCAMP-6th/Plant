@@ -8,7 +8,7 @@ import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -20,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.a32b.plant.domain.community.PostUpdate
 import com.a32b.plant.domain.community.PostUpdateObserver
+import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostAuthor
 import com.a32b.plant.domain.model.PostPage
@@ -42,15 +43,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 다음 페이지를 불러오는 중에 검색할 때의 로딩 표시 확인 (#835)
+ * 다음 페이지를 불러오는 중에 검색할 때(#835), 검색 중에 필터를 바꿀 때(#966)의 로딩 표시·빈 목록 문구 확인
  *
- * 두 번째 페이지와 검색 응답을 gate로 붙잡아 느린 응답을 만들고, 로딩 표시 개수·위치와 페이지 요청 횟수를 본다.
+ * 페이지와 검색 응답을 gate로 붙잡아 느린 응답을 만들고, 로딩 표시 개수·위치와 페이지 요청 횟수를 본다.
  */
 @RunWith(AndroidJUnit4::class)
 class CommunityListSearchLoadingTest {
@@ -80,6 +82,7 @@ class CommunityListSearchLoadingTest {
     @After
     fun tearDown() {
         repository.nextPageGate.complete(Unit)
+        repository.filteredPageGate.complete(Unit)
         repository.searchGate.complete(Unit)
         viewModel.viewModelScope.cancel()
     }
@@ -103,11 +106,7 @@ class CommunityListSearchLoadingTest {
         indicators().assertCountEquals(0)
 
         composeRule.mainClock.advanceTimeBy(INLINE_LOADING_SHOW_DELAY_MS * 2)
-        indicators().assertCountEquals(1)
-        val screen = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val indicator = indicatorBounds()
-        assertEquals("가로 가운데가 아님", screen.center.x, indicator.center.x, 2f)
-        assertTrue("목록 맨 위에 보임: $indicator / 화면 $screen", indicator.center.y > screen.height * 0.4f)
+        assertOneIndicatorAtCenter()
         assertTrue("다음 페이지를 불러오는 중이 아님", viewModel.uiState.value.isLoadingMore)
     }
 
@@ -157,6 +156,8 @@ class CommunityListSearchLoadingTest {
         composeRule.waitUntil(WAIT_MS) { viewModel.uiState.value.posts.size == PAGE_SIZE * 2 }
         composeRule.waitForIdle()
         indicators().assertCountEquals(0)
+        // 요청 횟수는 다른 스레드에서 늘어나므로, 요청을 시작하지 않았는지도 함께 본다
+        assertFalse("받자마자 다음 페이지를 또 부름", viewModel.uiState.value.isLoadingMore)
         assertEquals("받자마자 다음 페이지를 또 부름", 2, repository.pageRequests.get())
 
         // 하단 감지가 살아 있어 세 번째 페이지도 부른다
@@ -175,18 +176,171 @@ class CommunityListSearchLoadingTest {
         repository.nextPageGate.complete(Unit)
         composeRule.waitUntil(WAIT_MS) { viewModel.uiState.value.posts.size == PAGE_SIZE * 2 }
         composeRule.waitForIdle()
+        assertFalse("검색 중에 다음 페이지를 부름", viewModel.uiState.value.isLoadingMore)
         assertEquals("검색 중에 다음 페이지를 부름", 2, repository.pageRequests.get())
 
         clearQuery()
         waitForText(title(0, 0))
         composeRule.waitForIdle()
+        assertFalse("검색어를 지우자마자 다음 페이지를 부름", viewModel.uiState.value.isLoadingMore)
         assertEquals("검색어를 지우자마자 다음 페이지를 부름", 2, repository.pageRequests.get())
 
         scrollToIndex(PAGE_SIZE * 2 - 1)
         composeRule.waitUntil(WAIT_MS) { repository.pageRequests.get() == 3 }
     }
 
+    // ---------- 검색 중 필터 변경 (#966) ----------
+
+    @Test
+    fun filterChangeDuringSearchShowsOneCenterIndicatorWhileBothPending() {
+        showScreen()
+        showSearchResultThenChangeFilter()
+
+        waitForIndicatorDelay()
+        assertOneIndicatorAtCenter()
+        assertNoEmptyText()
+        assertTrue("첫 페이지를 기다리는 중이 아님", viewModel.uiState.value.isLoadingMore)
+        assertTrue("검색 결과를 기다리는 중이 아님", viewModel.uiState.value.isSearchLoading)
+    }
+
+    @Test
+    fun searchResultsArrivingBeforeFilteredPageShowWithoutIndicator() {
+        showScreen()
+        showSearchResultThenChangeFilter()
+
+        repository.searchGate.complete(Unit)
+        waitForText(FILTERED_RESULT)
+
+        waitForIndicatorDelay()
+        indicators().assertCountEquals(0)
+        assertTrue("첫 페이지를 기다리는 중이 아님", viewModel.uiState.value.isLoadingMore)
+    }
+
+    @Test
+    fun emptySearchResultArrivingBeforeFilteredPageShowsMessageWithoutIndicator() {
+        showScreen()
+        showSearchResultThenChangeFilter(filteredResults = emptyList())
+
+        repository.searchGate.complete(Unit)
+        waitForText(NO_RESULT_TEXT)
+
+        waitForIndicatorDelay()
+        indicators().assertCountEquals(0)
+        assertTrue("첫 페이지를 기다리는 중이 아님", viewModel.uiState.value.isLoadingMore)
+    }
+
+    @Test
+    fun filteredPageArrivingBeforeSearchResultsKeepsCenterIndicator() {
+        showScreen()
+        showSearchResultThenChangeFilter()
+
+        repository.filteredPageGate.complete(Unit)
+        composeRule.waitUntil(WAIT_MS) { viewModel.uiState.value.posts.isNotEmpty() }
+        waitForIndicatorDelay()
+        assertOneIndicatorAtCenter()
+        assertNoEmptyText()
+
+        repository.searchGate.complete(Unit)
+        waitForText(FILTERED_RESULT)
+        waitForIndicatorDelay()
+        indicators().assertCountEquals(0)
+    }
+
+    @Test
+    fun searchResultsShowWhenFilteredPageFailsAndClearingQueryShowsEmptyMessage() {
+        showScreen()
+        showSearchResultThenChangeFilter()
+
+        failFilteredPage()
+        repository.searchGate.complete(Unit)
+        waitForText(FILTERED_RESULT)
+        assertNoEmptyText()
+        indicators().assertCountEquals(0)
+
+        clearQuery()
+        waitForText(EMPTY_LIST_TEXT)
+        waitForIndicatorDelay()
+        indicators().assertCountEquals(0)
+    }
+
+    @Test
+    fun clearingQueryWhileFilteredPagePendingShowsCenterIndicator() {
+        showScreen()
+        showSearchResultThenChangeFilter()
+        repository.searchGate.complete(Unit)
+        waitForText(FILTERED_RESULT)
+
+        clearQuery()
+        waitForIndicatorDelay()
+        assertOneIndicatorAtCenter()
+        assertNoEmptyText()
+
+        repository.filteredPageGate.complete(Unit)
+        waitForText(title(0, 0))
+        indicators().assertCountEquals(0)
+    }
+
+    @Test
+    fun filterChangeWithoutQueryShowsCenterIndicatorThenList() {
+        showScreen()
+        toggleSharedOnly()
+
+        waitForIndicatorDelay()
+        assertOneIndicatorAtCenter()
+        assertNoEmptyText()
+
+        repository.filteredPageGate.complete(Unit)
+        waitForText(title(0, 0))
+        indicators().assertCountEquals(0)
+    }
+
     // ---------- 도우미 ----------
+
+    /** 검색 결과를 띄운 뒤 "공유글만 보기"를 켜고, 새 필터의 첫 페이지와 검색 응답을 모두 기다리는 상태로 둔다 */
+    private fun showSearchResultThenChangeFilter(
+        filteredResults: List<Post> = listOf(post("s2", FILTERED_RESULT))
+    ) {
+        repository.searchResults = listOf(post("s1", "사과 하나"))
+        repository.searchGate.complete(Unit)
+        search("사과")
+        waitForText("사과 하나")
+
+        repository.searchResults = filteredResults
+        repository.searchGate = CompletableDeferred()
+        toggleSharedOnly()
+        composeRule.onNodeWithText("사과 하나").assertDoesNotExist()
+    }
+
+    private fun toggleSharedOnly() {
+        composeRule.onNodeWithText("공유글만 보기").performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun failFilteredPage() {
+        repository.filteredPageFails = true
+        repository.filteredPageGate.complete(Unit)
+        composeRule.waitUntil(WAIT_MS) { !viewModel.uiState.value.isLoadingMore }
+        assertTrue("첫 페이지 조회가 실패하지 않음", viewModel.uiState.value.posts.isEmpty())
+    }
+
+    /** 가운데 표시는 300ms 뒤에 보이므로, 표시가 있는지·없는지 보기 전에 그 시간을 넘긴다 */
+    private fun waitForIndicatorDelay() {
+        composeRule.mainClock.advanceTimeBy(INLINE_LOADING_SHOW_DELAY_MS * 2)
+        composeRule.waitForIdle()
+    }
+
+    private fun assertNoEmptyText() {
+        composeRule.onNodeWithText(EMPTY_LIST_TEXT).assertDoesNotExist()
+        composeRule.onNodeWithText(NO_RESULT_TEXT).assertDoesNotExist()
+    }
+
+    private fun assertOneIndicatorAtCenter() {
+        indicators().assertCountEquals(1)
+        val screen = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val indicator = indicatorBounds()
+        assertEquals("가로 가운데가 아님", screen.center.x, indicator.center.x, 2f)
+        assertTrue("목록 맨 위에 보임: $indicator / 화면 $screen", indicator.center.y > screen.height * 0.4f)
+    }
 
     private fun showScreen() {
         composeRule.setContent {
@@ -235,11 +389,21 @@ class CommunityListSearchLoadingTest {
         assertTrue("하단 표시가 마지막 글 아래가 아님", indicatorBounds().top >= lastPost.bottom)
     }
 
-    /** 첫 페이지는 바로, 두 번째 페이지부터는 [nextPageGate], 검색은 [searchGate]가 열린 뒤 응답한다 */
+    /**
+     * 첫 페이지는 바로, 두 번째 페이지부터는 [nextPageGate], 검색은 [searchGate]가 열린 뒤 응답한다.
+     * "공유글만 보기"를 켠 첫 페이지는 [filteredPageGate]가 열린 뒤 응답하고, [filteredPageFails]면 실패한다
+     */
     private class GatedRepository : CommunityRepository by unused() {
         val nextPageGate = CompletableDeferred<Unit>()
-        val searchGate = CompletableDeferred<Unit>()
+        val filteredPageGate = CompletableDeferred<Unit>()
         val pageRequests = AtomicInteger(0)
+
+        // 검색을 한 번 응답한 뒤 다음 검색을 다시 붙잡을 수 있게 바꿔 끼운다
+        @Volatile
+        var searchGate = CompletableDeferred<Unit>()
+
+        @Volatile
+        var filteredPageFails = false
 
         @Volatile
         var searchResults: List<Post> = emptyList()
@@ -253,6 +417,10 @@ class CommunityListSearchLoadingTest {
             pageRequests.incrementAndGet()
             val page = (cursor ?: 0L).toInt()
             if (page > 0) nextPageGate.await()
+            if (page == 0 && sharedOnly) {
+                filteredPageGate.await()
+                if (filteredPageFails) return Result.Failure(AppError.Network())
+            }
             val items = List(PAGE_SIZE) { post("p$page-$it", title(page, it)) }
             return Result.Success(PostPage(items = items, nextCursor = page + 1L, hasMore = true))
         }
@@ -267,6 +435,8 @@ class CommunityListSearchLoadingTest {
         const val PAGE_SIZE = 20
         const val WAIT_MS = 5_000L
         const val NO_RESULT_TEXT = "검색어에 해당하는 게시글이 없어요"
+        const val EMPTY_LIST_TEXT = "찾으시는 게시글이 없어요"
+        const val FILTERED_RESULT = "사과 공유글"
 
         fun title(page: Int, index: Int) = "글 $page-$index"
 

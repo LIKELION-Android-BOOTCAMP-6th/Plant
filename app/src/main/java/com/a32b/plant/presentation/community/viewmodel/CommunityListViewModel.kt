@@ -57,10 +57,10 @@ data class CommunityListUiState(
         searchQuery.isBlank() && hasMore && isLoadingMore && posts.isNotEmpty()
 
     // 페이지를 불러오는 중이라 목록이 비어 있어도 빈 목록 문구를 미루는지.
-    // 검색 중에는 다음 페이지를 기다리지 않는다 (#835) — 기다리면 결과가 없을 때 그동안 아무것도 보이지 않는다.
-    // 글을 비우고 첫 페이지부터 다시 불러오는 중(필터 변경)에는 검색 중에도 미룬다
+    // 검색 중에는 다음 페이지(#835)도, 필터 변경으로 다시 불러오는 첫 페이지(#966)도 기다리지 않는다
+    // — 기다리면 결과가 없을 때 그동안 아무것도 보이지 않는다
     fun isWaitingForPage(searchQuery: String): Boolean =
-        isLoadingMore && (searchQuery.isBlank() || posts.isEmpty())
+        searchQuery.isBlank() && isLoadingMore
 }
 
 sealed class CommunityListEvent {
