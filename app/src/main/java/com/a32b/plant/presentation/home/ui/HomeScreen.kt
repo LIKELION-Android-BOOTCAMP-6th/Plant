@@ -1581,7 +1581,7 @@ fun BonusBoxOpenDialog(
     )
 
     if (showConfirm) {
-        // 이 창의 "예"는 "개봉하기"와 자리가 겹친다 (글꼴이 클수록 많이). 연타의 두 번째 터치가
+        // 이 창의 "예"는 "개봉하기"와 자리가 겹칠 수 있다. 연타의 두 번째 터치가
         // 재확인을 지나쳐 바로 개봉하지 않도록 창이 뜬 직후의 "예"는 무시한다 (#885)
         var canConfirm by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {

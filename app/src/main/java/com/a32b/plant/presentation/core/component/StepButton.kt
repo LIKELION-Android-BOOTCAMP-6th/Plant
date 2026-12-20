@@ -60,7 +60,7 @@ fun StepButton(
                 }
                 // 클릭 없이 끝났으므로 여기서 푼다. 남겨 두면 누름 없이 오는 TalkBack 클릭이 한 번 무시된다
                 is PressInteraction.Cancel -> isHeld = false
-                // 반복만 멈춘다. isHeld는 이어서 오는 클릭을 무시한 뒤 onClick에서 푼다
+                // 반복만 멈춘다. isHeld는 손을 뗄 때 오는 클릭을 무시하는 데 쓰므로 여기서 풀지 않는다
                 is PressInteraction.Release -> Unit
             }
         }
