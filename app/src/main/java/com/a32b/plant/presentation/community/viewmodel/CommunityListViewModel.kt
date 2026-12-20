@@ -101,11 +101,19 @@ class CommunityListViewModel @Inject constructor(
     private val recentLocalPatches = mutableMapOf<String, Long>()
     // 마지막으로 서버와 완전히 동기화된(= posts를 서버 응답으로 통째로 교체한) 시각
     private var lastSyncedAt = 0L
-    // 마지막 동기화 이후 상세·글 수정·내 활동 화면에서의 상호작용(PostUpdate)이나 새 글 등록·글 삭제가 있었는지 — 없으면 ON_RESUME 시 불필요한 재조회를 생략
-    private var hasPendingInteractionSinceLastSync = false
-    // 마지막 동기화 이후 새 글을 등록했는지 — silentRefresh()가 성공하면 맨 위로 스크롤해 새 글을 보여 준다 (#669).
+    // 상세·글 수정·내 활동 화면에서의 상호작용(PostUpdate)이나 새 글 등록·글 삭제가 올 때마다 1씩 올리는 번호 (#971).
+    // 조회는 시작할 때의 번호를 기억했다가 성공하면 그 번호까지만 반영된 것으로 둔다(syncedChangeVersion) — 조회 중에 온 변경은
+    // 응답에 빠졌을 수 있어 남기고, 조회가 실패하거나 취소되면 번호가 그대로라 다음 복귀 때 다시 조회한다
+    private var changeVersion = 0L
+    private var syncedChangeVersion = 0L
+    // 마지막으로 새 글을 등록한 변경의 번호 — 아직 반영되지 않았으면 silentRefresh()가 성공한 뒤 맨 위로 스크롤해 새 글을 보여 준다 (#669).
     // 목록은 postId를 key로 스크롤 위치를 유지하므로, 스크롤하지 않으면 새 글이 기존 첫 글 위(화면 밖)에 들어간다
-    private var hasCreatedPostSinceLastSync = false
+    private var lastCreatedChangeVersion = 0L
+    // 조용한 새로고침과 그 시작 번호 — 진행 중에 다시 복귀했을 때, 시작한 뒤 변경이 없었으면 같은 조회를 다시 시작하지 않는 데 사용
+    private var silentRefreshJob: Job? = null
+    private var silentRefreshChangeVersion = 0L
+    // 지금 필터의 첫 페이지를 받은 적이 있는지 (#971) — "원래 글이 없음"(true)과 "받지 못해 비어 있음"(false)을 구분한다
+    private var hasLoadedCurrentFilter = false
 
     companion object {
         private const val PAGE_SIZE = CommunityConstants.POST_PAGE_SIZE
@@ -161,7 +169,7 @@ class CommunityListViewModel @Inject constructor(
         viewModelScope.launch {
             postUpdateObserver.postDeleted.collect { postId ->
                 recentLocalPatches.remove(postId)
-                hasPendingInteractionSinceLastSync = true
+                changeVersion++
                 _uiState.update { state ->
                     state.copy(
                         posts = state.posts.filterNot { it.postId == postId },
@@ -176,8 +184,8 @@ class CommunityListViewModel @Inject constructor(
     private fun observePostCreated() {
         viewModelScope.launch {
             postUpdateObserver.postCreated.collect {
-                hasPendingInteractionSinceLastSync = true
-                hasCreatedPostSinceLastSync = true
+                changeVersion++
+                lastCreatedChangeVersion = changeVersion
             }
         }
     }
@@ -190,7 +198,7 @@ class CommunityListViewModel @Inject constructor(
                 recentLocalPatches[update.postId] = now
                 // 만료된 기록 정리 — map이 무한정 커지는 것 방지
                 recentLocalPatches.entries.removeAll { now - it.value >= LOCAL_PATCH_PROTECTION_WINDOW_MS }
-                hasPendingInteractionSinceLastSync = true
+                changeVersion++
 
                 _uiState.update { state ->
                     state.copy(
@@ -220,10 +228,19 @@ class CommunityListViewModel @Inject constructor(
         }
     }
 
+    // 첫 페이지부터 받은 응답으로 목록을 바꿀 때 호출. [version]은 그 조회를 시작할 때의 changeVersion
+    private fun markSynced(version: Long) {
+        lastSyncedAt = System.currentTimeMillis()
+        syncedChangeVersion = version
+        hasLoadedCurrentFilter = true
+    }
+
     // 필터 상태 기반으로 첫 페이지부터 새로 가져온다
     private fun loadInitial() {
         loadJob?.cancel()
         loadMoreJob?.cancel()
+        hasLoadedCurrentFilter = false
+        val changeVersionAtStart = changeVersion
         // 코루틴을 띄우기 전에 바꾼다 (#660) — 그 사이에 loadMore()가 예전 상태로 시작해 첫 페이지를 두 번 붙이지 않게 하고,
         // 위에서 취소한 refresh()가 isRefreshing = true를 남기지 않게 함께 되돌린다
         _uiState.update {
@@ -246,9 +263,7 @@ class CommunityListViewModel @Inject constructor(
 
             pageResult.onSuccess { page ->
                 Log.d("CommunityListVM", "loadInitial 성공: ${page.items.size}개 로드, hasMore=${page.hasMore}, nextCursor=${page.nextCursor}")
-                lastSyncedAt = System.currentTimeMillis()
-                hasPendingInteractionSinceLastSync = false
-                hasCreatedPostSinceLastSync = false
+                markSynced(changeVersionAtStart)
                 _uiState.update {
                     it.copy(
                         posts = page.items,
@@ -326,6 +341,7 @@ class CommunityListViewModel @Inject constructor(
         if (!started) return
         loadJob?.cancel()
         loadMoreJob?.cancel()
+        val changeVersionAtStart = changeVersion
         loadJob = viewModelScope.launch(Dispatchers.IO) {
             Log.d("CommunityListVM", "refresh 시작")
             val state = _uiState.value
@@ -340,9 +356,7 @@ class CommunityListViewModel @Inject constructor(
             } ?: Result.Failure(AppError.Network())
 
             pageResult.onSuccess { page ->
-                lastSyncedAt = System.currentTimeMillis()
-                hasPendingInteractionSinceLastSync = false
-                hasCreatedPostSinceLastSync = false  // 아래 ScrollToTop으로 새 글도 함께 보인다
+                markSynced(changeVersionAtStart)
                 // suppressLoadMore=true 먼저 세팅 → recomposition 타이밍에 loadMore 끼어들기 원천 차단
                 _uiState.update {
                     it.copy(
@@ -481,10 +495,16 @@ class CommunityListViewModel @Inject constructor(
     // 화면 복귀(Resume) 시 호출 — 초기 로딩 전에는 무시
     // 마지막 동기화 이후 상호작용이 없었다면(= 상세·글 수정·내 활동 화면에서 아무것도 바뀌지 않았고 새 글 등록·글 삭제도 없었다면) 불필요한 재조회를 생략.
     // 단, 다른 사용자의 변경사항을 영원히 놓치지 않도록 일정 주기(BACKGROUND_RESYNC_INTERVAL_MS)마다는 강제로 재동기화
+    // 첫 페이지를 받지 못한 채 끝났으면(실패) 위 조건과 관계없이 다시 받는다 (#971) — 그대로 두면 글이 있어도 "글 없음"이 남는다
     fun refreshOnResume() {
-        if (!_uiState.value.hasLoadedOnce) return
+        val state = _uiState.value
+        if (!state.hasLoadedOnce) return
         val dueForBackgroundSync = System.currentTimeMillis() - lastSyncedAt >= BACKGROUND_RESYNC_INTERVAL_MS
-        if (hasPendingInteractionSinceLastSync || dueForBackgroundSync) {
+        val coveredVersion =
+            if (silentRefreshJob?.isActive == true) silentRefreshChangeVersion else syncedChangeVersion
+        val hasMissedChange = changeVersion > coveredVersion
+        val firstPageFailed = !hasLoadedCurrentFilter && !state.isLoadingMore
+        if (hasMissedChange || dueForBackgroundSync || firstPageFailed) {
             silentRefresh()
         }
     }
@@ -495,8 +515,9 @@ class CommunityListViewModel @Inject constructor(
         if (stateOnResume.isRefreshing) return
         // 필터 변경 등으로 글을 비운 채 첫 페이지를 받는 중이면 조용히 갱신할 목록이 없다 → 첫 페이지 조회를 다시 시작한다 (#968).
         // 아래의 조용한 갱신으로 이어지면 로딩 표시가 꺼져, 다시 받는 동안 "글 없음"이 보이고 실패해도 안내가 없다.
-        // 받던 조회를 그대로 기다리지 않는 이유: 나간 사이 쓴 글이 빠진 응답으로 동기화가 끝난 것으로 처리될 수 있다
-        if (stateOnResume.posts.isEmpty() && stateOnResume.isLoadingMore) {
+        // 받던 조회를 그대로 기다리지 않는 이유: 나간 사이 쓴 글이 빠진 응답일 수 있다.
+        // 첫 페이지 조회가 실패해 비어 있을 때도 같다 (#971). 원래 글이 없는 필터는 받은 적이 있으므로 아래에서 조용히 갱신한다
+        if (stateOnResume.posts.isEmpty() && (stateOnResume.isLoadingMore || !hasLoadedCurrentFilter)) {
             loadInitial()
             return
         }
@@ -505,11 +526,10 @@ class CommunityListViewModel @Inject constructor(
         // loadMoreJob 취소 시 코루틴이 CancellationException으로 종료되어 onFailure가 실행되지 않음
         // → isLoadingMore=true가 고착될 수 있으므로 명시적으로 초기화
         _uiState.update { it.copy(isLoadingMore = false) }
-        hasPendingInteractionSinceLastSync = false
-        // 시작 시점에 꺼내 둔다 — 실패하면 다시 켜서 다음 복귀 때 재시도한다
-        val scrollToTopAfterSync = hasCreatedPostSinceLastSync
-        hasCreatedPostSinceLastSync = false
-        loadJob = viewModelScope.launch(Dispatchers.IO) {
+        val changeVersionAtStart = changeVersion
+        val scrollToTopAfterSync = lastCreatedChangeVersion > syncedChangeVersion
+        silentRefreshChangeVersion = changeVersionAtStart
+        val job = viewModelScope.launch(Dispatchers.IO) {
             val state = _uiState.value
             // 현재 로드된 게시글 수만큼 재로드해 스크롤 위치와 목록을 보존
             val refreshSize = maxOf(state.posts.size, PAGE_SIZE)
@@ -522,15 +542,9 @@ class CommunityListViewModel @Inject constructor(
                 )
             }
 
-            if (pageResult == null) {
-                // 타임아웃 → 이번 동기화는 실패한 것이므로 다음 ON_RESUME에서 재시도할 수 있도록 플래그 복구
-                hasPendingInteractionSinceLastSync = true
-                if (scrollToTopAfterSync) hasCreatedPostSinceLastSync = true
-                return@launch
-            }
-
-            pageResult.onSuccess { page ->
-                lastSyncedAt = System.currentTimeMillis()
+            // 타임아웃(null)·실패면 아무것도 바꾸지 않는다 → 반영하지 못한 변경이나 지난 동기화 시각이 그대로 남아 다음 ON_RESUME에서 재시도한다
+            pageResult?.onSuccess { page ->
+                markSynced(changeVersionAtStart)
                 _uiState.update { current ->
                     current.copy(
                         posts = mergeWithLocalPatches(page.items, current.posts),
@@ -540,12 +554,10 @@ class CommunityListViewModel @Inject constructor(
                 }
                 if (scrollToTopAfterSync) _events.trySend(CommunityListEvent.ScrollToTop)
                 loadMoreIfPageHidden(page.items, page.hasMore)
-            }.onFailure {
-                // 네트워크 실패 → 다음 ON_RESUME에서 재시도할 수 있도록 플래그 복구
-                hasPendingInteractionSinceLastSync = true
-                if (scrollToTopAfterSync) hasCreatedPostSinceLastSync = true
             }
         }
+        loadJob = job
+        silentRefreshJob = job
     }
 
     // 화면에 표시할 리스트 — 차단한 사용자 글은 두 경우 모두 뺀다 (#660)
