@@ -49,14 +49,23 @@ class PotCarouselStepTest {
 
     @Test
     fun 그림_칸_폭의_4분의_1부터_넘어간다() {
-        assertEquals(0, swipeStep(dragX = -99f, areaWidth = 400))
-        assertEquals(1, swipeStep(dragX = -100f, areaWidth = 400))
-        assertEquals(0, swipeStep(dragX = 99f, areaWidth = 400))
-        assertEquals(-1, swipeStep(dragX = 100f, areaWidth = 400))
+        assertEquals(0, swipeStep(dragX = -99f, areaWidth = 400, spacing = 200f))
+        assertEquals(1, swipeStep(dragX = -100f, areaWidth = 400, spacing = 200f))
+        assertEquals(0, swipeStep(dragX = 99f, areaWidth = 400, spacing = 200f))
+        assertEquals(-1, swipeStep(dragX = 100f, areaWidth = 400, spacing = 200f))
     }
 
     @Test
-    fun 폭이_0이면_넘어가지_않는다() {
-        assertEquals(0, swipeStep(dragX = -10f, areaWidth = 0))
+    fun 화분_사이가_좁으면_그_거리의_85퍼센트부터_넘어간다() {
+        assertEquals(0, swipeStep(dragX = -42f, areaWidth = 400, spacing = 50f))
+        assertEquals(1, swipeStep(dragX = -43f, areaWidth = 400, spacing = 50f))
+        assertEquals(0, swipeStep(dragX = 42f, areaWidth = 400, spacing = 50f))
+        assertEquals(-1, swipeStep(dragX = 43f, areaWidth = 400, spacing = 50f))
+    }
+
+    @Test
+    fun 폭이나_화분_사이_거리가_0이면_넘어가지_않는다() {
+        assertEquals(0, swipeStep(dragX = -10f, areaWidth = 0, spacing = 50f))
+        assertEquals(0, swipeStep(dragX = -10f, areaWidth = 400, spacing = 0f))
     }
 }

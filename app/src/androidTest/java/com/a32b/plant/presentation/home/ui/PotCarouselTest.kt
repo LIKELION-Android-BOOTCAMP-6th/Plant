@@ -211,6 +211,34 @@ class PotCarouselTest {
     }
 
     @Test
+    fun 다시_그려지기_전에_두_번_눌러도_두_칸_넘어간다() {
+        setCard(count = 6)
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        // 프레임을 진행하지 않아 두 번째 누름도 같은 버튼에 들어간다
+        repeat(2) { composeRule.onNodeWithContentDescription("다음 화분, 화분1").performClick() }
+        assertEquals(listOf("pot-1", "pot-2"), selected)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertCenter(2)
+    }
+
+    @Test
+    fun 간격_모드에서는_화분_사이_거리만큼_밀면_넘어간다() {
+        setCard(count = 3, compact = true, height = null)
+        // 그림 칸 폭 288dp의 1/4(72dp)보다는 적고, 화분 사이 거리(약 50dp)의 85%보다는 많이 민다
+        centerNode(0).performTouchInput {
+            down(center)
+            moveBy(Offset(-viewConfiguration.touchSlop, 0f))
+            repeat(6) { moveBy(Offset(-8.dp.toPx(), 0f)) }
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("pot-1"), selected)
+        assertCenter(1)
+    }
+
+    @Test
     fun 넘기는_동안_그림이_이어서_움직인다() {
         setCard(count = 3)
         composeRule.waitForIdle()

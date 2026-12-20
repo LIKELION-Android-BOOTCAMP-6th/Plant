@@ -83,8 +83,14 @@ private const val MAX_DOT_COUNT = 5
 /** 화분을 넘기는 시간 */
 private const val MOVE_DURATION_MILLIS = 200
 
-/** 그림 칸 폭의 이 비율 이상 밀어야 화분이 넘어간다 (#884) */
+/** 그림 칸 폭의 이 비율 이상 밀면 화분이 넘어간다 (#884) */
 private const val SWIPE_THRESHOLD_RATIO = 0.25f
+
+/**
+ * 화분 사이 거리의 이 비율 이상 밀면 폭 기준에 못 미쳐도 넘어간다
+ * 간격 모드에서 화분이 작아지면 거리도 짧아져, 옆 화분이 가운데까지 왔는데 놓으면 되돌아가는 일을 막는다
+ */
+private const val SWIPE_THRESHOLD_SPACING_RATIO = 0.85f
 
 /** 이어서 누를 때 쌓이는 위치의 한계. 화분을 좌우 2칸까지만 그리므로 빈자리가 크게 보이지 않게 막는다 */
 private const val MAX_OFFSET = 1.5f
@@ -102,9 +108,12 @@ internal fun potAtStep(pots: List<Pot>, centerIndex: Int, step: Int): Pot? = whe
     else -> pots[(centerIndex + step).mod(pots.size)]
 }
 
-/** 민 거리로 넘길 방향을 정한다: 왼쪽으로 밀면 다음(1), 오른쪽으로 밀면 이전(-1), 덜 밀었으면 그대로(0) (#884) */
-internal fun swipeStep(dragX: Float, areaWidth: Int): Int {
-    val threshold = areaWidth * SWIPE_THRESHOLD_RATIO
+/**
+ * 민 거리로 넘길 방향을 정한다: 왼쪽으로 밀면 다음(1), 오른쪽으로 밀면 이전(-1), 덜 밀었으면 그대로(0) (#884)
+ * 기준은 그림 칸 폭([areaWidth])과 화분 사이 거리([spacing])로 구한 값 중 작은 쪽
+ */
+internal fun swipeStep(dragX: Float, areaWidth: Int, spacing: Float): Int {
+    val threshold = minOf(areaWidth * SWIPE_THRESHOLD_RATIO, spacing * SWIPE_THRESHOLD_SPACING_RATIO)
     return when {
         threshold <= 0f -> 0
         dragX <= -threshold -> 1
@@ -167,7 +176,7 @@ internal class PotCarouselState(initialPotId: String, private val scope: Corouti
 }
 
 /**
- * 일반 모드 ↔ 간격 모드가 바뀌면 카드가 새로 만들어지므로(HomeBodyLayout), 움직임이 끊기지 않게 홈에서는 HomeBodyLayout 밖에서 만든다
+ * 일반 모드와 간격 모드는 서로 다른 카드를 쓰므로, 모드가 바뀌어도 움직임이 이어지게 홈에서는 HomeBodyLayout 밖에서 만들어 함께 쓴다
  */
 @Composable
 internal fun rememberPotCarouselState(displayPotId: String): PotCarouselState {
@@ -195,13 +204,15 @@ internal fun PotCarousel(
 ) {
     val imageMinSize = if (compact) POT_IMAGE_COMPACT_MIN_SIZE else POT_IMAGE_MAX_SIZE
     // 기준 화분이 목록에서 사라졌으면(완료·삭제) 대표 화분을 기준으로 다시 계산한다
-    val centerIndex = pots.indexOfFirst { it.id == state.centerPotId }.takeIf { it >= 0 }
+    fun findCenterIndex() = pots.indexOfFirst { it.id == state.centerPotId }.takeIf { it >= 0 }
         ?: pots.indexOfFirst { it.id == displayPot.id }
+    val centerIndex = findCenterIndex()
     val canSwitchPot = centerIndex >= 0 && pots.size > 1
 
     // 제스처를 새로 시작하지 않고 최신 값을 쓰게 한다 (화분이 바뀌어도 이어서 밀 수 있게)
     val moveByStep by rememberUpdatedState { step: Int ->
-        val target = if (step == 0) null else potAtStep(pots, centerIndex, step)
+        // 다시 그려지기 전에 이어서 눌러도 한 칸씩 넘어가게, 가운데 화분을 이 순간 다시 찾는다
+        val target = if (step == 0) null else potAtStep(pots, findCenterIndex(), step)
         if (target == null) {
             state.settle()
         } else {
@@ -230,7 +241,8 @@ internal fun PotCarousel(
                             },
                             onDragEnd = {
                                 isDragging = false
-                                moveByStep(swipeStep(dragX, size.width))
+                                val spacing = potSpacingPx(size.width, potImageHeightPx(size.height, imageMinSize))
+                                moveByStep(swipeStep(dragX, size.width, spacing))
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 change.consume()
@@ -246,7 +258,7 @@ internal fun PotCarousel(
                             }
                         )
                     } finally {
-                        // 미는 중에 제스처가 없어져도(화분이 1개로 줄거나 카드가 새로 만들어짐) 그림이 중간에 남지 않게 한다
+                        // 미는 중에 제스처가 없어져도(화분이 1개로 줄거나 카드가 없어짐) 그림이 중간에 남지 않게 한다
                         if (isDragging) state.settle()
                     }
                 }
