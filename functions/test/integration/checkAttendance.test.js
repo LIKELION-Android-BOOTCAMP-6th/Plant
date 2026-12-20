@@ -2,7 +2,7 @@
 // 에뮬레이터에서 실행된다: npm --prefix functions test
 // 함수는 서버 시각(Date.now())을 쓰므로 날짜를 넣을 수 없다 → 저장된 출석 정보를 오늘에 맞춰 만든다
 // ⚠️ 테스트 도중 KST 자정이 지나면 실패할 수 있다
-//    (두 번 호출하는 테스트는 날이 바뀔 때, 이번 달·지난달 기록을 쓰는 테스트는 달이 바뀔 때)
+//    (두 번 호출하는 테스트는 날이 바뀔 때, 이번 달 기록을 쓰는 테스트는 달이 바뀔 때)
 //    날짜 경계 판정 자체는 test/unit/calculations.test.js에서 확인한다
 const {describe, it, before} = require("node:test");
 const assert = require("node:assert");

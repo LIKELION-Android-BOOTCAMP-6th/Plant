@@ -1,5 +1,6 @@
 // Firestore를 읽거나 쓰지 않고 값만 계산하는 함수 모음 (#620)
-// - index.js의 함수들이 require해서 사용한다. 여기 있는 함수는 같은 입력이면 항상 같은 결과를 돌려준다
+// - index.js와 본체 모듈(studyReward.js 등)이 require해서 사용한다.
+//   여기 있는 함수는 같은 입력이면 항상 같은 결과를 돌려준다
 // - 에뮬레이터 없이 유닛 테스트(test/unit/)로 바로 확인할 수 있도록 index.js에서 분리했다
 //   (index.js는 불러오는 순간 initializeApp()과 함수 등록을 하므로 테스트에서 직접 require하지 않는다)
 const {Timestamp} = require("firebase-admin/firestore");

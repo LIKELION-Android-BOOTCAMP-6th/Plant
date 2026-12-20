@@ -182,7 +182,7 @@ npm --prefix functions test
 
 ### 테스트 작성 방법
 
-- 값만 계산하는 로직은 `index.js`가 아니라 `calculations.js`에 두고 `index.js`가 require한다
+- 값만 계산하는 로직은 `index.js`가 아니라 `calculations.js`에 두고 `index.js`나 본체 모듈(`studyReward.js` 등)이 require한다
   - `index.js`는 불러오는 순간 `initializeApp()`과 함수 등록을 하므로 테스트에서 직접 require하지 않는다
 - 통합 테스트는 `test/helpers/emulator.js`의 헬퍼를 쓴다
 
