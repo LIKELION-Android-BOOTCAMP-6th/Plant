@@ -81,18 +81,32 @@ class FakeUserRepository(
         return updateProfileResult
     }
 
-    override suspend fun getUser(uid: String): Result<User?> = error("Unused")
+    /** getUser 결과 — 넣지 않으면 호출 시 실패 */
+    var getUserResult: Result<User?>? = null
+
+    /** createUser 결과 — 넣지 않으면 호출 시 실패 */
+    var createUserResult: Result<User>? = null
+
+    /** createUser에 넘긴 uid (호출 순서대로) */
+    val createdUids = mutableListOf<String>()
+
+    override suspend fun getUser(uid: String): Result<User?> = getUserResult ?: error("Unused")
     override suspend fun getUserPreferringServer(uid: String): Result<UserSnapshot> =
         getUserPreferringServerResult(uid)
-    override suspend fun createUser(uid: String): Result<User> = error("Unused")
+    override suspend fun createUser(uid: String): Result<User> {
+        createdUids += uid
+        return createUserResult ?: error("Unused")
+    }
     override suspend fun checkAttendance(): Result<AttendanceDecision> = checkAttendanceResult()
 
     /** updateSessionToken 호출 기록 (uid to token) */
     val sessionTokenUpdates = mutableListOf<Pair<String, String?>>()
 
+    var updateSessionTokenResult: Result<Unit> = Result.Success(Unit)
+
     override suspend fun updateSessionToken(uid: String, token: String?): Result<Unit> {
         sessionTokenUpdates += uid to token
         updateSessionTokenGate?.await()
-        return Result.Success(Unit)
+        return updateSessionTokenResult
     }
 }

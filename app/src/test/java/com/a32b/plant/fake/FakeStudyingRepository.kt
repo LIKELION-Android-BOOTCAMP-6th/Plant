@@ -23,20 +23,25 @@ class FakeStudyingRepository(
     var unseenStudyRewards: Flow<List<UnseenStudyReward>>? = null
 ) : StudyingRepository {
     var clearLocalSessionCalls = 0
+    var clearLocalSessionResult: Result<Unit> = Result.Success(Unit)
 
     /** saveStudySession으로 보낸 학습 기록 (보낸 순서대로) */
     val savedStudyLogs = mutableListOf<StudyLog>()
+
+    /** saveStudySession에 넘긴 (uid, 화분 ID, 세션 ID), [savedStudyLogs]와 같은 순서 */
+    val savedStudySessionKeys = mutableListOf<Triple<String, String, String>>()
 
     /** saveLocalSession으로 저장한 백업 (저장한 순서대로) */
     val savedLocalSessions = mutableListOf<StudyingSession>()
 
     override suspend fun clearLocalSession(): Result<Unit> {
         clearLocalSessionCalls++
-        return Result.Success(Unit)
+        return clearLocalSessionResult
     }
 
     override suspend fun saveStudySession(uid: String, potId: String, sessionId: String, log: StudyLog): Result<StudySaveResult> {
         savedStudyLogs += log
+        savedStudySessionKeys += Triple(uid, potId, sessionId)
         return saveStudySessionResult
     }
 
@@ -97,15 +102,33 @@ class FakeStudyingRepository(
         return countResults.removeFirstOrNull() ?: error("countResults가 비어 있음")
     }
 
+    /** readLocalSession 결과 — 넣지 않으면 호출 시 실패 */
+    var readLocalSessionResult: Result<StudyingSession?>? = null
+
+    /** awaitPendingWrites가 돌려줄 값 — 넣지 않으면 호출 시 실패 */
+    var awaitPendingWritesResult: Boolean? = null
+
+    /** isStudySessionSaved 결과 — 넣지 않으면 호출 시 실패 */
+    var studySessionSavedResult: Result<Boolean>? = null
+
+    /** isStudySessionSaved에 넘긴 (uid, 화분 ID, 세션 ID) (호출 순서대로) */
+    val studySessionSavedQueries = mutableListOf<Triple<String, String, String>>()
+
+    override suspend fun readLocalSession(): Result<StudyingSession?> = readLocalSessionResult ?: error("Unused")
+
+    override suspend fun awaitPendingWrites(): Boolean = awaitPendingWritesResult ?: error("Unused")
+
+    override suspend fun isStudySessionSaved(uid: String, potId: String, sessionId: String): Result<Boolean> {
+        studySessionSavedQueries += Triple(uid, potId, sessionId)
+        return studySessionSavedResult ?: error("Unused")
+    }
+
     override suspend fun saveStudyingUser(user: StudyingUser): Result<Unit> = error("Unused")
-    override suspend fun awaitPendingWrites(): Boolean = error("Unused")
-    override suspend fun isStudySessionSaved(uid: String, potId: String, sessionId: String): Result<Boolean> = error("Unused")
     override fun observeStudyReward(uid: String, potId: String, sessionId: String): Flow<StudyRewardStatus?> = error("Unused")
     override fun observeUnseenStudyRewards(uid: String): Flow<List<UnseenStudyReward>> =
         unseenStudyRewards ?: error("Unused")
     override suspend fun markStudyRewardsSeen(uid: String, refs: List<StudyLogRef>): Result<Unit> = error("Unused")
     override suspend fun deleteStudyingUserInfo(): Result<Unit> = error("Unused")
-    override suspend fun readLocalSession(): Result<StudyingSession?> = error("Unused")
     override suspend fun saveLocalGoalDraft(draft: StudyingGoalDraft): Result<Unit> = error("Unused")
     override suspend fun readLocalGoalDraft(): Result<StudyingGoalDraft?> = error("Unused")
     override suspend fun clearLocalGoalDraft(): Result<Unit> = error("Unused")
