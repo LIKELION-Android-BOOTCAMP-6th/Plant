@@ -288,7 +288,7 @@ class CommunityPostViewModel @Inject constructor(
         )
     }
 
-    /** 불러온 기록 떼기 — 일반 글로 돌아간다. 태그는 잠금만 풀고 제목과 함께 그대로 둔다 */
+    /** 불러오기 취소 — 일반 글로 돌아간다. 태그는 잠금만 풀고 제목과 함께 그대로 둔다 */
     fun onStudyLogsRemove() {
         val state = _uiState.value
         if (state.isEditMode || state.isSubmitting || !state.isShared) return

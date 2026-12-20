@@ -144,6 +144,20 @@ class StudyLogPickerContentTest {
         }
     }
 
+    /** 실제 기본 제목("날짜 시작 ~ 종료")은 큰 글꼴에서 줄바꿈되더라도 끝까지 보여야 같은 날 기록을 구분할 수 있다 */
+    @Test
+    fun defaultLogTitle_isShownToTheEnd() {
+        picker = StudyLogPicker(pot = POT, logs = listOf(log(1).copy(title = DEFAULT_TITLE)))
+        setContent()
+        forEachSize { label ->
+            val layout = textLayout(DEFAULT_TITLE)
+            val last = layout.lineCount - 1
+            assertFalse("$label 제목이 말줄임됨", layout.isLineEllipsized(last))
+            assertEquals("$label 제목 끝까지 보임", DEFAULT_TITLE.length, layout.getLineEnd(last))
+            assertFalse("$label 제목 위아래가 잘림", layout.didOverflowHeight)
+        }
+    }
+
     @Test
     fun header_buttonsAreNotCut() {
         composeRule.setContent {
@@ -158,10 +172,10 @@ class StudyLogPickerContentTest {
             }
         }
         forEachSize { label ->
-            listOf("공유 기록", "다시 불러오기", "떼기").forEach { assertNotCut(label, it) }
+            listOf("공유 기록", "다시 불러오기", "불러오기 취소").forEach { assertNotCut(label, it) }
         }
         composeRule.onNodeWithText("다시 불러오기").performClick()
-        composeRule.onNodeWithText("떼기").performClick()
+        composeRule.onNodeWithText("불러오기 취소").performClick()
         assertEquals(listOf("reload", "remove"), calls)
     }
 
@@ -175,14 +189,16 @@ class StudyLogPickerContentTest {
     }
 
     private fun assertNotCut(label: String, text: String) {
-        val results = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
-            .config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
-        val layout = results.first()
+        val layout = textLayout(text)
         assertEquals("$label '$text' 줄 수", 1, layout.lineCount)
         assertFalse("$label '$text' 말줄임됨", layout.isLineEllipsized(0))
         assertFalse("$label '$text' 위아래가 잘림", layout.didOverflowHeight)
     }
+
+    private fun textLayout(text: String): TextLayoutResult = mutableListOf<TextLayoutResult>().also { results ->
+        composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+            .config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+    }.first()
 
     private fun log(n: Int) = StudyLog.write(
         title = "기록 $n", contents = listOf("단어 외우기", "문제 풀기"), completedContents = listOf(true, false),
@@ -191,6 +207,7 @@ class StudyLogPickerContentTest {
 
     private companion object {
         const val SHEET = "sheet"
+        const val DEFAULT_TITLE = "2026년 12월 18일 20:53 ~ 20:55"
         val SHEET_HEIGHT = 560.dp
         val POT = Pot.EMPTY.copy(id = "pot1", name = "정보처리기사", tagName = "자격증")
     }

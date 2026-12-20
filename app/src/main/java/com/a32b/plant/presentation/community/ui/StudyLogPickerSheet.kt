@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,6 +49,7 @@ import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.presentation.community.viewmodel.StudyLogPicker
 import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.core.component.PotGrowthImage
+import com.a32b.plant.presentation.core.component.StudyGoalPreview
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 
@@ -133,8 +137,8 @@ private fun PotStep(picker: StudyLogPicker, onPotSelect: (Pot) -> Unit, listModi
         pots.isEmpty() -> PickerMessage("아직 화분이 없어요")
         else -> LazyColumn(
             modifier = listModifier,
-            contentPadding = PaddingValues(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(pots, key = { it.id }) { pot -> PotRow(pot, onClick = { onPotSelect(pot) }) }
         }
@@ -157,8 +161,8 @@ private fun LogStep(
         else -> {
             LazyColumn(
                 modifier = listModifier,
-                contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
                     CheckRow(checked = picker.isAllSelected, onCheckedChange = onSelectAllChange) {
@@ -192,7 +196,7 @@ private fun LogStep(
 @Composable
 private fun PotRow(pot: Pot, onClick: () -> Unit) {
     PickerCard(Modifier.clickable(onClick = onClick)) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             PotGrowthImage(potType = pot.potType, level = pot.potLevel, size = 40)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -220,12 +224,12 @@ private fun LogRow(log: StudyLog, checked: Boolean, onToggle: () -> Unit) {
         CheckRow(checked = checked, onCheckedChange = { onToggle() }) {
             Column {
                 // 제목이 없으면 날짜를 제목으로 (화분 상세의 기록 카드와 같은 기준)
+                // 기본 제목이 "날짜 시작 ~ 종료"라, 한 줄로 자르면 큰 글꼴에서 같은 날 기록을 구분할 수 없어 줄바꿈한다
                 Text(
                     log.title.ifEmpty { TimeFormatter.formatTimeToDate(log.createAt ?: 0) },
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.titleMedium
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     "공부 시간 ${TimeFormatter.formatToDigitalClock(log.studyingTime)}",
                     style = MaterialTheme.typography.bodySmall,
@@ -233,25 +237,7 @@ private fun LogRow(log: StudyLog, checked: Boolean, onToggle: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                log.contents.firstOrNull()?.let { first ->
-                    Row {
-                        Text(
-                            first,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (log.contents.size > 1) {
-                            Text(
-                                " 외 ${log.contents.size - 1}개",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
+                StudyGoalPreview(log)
             }
         }
     }
@@ -264,7 +250,7 @@ private fun CheckRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit, conte
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
-            .padding(12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(checked = checked, onCheckedChange = null, colors = plantCheckboxColors())
@@ -275,12 +261,18 @@ private fun CheckRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit, conte
 
 @Composable
 private fun PickerCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    val shadowColor = Color.Black.copy(alpha = SHEET_SHADOW_ALPHA)
+    // 화분 상세의 기록 카드(StudyRecordCard)와 같은 모양 (#682, #677).
+    // 그림자는 화면 아래쪽·별도 창(시트)에서 훨씬 진하게 그려져, 같은 2dp로는 상세보다 과해 보인다 → 높이와 색을 낮춰 맞춘다.
+    // 그림자 색은 Android 9부터 적용되고, 그 아래에서는 낮춘 높이만 적용된다
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        // 화분 상세의 기록 카드(StudyRecordCard)와 같은 색·그림자 (#682, #677)
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(if (LocalIsDarkTheme.current) 0.dp else 1.dp, shape, ambientColor = shadowColor, spotColor = shadowColor),
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (LocalIsDarkTheme.current) 0.dp else 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) { Box(modifier) { content() } }
 }
 
@@ -299,3 +291,4 @@ private fun PickerMessage(text: String) {
 }
 
 private const val EMPTY_SELECTION_ALPHA = 0.5f
+private const val SHEET_SHADOW_ALPHA = 0.4f

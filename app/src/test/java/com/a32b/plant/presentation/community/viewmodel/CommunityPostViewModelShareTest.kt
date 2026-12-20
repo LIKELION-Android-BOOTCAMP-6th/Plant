@@ -121,7 +121,7 @@ class CommunityPostViewModelShareTest {
     }
 
     @Test
-    fun `입력한 제목은 그대로 두고 본문은 추가 내용으로 옮겼다가 떼면 돌아온다`() = runShareTest {
+    fun `입력한 제목은 그대로 두고 본문은 추가 내용으로 옮겼다가 불러오기를 취소하면 돌아온다`() = runShareTest {
         val viewModel = create()
         viewModel.onTitleChange("내 제목")
         viewModel.onContentChange("쓰던 본문")
@@ -303,7 +303,7 @@ class CommunityPostViewModelShareTest {
     }
 
     @Test
-    fun `공유글 수정에서는 불러오기와 떼기가 동작하지 않는다`() = runShareTest {
+    fun `공유글 수정에서는 불러오기와 불러오기 취소가 동작하지 않는다`() = runShareTest {
         communityRepository.postDetailResult = Result.Success(
             Post.createShared(
                 author = PostAuthor("me", "나", "1"), title = "공유글", studyLogs = listOf(log("a1")),

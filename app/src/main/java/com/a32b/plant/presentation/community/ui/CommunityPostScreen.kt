@@ -291,7 +291,7 @@ fun CommunityPostScreen(
         )
 }
 
-/** "공유 기록" 제목 줄. [isEditable]이면 다시 불러오기·떼기 버튼을 붙인다 (좁은 화면·큰 글꼴에서는 다음 줄로 내려감) */
+/** "공유 기록" 제목 줄. [isEditable]이면 다시 불러오기·불러오기 취소 버튼을 붙인다 (좁은 화면·큰 글꼴에서는 다음 줄로 내려감) */
 @Composable
 internal fun StudyLogsHeader(isEditable: Boolean, onReload: () -> Unit, onRemove: () -> Unit) {
     FlowRow(
@@ -301,9 +301,9 @@ internal fun StudyLogsHeader(isEditable: Boolean, onReload: () -> Unit, onRemove
     ) {
         Text("공유 기록", style = MaterialTheme.typography.titleMedium)
         if (isEditable) {
-            Row {
+            FlowRow(horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onReload) { Text("다시 불러오기", style = MaterialTheme.typography.titleSmall) }
-                TextButton(onClick = onRemove) { Text("떼기", style = MaterialTheme.typography.titleSmall) }
+                TextButton(onClick = onRemove) { Text("불러오기 취소", style = MaterialTheme.typography.titleSmall) }
             }
         }
     }

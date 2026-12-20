@@ -13,7 +13,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavController
 import com.a32b.plant.presentation.studyPlanDetail.viewmodel.StudyPlanDetailEvent
@@ -31,8 +30,7 @@ import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
-import com.a32b.plant.presentation.core.component.StudyGoalItem
-import com.a32b.plant.core.extension.isCompletedAt
+import com.a32b.plant.presentation.core.component.StudyGoalPreview
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.util.PotNameRule
 import androidx.compose.ui.window.Dialog
@@ -489,38 +487,8 @@ fun StudyRecordCard(
                     }
                 }
 
-                // 학습 내용: 2개까지, 넘치면 "외 N개"
-                val previewContents = log.contents.take(MAX_PREVIEW_CONTENTS)
-                if (previewContents.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        previewContents.forEachIndexed { index, content ->
-                            StudyGoalItem(
-                                text = content,
-                                isCompleted = log.completedContents.isCompletedAt(index),
-                                style = MaterialTheme.typography.bodySmall,
-                                iconSize = 7.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        val restCount = log.contents.size - MAX_PREVIEW_CONTENTS
-                        if (restCount > 0) {
-                            Text(
-                                text = "외 ${restCount}개",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondary
-                            )
-                        }
-                    }
-                }
+                StudyGoalPreview(log)
             }
         }
     }
 }
-
-// 카드에 미리 보여줄 학습 내용 개수
-private const val MAX_PREVIEW_CONTENTS = 2

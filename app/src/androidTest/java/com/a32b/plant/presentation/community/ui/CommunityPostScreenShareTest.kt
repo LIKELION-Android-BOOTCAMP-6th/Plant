@@ -72,7 +72,7 @@ class CommunityPostScreenShareTest {
         composeRule.onNode(hasSetTextAction() and hasText("쓰던 본문")).assertExists()
 
         scrollTo("공유 기록")
-        composeRule.onNodeWithText("떼기").performClick()
+        composeRule.onNodeWithText("불러오기 취소").performClick()
         composeRule.waitForIdle()
         scrollTo("본문")
         composeRule.onNode(hasSetTextAction() and hasText("쓰던 본문")).assertExists()

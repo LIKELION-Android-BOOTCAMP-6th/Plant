@@ -1,9 +1,13 @@
 package com.a32b.plant.presentation.core.component
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -21,6 +25,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a32b.plant.R
+import com.a32b.plant.core.extension.isCompletedAt
+import com.a32b.plant.domain.model.StudyLog
 
 // 글꼴 크기를 작게 설정해도 빈 원 테두리가 보이도록 하는 아이콘 최소 크기
 private val MinIconSize = 6.dp
@@ -76,3 +82,36 @@ fun StudyGoalItem(
         )
     }
 }
+
+/** 기록 카드의 학습 내용 미리보기: 2개까지, 넘치면 "외 N개". 내용이 없으면 자리도 차지하지 않는다 (화분 상세·공부 기록 불러오기 공용) */
+@Composable
+fun StudyGoalPreview(log: StudyLog) {
+    val previewContents = log.contents.take(MAX_PREVIEW_CONTENTS)
+    if (previewContents.isEmpty()) return
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        previewContents.forEachIndexed { index, content ->
+            StudyGoalItem(
+                text = content,
+                isCompleted = log.completedContents.isCompletedAt(index),
+                style = MaterialTheme.typography.bodySmall,
+                iconSize = 7.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        val restCount = log.contents.size - MAX_PREVIEW_CONTENTS
+        if (restCount > 0) {
+            Text(
+                text = "외 ${restCount}개",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondary
+            )
+        }
+    }
+}
+
+// 카드에 미리 보여줄 학습 내용 개수
+private const val MAX_PREVIEW_CONTENTS = 2
