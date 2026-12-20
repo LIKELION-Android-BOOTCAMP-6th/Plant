@@ -17,7 +17,7 @@ sealed interface AttendanceDecision {
     data object MonthCompleted : AttendanceDecision
 }
 
-private const val MONTHLY_ATTENDANCE_LIMIT = 28
+const val MONTHLY_ATTENDANCE_LIMIT = 28
 
 /**
  * 이번 달 출석 정보.
@@ -36,7 +36,8 @@ data class DailyCheckThisMonth(
     /**
      * 출석판 표시용으로, [todayKst]에 출석하면 어떤 결과가 될지 계산한다.
      * 서버 decideAttendance와 같은 기준(날짜 키 비교, 앞 7자리로 같은 달 확인)을 쓴다.
-     * 실제 결과는 서버가 서버 시각으로 정하므로, 기기 날짜가 틀리면 표시만 다를 수 있다.
+     * [todayKst]는 ServerDateTracker의 날짜를 넘긴다 (#882).
+     * 서버 응답을 받기 전에는 기기 날짜라서, 기기 날짜가 틀리면 첫 응답 전까지 표시가 실제와 다를 수 있다.
      */
     fun decideNext(todayKst: LocalDate): AttendanceDecision {
         val todayKey = todayKst.toString() // ISO-8601 "yyyy-MM-dd"

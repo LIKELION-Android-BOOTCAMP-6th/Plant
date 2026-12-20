@@ -180,7 +180,8 @@ class UserRemoteDataSourceImpl @Inject constructor(
                     amount = (it["amount"] as? Number)?.toInt(),
                     gold = (it["gold"] as? Number)?.toInt()
                 )
-            }
+            },
+            todayKst = data?.get("todayKst") as? String
         )
     }
 

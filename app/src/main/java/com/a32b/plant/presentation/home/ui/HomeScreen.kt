@@ -182,6 +182,7 @@ fun HomeScreen(
             isSingleBtn = true,
             onDismiss = viewModel::dismissAttendanceReward,
             onConfirm = viewModel::dismissAttendanceReward,
+            confirmBtnText = stringResource(R.string.common_confirm),
             iconRes = reward.iconRes()
         )
     }

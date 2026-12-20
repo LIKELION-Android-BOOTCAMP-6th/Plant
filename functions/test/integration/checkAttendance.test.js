@@ -42,6 +42,22 @@ function checkedThisMonth(count) {
 }
 
 /**
+ * 응답의 서버 날짜(todayKst)가 호출 시점의 KST 날짜인지 확인하고, 나머지 값만 돌려준다 (#882).
+ * 호출 중 KST 자정이 지날 수 있어 전후 날짜를 모두 허용한다
+ * @param {Object} result checkAttendance 응답
+ * @param {string} keyBefore 호출 전 날짜 키
+ * @return {Object} todayKst를 뺀 응답
+ */
+function checkServerDate(result, keyBefore) {
+  const {todayKst, ...rest} = result;
+  assert.ok(
+      [keyBefore, toKstDateKey(Date.now())].includes(todayKst),
+      `todayKst: ${todayKst}`,
+  );
+  return rest;
+}
+
+/**
  * 지난달 마지막 날의 날짜 키.
  * @return {string}
  */
@@ -67,7 +83,8 @@ describe("checkAttendance", () => {
 
     const keyAfter = toKstDateKey(Date.now());
     assert.deepStrictEqual(
-        result, {status: "SUCCESS", newCount: 1, reward: null},
+        checkServerDate(result, keyBefore),
+        {status: "SUCCESS", newCount: 1, reward: null},
     );
     const monthCheck = (await userRef.get()).get("dailyCheckThisMonth");
     assert.strictEqual(monthCheck.count, 1);
@@ -75,6 +92,8 @@ describe("checkAttendance", () => {
         [keyBefore, keyAfter].includes(monthCheck.lastCheckedDate),
         `lastCheckedDate: ${monthCheck.lastCheckedDate}`,
     );
+    // 앱은 이 둘을 비교해 "오늘 출석 완료"를 표시한다 (#882)
+    assert.strictEqual(result.todayKst, monthCheck.lastCheckedDate);
   });
 
   it("출석 보상 재료도 9,999개까지만 지급한다 (#886)", async () => {
@@ -86,9 +105,10 @@ describe("checkAttendance", () => {
       dailyCheckThisMonth: checkedThisMonth(1),
     });
 
+    const keyBefore = toKstDateKey(Date.now());
     const result = await callFunction("checkAttendance", {}, {uid});
 
-    assert.deepStrictEqual(result, {
+    assert.deepStrictEqual(checkServerDate(result, keyBefore), {
       status: "SUCCESS", newCount: 2, reward: {item: "heart", amount: 1},
     });
     const user = (await userRef.get()).data();
@@ -113,11 +133,14 @@ describe("checkAttendance", () => {
 
     const first = await callFunction("checkAttendance", {}, {uid});
     const afterFirst = (await userRef.get()).data();
+    const keyBefore = toKstDateKey(Date.now());
     const second = await callFunction("checkAttendance", {}, {uid});
 
     assert.strictEqual(first.status, "SUCCESS");
     assert.strictEqual(afterFirst.item.heart, 1);
-    assert.deepStrictEqual(second, {status: "ALREADY_CHECKED"});
+    assert.deepStrictEqual(
+        checkServerDate(second, keyBefore), {status: "ALREADY_CHECKED"},
+    );
     assert.deepStrictEqual((await userRef.get()).data(), afterFirst);
   });
 
@@ -149,11 +172,13 @@ describe("checkAttendance", () => {
         item, gold: 1000, dailyCheckThisMonth: checkedThisMonth(round - 1),
       });
 
+      const keyBefore = toKstDateKey(Date.now());
       const result = await callFunction("checkAttendance", {}, {uid});
 
       const reward = EXPECTED_REWARDS[round] || null;
       assert.deepStrictEqual(
-          result, {status: "SUCCESS", newCount: round, reward},
+          checkServerDate(result, keyBefore),
+          {status: "SUCCESS", newCount: round, reward},
       );
       const expectedItem = {...item};
       if (reward && reward.item) expectedItem[reward.item] += reward.amount;
@@ -175,10 +200,12 @@ describe("checkAttendance", () => {
       },
     });
 
+    const keyBefore = toKstDateKey(Date.now());
     const result = await callFunction("checkAttendance", {}, {uid});
 
     assert.deepStrictEqual(
-        result, {status: "SUCCESS", newCount: 1, reward: null},
+        checkServerDate(result, keyBefore),
+        {status: "SUCCESS", newCount: 1, reward: null},
     );
     assert.strictEqual(
         (await userRef.get()).get("dailyCheckThisMonth.count"), 1,
@@ -193,9 +220,12 @@ describe("checkAttendance", () => {
     };
     await userRef.set(user);
 
+    const keyBefore = toKstDateKey(Date.now());
     const result = await callFunction("checkAttendance", {}, {uid});
 
-    assert.deepStrictEqual(result, {status: "MONTH_COMPLETED"});
+    assert.deepStrictEqual(
+        checkServerDate(result, keyBefore), {status: "MONTH_COMPLETED"},
+    );
     assert.deepStrictEqual((await userRef.get()).data(), user);
   });
 

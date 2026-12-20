@@ -5,6 +5,8 @@ import com.a32b.plant.data.model.AttendanceRewardDto
 import com.a32b.plant.domain.model.AttendanceDecision
 import com.a32b.plant.domain.model.AttendanceReward
 import com.a32b.plant.domain.type.ItemType
+import java.time.DateTimeException
+import java.time.LocalDate
 
 // 골드는 ItemType에 금액별로 여러 개라 fieldKey("gold")로 찾으면 안 된다 → item 보상에서는 제외
 private val ATTENDANCE_ITEM_TYPES = ItemType.entries.filter { it.fieldKey != "gold" }
@@ -20,6 +22,13 @@ fun AttendanceResultDto.toDomain(): AttendanceDecision? = when (status) {
     "ALREADY_CHECKED" -> AttendanceDecision.AlreadyChecked
     "MONTH_COMPLETED" -> AttendanceDecision.MonthCompleted
     else -> null
+}
+
+/** 서버 기준 오늘 날짜. 없거나 형식이 다르면 null (앱은 기기 날짜로 판단한다) */
+fun AttendanceResultDto.serverDate(): LocalDate? = try {
+    todayKst?.let(LocalDate::parse)
+} catch (_: DateTimeException) {
+    null
 }
 
 /**

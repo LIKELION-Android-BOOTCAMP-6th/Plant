@@ -9,6 +9,7 @@ import com.a32b.plant.domain.type.ItemType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
 
 /** 출석 함수(functions/index.js checkAttendance) 응답 해석 (#531) */
 class AttendanceMapperTest {
@@ -77,6 +78,19 @@ class AttendanceMapperTest {
         assertNull(AttendanceResultDto(status = "").toDomain())
         assertNull(AttendanceResultDto(status = "SOMETHING").toDomain())
         assertNull(AttendanceResultDto(status = "SUCCESS", newCount = null).toDomain())
+    }
+
+    @Test
+    fun `server date is read from todayKst`() {
+        assertEquals(LocalDate.of(2026, 12, 20), AttendanceResultDto(todayKst = "2026-12-20").serverDate())
+    }
+
+    // 필드를 추가하기 전 서버 함수의 응답 (#882)
+    @Test
+    fun `missing or malformed server date is null`() {
+        assertNull(AttendanceResultDto(todayKst = null).serverDate())
+        assertNull(AttendanceResultDto(todayKst = "").serverDate())
+        assertNull(AttendanceResultDto(todayKst = "2026-13-40").serverDate())
     }
 
     @Test
