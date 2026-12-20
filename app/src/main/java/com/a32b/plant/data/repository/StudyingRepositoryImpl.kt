@@ -6,11 +6,13 @@ import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.firestore.WriteResult
 import com.a32b.plant.data.firestore.awaitPendingWrites
 import com.a32b.plant.data.firestore.awaitServerWrite
+import com.a32b.plant.data.firestore.isRuleRejection
+import com.a32b.plant.data.firestore.resolveRejectedWrite
 import com.a32b.plant.data.firestore.resubscribeOnError
 import com.a32b.plant.data.mapper.toDomain
 import com.a32b.plant.data.mapper.toDto
 import com.a32b.plant.data.mapper.toRewardStatus
-import com.a32b.plant.data.model.StudySaveStateDto
+import com.a32b.plant.data.mapper.toSaveResult
 import com.a32b.plant.data.source.local.SettingsLocalDataSource
 import com.a32b.plant.data.source.local.StudyingLocalDataSource
 import com.a32b.plant.data.source.remote.studying.StudyingRemoteDataSource
@@ -25,7 +27,6 @@ import com.a32b.plant.domain.model.StudyingUser
 import com.a32b.plant.domain.model.UnseenStudyReward
 import com.a32b.plant.domain.repository.StudyingRepository
 import com.a32b.plant.domain.result.Result
-import com.a32b.plant.domain.type.StudySaveRejection
 import com.a32b.plant.domain.type.StudyingSessionStatus
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -148,46 +149,15 @@ class StudyingRepositoryImpl @Inject constructor(
         error: Throwable
     ): Result<StudySaveResult> {
         Log.e("Studying", "학습 기록 저장 거부", error)
-        if (!isRuleRejection(error)) return Result.Failure(handleSaveError(error))
-
-        return safeRunCatching {
+        return resolveRejectedWrite(
+            error = error,
+            isRuleRejection = error.isRuleRejection(),
+            toAppError = ::handleSaveError,
+            onCheckFailed = { e -> Log.e("Studying", "학습 기록 저장 거부 사유 확인 실패", e) }
+        ) {
             studyingRemoteDataSource.getStudySaveState(uid, potId, sessionId)
-        }.fold(
-            onSuccess = { state -> state.toSaveResult(log) },
-            onFailure = { e ->
-                Log.e("Studying", "학습 기록 저장 거부 사유 확인 실패", e)
-                Result.Failure(handleSaveError(e))
-            }
-        )
-    }
-
-    /** 다시 보내도 결과가 같은 거부 — 규칙 거부(PERMISSION_DENIED), 문서 없음(NOT_FOUND: 없는 화분 update) */
-    private fun isRuleRejection(e: Throwable): Boolean =
-        e is FirebaseFirestoreException && (
-            e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
-                e.code == FirebaseFirestoreException.Code.NOT_FOUND
-            )
-
-    /**
-     * 거부된 뒤 서버 상태로 사유 판단 — 순서는 firestore.rules 학습 기록 저장 검증의 확인 항목 기준
-     * 다시 보내도 안 되는 거부로 확인된 경우만 [StudySaveResult.Rejected] (호출부가 백업 삭제)
-     * 사유를 찾지 못하면 실패로 돌려 백업을 남긴다. 대표적인 경우는 기기 시계가 허용 오차(5분)보다 빨라
-     * 종료 시각이 서버 시각보다 늦은 것인데, 이 거부는 시간이 지나면 같은 기록이 통과하므로 지우면 안 된다
-     */
-    private fun StudySaveStateDto.toSaveResult(log: StudyLog): Result<StudySaveResult> {
-        val reason = when {
-            // 같은 세션이 먼저 저장됨 (대기열의 저장 + 재전송, 응답 유실 후 복구)
-            logExists -> return Result.Success(StudySaveResult.AlreadySaved)
-            !potExists -> StudySaveRejection.POT_NOT_FOUND
-            potCompleted -> StudySaveRejection.POT_COMPLETED
-            log.studyingTime <= 0L || log.studyingTime > StudyLog.MAX_STUDYING_TIME_MS ->
-                StudySaveRejection.INVALID_TIME
-            // 앱 사전 검사(FinishStudyingUseCase)는 통과했지만 규칙 검사 시점에 허용 기간을 넘긴 경계 (#633)
-            StudyLog.isTooOldToSave(log.startedAt, System.currentTimeMillis()) -> StudySaveRejection.TOO_OLD
-            (lastStudyEndedAt?.toDate()?.time ?: 0L) > log.startedAt -> StudySaveRejection.OVERLAPPED
-            else -> return Result.Failure(AppError.Custom(UNRESOLVED_REJECTION_MESSAGE))
+                .toSaveResult(log, nowMillis = System.currentTimeMillis())
         }
-        return Result.Success(StudySaveResult.Rejected(reason))
     }
 
     // 공부 중 목록·인원 읽기 실패 (#893). 둘 다 서버에서만 읽는다 (Source.SERVER·AggregateSource.SERVER)
@@ -385,9 +355,5 @@ class StudyingRepositoryImpl @Inject constructor(
 
         /** 홈 복구 창 판단 전 대기열이 비기를 기다리는 시간 — 홈이 보일 때마다 실행되므로 짧게 둠 */
         val PENDING_WRITES_TIMEOUT = 3.seconds
-
-        /** 사유를 찾지 못한 저장 거부 안내 — 백업은 남아 홈 복구 창에서 다시 저장할 수 있다 */
-        private const val UNRESOLVED_REJECTION_MESSAGE =
-            "저장하지 못했어요. 기기 시간이 빠르면 잠시 후 다시 저장해 주세요."
     }
 }

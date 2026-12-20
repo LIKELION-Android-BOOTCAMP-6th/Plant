@@ -4,8 +4,10 @@ import com.a32b.plant.domain.type.PotType
 import android.util.Log
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.firestore.WriteResult
+import com.a32b.plant.data.firestore.alreadyAppliedResult
 import com.a32b.plant.data.firestore.awaitServerWrite
 import com.a32b.plant.data.firestore.isRuleRejection
+import com.a32b.plant.data.firestore.resolveRejectedWrite
 import com.a32b.plant.data.source.remote.pot.PotRemoteDataSource
 import com.a32b.plant.data.mapper.toDomain
 import com.a32b.plant.data.source.remote.pot.PotNotFoundException
@@ -143,7 +145,7 @@ class PotRepositoryImpl @Inject constructor(
             onSuccess = { write ->
                 write.toSaveResult("화분 삭제", DELETE_POT_ERROR_MESSAGE) {
                     // 거부됐지만 서버에 화분이 없으면 먼저 도착한 같은 삭제가 반영된 것
-                    potRemoteDataSource.getPotOnServer(uid, potId) == null
+                    isPotDeleteApplied(potRemoteDataSource.getPotOnServer(uid, potId))
                 }
             },
             onFailure = { e ->
@@ -162,8 +164,7 @@ class PotRepositoryImpl @Inject constructor(
             onSuccess = { write ->
                 write.toSaveResult("화분 완료", COMPLETE_ERROR_MESSAGE) {
                     // 거부됐지만 서버에서 이미 완료 상태면 먼저 도착한 같은 완료가 반영된 것
-                    val serverPot = potRemoteDataSource.getPotOnServer(uid, potId) ?: throw PotNotFoundException()
-                    serverPot.isCompleted
+                    isPotCompleteApplied(potRemoteDataSource.getPotOnServer(uid, potId))
                 }
             },
             onFailure = { e ->
@@ -182,8 +183,7 @@ class PotRepositoryImpl @Inject constructor(
             onSuccess = { write ->
                 write.toSaveResult("화분 완료 되돌리기", RESTORE_ERROR_MESSAGE) {
                     // 거부됐지만 서버에서 이미 미완료 상태면 먼저 도착한 같은 되돌리기가 반영된 것
-                    val serverPot = potRemoteDataSource.getPotOnServer(uid, potId) ?: throw PotNotFoundException()
-                    !serverPot.isCompleted
+                    isPotRestoreApplied(potRemoteDataSource.getPotOnServer(uid, potId))
                 }
             },
             onFailure = { e ->
@@ -208,19 +208,13 @@ class PotRepositoryImpl @Inject constructor(
         WriteResult.Pending -> Result.Success(SaveResult.Pending)
         is WriteResult.Rejected -> {
             Log.e("PotRepository", "$action 거부", error)
-            if (!error.isRuleRejection()) {
-                Result.Failure(handleError(error, errorMessage, isWrite = true))
-            } else {
-                safeRunCatching { isAlreadyApplied() }.fold(
-                    onSuccess = { applied ->
-                        if (applied) Result.Success(SaveResult.Saved)
-                        else Result.Failure(AppError.Custom(errorMessage))
-                    },
-                    onFailure = { e ->
-                        Log.e("PotRepository", "$action 거부 후 서버 상태 확인 실패", e)
-                        Result.Failure(handleError(e, errorMessage, isWrite = true))
-                    }
-                )
+            resolveRejectedWrite(
+                error = error,
+                isRuleRejection = error.isRuleRejection(),
+                toAppError = { e -> handleError(e, errorMessage, isWrite = true) },
+                onCheckFailed = { e -> Log.e("PotRepository", "$action 거부 후 서버 상태 확인 실패", e) }
+            ) {
+                alreadyAppliedResult(isAlreadyApplied(), errorMessage)
             }
         }
     }
@@ -236,26 +230,6 @@ class PotRepositoryImpl @Inject constructor(
                 Result.Failure(handleError(throwable, "오늘 학습 시간 조회 중 오류가 발생했어요."))
             }
         )
-    }
-
-    private fun handleError(e: Throwable, defaultMessage: String, isWrite: Boolean = false): AppError = when (e) {
-        is AppError -> e
-
-        is PotNotFoundException -> AppError.Custom(POT_NOT_FOUND_MESSAGE)
-
-        is FirebaseFirestoreException -> when (e.code) {
-            FirebaseFirestoreException.Code.UNAVAILABLE,
-            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> AppError.Network()
-
-            FirebaseFirestoreException.Code.PERMISSION_DENIED -> AppError.Permission()
-
-            // 없는 문서를 update하면 NOT_FOUND (예: 다른 기기에서 화분을 삭제한 뒤 이름 변경) (#563)
-            FirebaseFirestoreException.Code.NOT_FOUND -> AppError.Custom(POT_NOT_FOUND_MESSAGE)
-
-            else -> if (isWrite) AppError.Upload() else AppError.Custom(defaultMessage)
-        }
-        is IllegalArgumentException -> AppError.Unknown()
-        else -> if (isWrite) AppError.Upload() else AppError.Custom(defaultMessage)
     }
 
     override suspend fun getPotPreferringCache(uid: String, potId: String): Result<Pot?> =
@@ -282,8 +256,7 @@ class PotRepositoryImpl @Inject constructor(
             onSuccess = { write ->
                 write.toSaveResult("화분 레벨업", LEVEL_UP_ERROR_MESSAGE) {
                     // 거부됐지만 서버 레벨이 목표 레벨이면 먼저 도착한 같은 레벨업이 반영된 것 (연타·재전송)
-                    val serverPot = potRemoteDataSource.getPotOnServer(uid, potId) ?: throw PotNotFoundException()
-                    serverPot.potLevel == newLevel
+                    isPotLevelUpApplied(potRemoteDataSource.getPotOnServer(uid, potId), newLevel)
                 }
             },
             onFailure = { e ->
@@ -332,5 +305,26 @@ class PotRepositoryImpl @Inject constructor(
         private const val POT_LOAD_ERROR_MESSAGE = "화분 정보를 불러오지 못했어요."
         // 규칙은 거부 사유를 알려주지 않는다 — 예: 다른 기기에서 아이템을 먼저 써서 서버 기준으로 부족해진 경우
         private const val LEVEL_UP_ERROR_MESSAGE = "레벨업에 실패했어요. 아이템과 학습 시간을 확인해주세요."
+
+        /** 화분 작업 오류 → [AppError]. 상태를 쓰지 않으므로 Repository를 만들지 않고 테스트할 수 있게 여기에 둔다 (#872) */
+        internal fun handleError(e: Throwable, defaultMessage: String, isWrite: Boolean = false): AppError = when (e) {
+            is AppError -> e
+
+            is PotNotFoundException -> AppError.Custom(POT_NOT_FOUND_MESSAGE)
+
+            is FirebaseFirestoreException -> when (e.code) {
+                FirebaseFirestoreException.Code.UNAVAILABLE,
+                FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> AppError.Network()
+
+                FirebaseFirestoreException.Code.PERMISSION_DENIED -> AppError.Permission()
+
+                // 없는 문서를 update하면 NOT_FOUND (예: 다른 기기에서 화분을 삭제한 뒤 이름 변경) (#563)
+                FirebaseFirestoreException.Code.NOT_FOUND -> AppError.Custom(POT_NOT_FOUND_MESSAGE)
+
+                else -> if (isWrite) AppError.Upload() else AppError.Custom(defaultMessage)
+            }
+            is IllegalArgumentException -> AppError.Unknown()
+            else -> if (isWrite) AppError.Upload() else AppError.Custom(defaultMessage)
+        }
     }
 }
