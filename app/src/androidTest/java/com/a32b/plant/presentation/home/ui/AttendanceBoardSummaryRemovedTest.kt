@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 /**
  * 출석판에 제목·완료 문구·진행도 막대가 없고, 출석한 칸 수만큼 "✓"가 보이는지 확인 (#954)
  *
- * - 8 → 9는 출석하기 성공 직후처럼 화면이 떠 있는 채로 칸 수만 바뀌는 경우
+ * - 8 → 9는 화면이 떠 있는 채로 칸 수를 늘리는 경우 (실제 출석 성공 때 함께 바뀌는 버튼 문구·보상 창은 보지 않음)
  * - 다음 칸 강조는 [AttendanceNextCellSemanticsTest]에서 확인
  */
 @RunWith(AndroidJUnit4::class)
