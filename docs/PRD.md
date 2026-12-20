@@ -71,7 +71,7 @@
 | | Gold 시스템 | | 랜덤박스, 연속 출석, 목표 달성에서 획득 |
 | | 상점 | | Gold로 아이템·화분 구매 (모든 기능 완료 후) |
 | **학습 (Studying)** | 스톱워치 (시작/일시정지/재개/종료) | ✅ | |
-| | 학습 목표 입력 (시작 시 다이얼로그) | ✅ | 최대 10개, 각 100자, 선택 입력 |
+| | 학습 목표 입력 (시작 시 다이얼로그) | ✅ | 최대 10개, 각 100자, 선택 입력. 화분별 자주 쓰는 목표를 불러올 수 있음 (#895) |
 | | 학습 목표 체크/관리 (진행 중) | ✅ | CHECK/INTERRUPTED/FINISH 모드 |
 | | 실시간 학습 시간 공유 | ✅ | 5초마다 로컬 저장, 10분마다 서버 동기화 |
 | | 같은 분야 공부 사용자 조회 | ✅ | 같은 대분류 상위 5명 + 전체 인원 수, "더 보기" 20명 (#893). 목록은 구독, 인원 수는 보이는 사람이 바뀔 때와, 같은 사람이면 30초가 지난 뒤 목록이 올 때 다시 셈(보통 1분마다) |
@@ -184,7 +184,7 @@
 | 항목 | 분류 | 설명 | 플로우 | 비고 |
 |------|------|------|--------|------|
 | **스톱워치** | 기능 | 진입 즉시 타이머 시작, 일시정지/재개/종료 지원 | — | — |
-| **학습 목표** | 기능 | 학습 시작 시 목표 입력 다이얼로그 (선택), 진행 중 체크/관리 | 시작 → 목표 입력(선택, 최대 10개×100자) → 진행 중 체크 → 종료 시 확인 | StudyingGoalCheckMode: CHECK/INTERRUPTED/FINISH |
+| **학습 목표** | 기능 | 학습 시작 시 목표 입력 다이얼로그 (선택), 진행 중 체크/관리 | 시작 → 목표 입력(선택, 최대 10개×100자, 자주 쓰는 목표 불러오기) → 진행 중 체크 → 종료 시 확인 | StudyingGoalCheckMode: CHECK/INTERRUPTED/FINISH |
 | **로컬 백업** | 기능 | 비정상 종료 대비 세션 저장 | 5초마다 `StudyingLocalDataSource`(DataStore)에 저장 | 학습 목표도 로컬 백업에 포함 |
 | **서버 동기화** | 기능 | Firestore `studying` 컬렉션에 학습 시간 업데이트 | 10분마다 동기화 (일시정지 시 삭제) | 25분 넘게 갱신 없는 문서는 예약 함수가 삭제 |
 | **함께 공부하는 사용자** | 기능 | 같은 대분류로 학습 중인 유저를 실시간 구독 (#893) | `observeStudyingUser`로 Firestore 구독, 전체 인원은 `countStudyingUsers`(개수 세기) | 현재 세션 공부 시간 기준 상위 5명 + "지금 N명이 함께 공부 중", "더 보기" 창에서 20명 |
@@ -388,6 +388,7 @@ com.a32b.plant
     ├── auth/          # 로그인/회원가입 (Screen + ViewModel)
     ├── community/     # 커뮤니티 (List/Post/Detail/Activity)
     ├── core/          # 공통 컴포넌트 (BottomBar, Dialog, Tag 등)
+    ├── goalPresets/   # 자주 쓰는 목표 (#895)
     ├── home/          # 홈 (HomeScreen, AttendanceCheckDialog)
     ├── mypage/        # 마이페이지 (프로필, 설정, 탈퇴)
     ├── pot/           # 화분 (NewBornTree, PotList)
@@ -403,7 +404,7 @@ com.a32b.plant
 | 컬렉션 | 구조 | 용도 |
 |--------|------|------|
 | `users/{uid}` | nickname, profileImg, unlockedProfileLevel, lastSelectedPotId, isFirstLogin, totalStudyTime, gold, completedPotsCount, dailyCheckThisMonth{count,lastCheckedDate,lastCheckedAt}, item{heart,sun,water,fertilizer,nutrient,box} | 사용자 프로필 |
-| `users/{uid}/pots/{potId}` | id, tag_id, tag_name, name, imageUrl, potTotalStudyingTime, createdAt, completedAt, isCompleted, **lastStudiedAt** (신규) | 화분 정보 |
+| `users/{uid}/pots/{potId}` | id, tag_id, tag_name, name, imageUrl, potTotalStudyingTime, createdAt, completedAt, isCompleted, **lastStudiedAt** (신규), goalPresets[] (자주 쓰는 목표, #895) | 화분 정보 |
 | `users/{uid}/pots/{potId}/logs/{logId}` | id, title, contents[], studyingTime, createAt | 학습 기록 |
 | `posts/{postId}` | author{id,nickname,profileImg}, title, content, tag{id,name,parentId,no}, commentCount, likeCount, likedBy[], bookmarkCount, bookmarkedBy[], createdAt, activityId, isShared, studyLogs[] | 게시글 |
 | `posts/{postId}/comments/{commentId}` | user{uid,nickname,profileImg}, content, activityId, createdAt | 댓글 |

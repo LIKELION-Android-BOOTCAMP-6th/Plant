@@ -316,6 +316,7 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                 title = uiState.title,
                 logs = uiState.goalDraft,
                 onLogsChange = viewModel::onGoalDraftChange,
+                onLoadPreset = viewModel::onGoalPresetPickerOpen,
                 onDismiss = viewModel::onGoalInputDialogCloseRequest,
                 onConfirm = {
                     viewModel.setStudyLog(it)
@@ -326,6 +327,14 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                     viewModel.onStudyLogChanged(index = index, log = log)
                     viewModel.onGoalInputDialogChange(false)
                 }
+            )
+        }
+        // 자주 쓰는 목표 불러오기 (#895) — 입력 창 위에 띄워야 하므로 입력 창 다음에 둠
+        uiState.goalPresetPicker?.let { picker ->
+            StudyingGoalPresetDialog(
+                picker = picker,
+                onSelect = viewModel::onGoalPresetSelect,
+                onDismiss = viewModel::onGoalPresetPickerDismiss
             )
         }
         // 입력 창 위에 띄워야 하므로 입력 창 다음에 둠 — 바깥 터치·뒤로 가기는 취소로 처리해 글 유지
