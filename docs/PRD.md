@@ -388,6 +388,7 @@ com.a32b.plant
     ├── auth/          # 로그인/회원가입 (Screen + ViewModel)
     ├── community/     # 커뮤니티 (List/Post/Detail/Activity)
     ├── core/          # 공통 컴포넌트 (BottomBar, Dialog, Tag 등)
+    ├── goalPresets/   # 자주 쓰는 목표 (#895)
     ├── home/          # 홈 (HomeScreen, AttendanceCheckDialog)
     ├── mypage/        # 마이페이지 (프로필, 설정, 탈퇴)
     ├── pot/           # 화분 (NewBornTree, PotList)
@@ -403,7 +404,7 @@ com.a32b.plant
 | 컬렉션 | 구조 | 용도 |
 |--------|------|------|
 | `users/{uid}` | nickname, profileImg, unlockedProfileLevel, lastSelectedPotId, isFirstLogin, totalStudyTime, gold, completedPotsCount, dailyCheckThisMonth{count,lastCheckedDate,lastCheckedAt}, item{heart,sun,water,fertilizer,nutrient,box} | 사용자 프로필 |
-| `users/{uid}/pots/{potId}` | id, tag_id, tag_name, name, imageUrl, potTotalStudyingTime, createdAt, completedAt, isCompleted, **lastStudiedAt** (신규) | 화분 정보 |
+| `users/{uid}/pots/{potId}` | id, tag_id, tag_name, name, imageUrl, potTotalStudyingTime, createdAt, completedAt, isCompleted, **lastStudiedAt** (신규), goalPresets[] (자주 쓰는 목표, #895) | 화분 정보 |
 | `users/{uid}/pots/{potId}/logs/{logId}` | id, title, contents[], studyingTime, createAt | 학습 기록 |
 | `posts/{postId}` | author{id,nickname,profileImg}, title, content, tag{id,name,parentId,no}, commentCount, likeCount, likedBy[], bookmarkCount, bookmarkedBy[], createdAt, activityId, isShared, studyLogs[] | 게시글 |
 | `posts/{postId}/comments/{commentId}` | user{uid,nickname,profileImg}, content, activityId, createdAt | 댓글 |
