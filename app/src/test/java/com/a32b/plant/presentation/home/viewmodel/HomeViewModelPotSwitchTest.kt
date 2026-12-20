@@ -2,6 +2,7 @@ package com.a32b.plant.presentation.home.viewmodel
 
 import android.content.ContextWrapper
 import com.a32b.plant.core.util.ServerDateTracker
+import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.network.NetworkMonitor
@@ -61,6 +62,7 @@ class HomeViewModelPotSwitchTest {
     private class Env(
         val viewModel: HomeViewModel,
         val users: FakeUserRepository,
+        val pots: MutableStateFlow<List<Pot>>,
         val events: MutableList<HomeEvent>
     )
 
@@ -106,7 +108,7 @@ class HomeViewModelPotSwitchTest {
         )
         val events = mutableListOf<HomeEvent>()
         backgroundScope.launch(dispatcher) { viewModel.events.collect { events += it } }
-        return Env(viewModel, userRepo, events)
+        return Env(viewModel, userRepo, potList, events)
     }
 
     @Test
@@ -151,5 +153,28 @@ class HomeViewModelPotSwitchTest {
         runCurrent()
 
         assertEquals(listOf("pot-b", "pot-c"), env.users.savedLastPotIds)
+    }
+
+    @Test
+    fun 저장이_거부돼도_화면_선택을_유지하고_같은_화분을_다시_고르면_다시_저장한다() = runTest(dispatcher) {
+        val env = createEnv()
+        env.users.updateLastSelectedPotResult = Result.Failure(AppError.Custom("거부"))
+
+        env.viewModel.confirmPotChange(potB)
+        advanceTimeBy(1_000L)
+        runCurrent()
+        // 화분 목록이 다시 와도 저장된 값(pot-a)으로 돌아가지 않는다 (#582)
+        env.pots.value = listOf(potA, potB.copy(name = "화분 B2"), potC)
+        runCurrent()
+
+        assertEquals("pot-b", env.viewModel.displayPot.value.id)
+        assertEquals("화분 B2", env.viewModel.displayPot.value.name)
+        assertTrue(env.events.isEmpty())
+
+        env.viewModel.confirmPotChange(potB)
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        assertEquals(listOf("pot-b", "pot-b"), env.users.savedLastPotIds)
     }
 }

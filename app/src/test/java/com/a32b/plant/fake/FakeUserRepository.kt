@@ -1,6 +1,7 @@
 package com.a32b.plant.fake
 
 import com.a32b.plant.domain.model.AttendanceDecision
+import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.model.UserSnapshot
 import com.a32b.plant.domain.repository.UserRepository
@@ -60,8 +61,12 @@ class FakeUserRepository(
 
     override fun takeExpiredSessionReason(): SessionExpiredReason? =
         expiredSessionReason.also { expiredSessionReason = null }
-    override suspend fun updateLastSelectedPot(uid: String, potId: String) {
+
+    var updateLastSelectedPotResult: Result<SaveResult> = Result.Success(SaveResult.Saved)
+
+    override suspend fun updateLastSelectedPot(uid: String, potId: String): Result<SaveResult> {
         savedLastPotIds += potId
+        return updateLastSelectedPotResult
     }
 
     override suspend fun completeFirstLogin(uid: String, nickname: String): Result<String> {

@@ -2,6 +2,7 @@ package com.a32b.plant.data.source.remote.user
 
 import com.a32b.plant.data.model.UserDto
 import com.a32b.plant.data.model.AttendanceResultDto
+import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.flow.Flow
 
 interface UserRemoteDataSource {
@@ -21,4 +22,6 @@ interface UserRemoteDataSource {
     /** 출석 체크 함수 호출. 판정·저장·보상 지급은 서버가 서버 시각 기준으로 한다 (#531) */
     suspend fun checkAttendance(): AttendanceResultDto
     suspend fun updateSessionToken(uid: String, token: String?)
+    /** 대표 화분 저장 쓰기를 시작하고, 서버 반영을 나타내는 Task를 돌려준다. (오프라인이면 Task가 끝나지 않음, #627) */
+    fun updateLastSelectedPot(uid: String, potId: String): Task<Void>
 }
