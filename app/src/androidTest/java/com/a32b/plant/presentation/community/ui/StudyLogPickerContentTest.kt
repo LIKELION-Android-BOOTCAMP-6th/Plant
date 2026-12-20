@@ -47,7 +47,8 @@ import org.junit.runner.RunWith
  * 공부 기록 불러오기 시트 내용 [StudyLogPickerContent]와 [StudyLogsHeader] (#894)
  *
  * - 단계·상태별 문구, 눌렀을 때 불리는 동작
- * - 폭 320·360dp, 글꼴 1.0·1.5·2.0에서 글자가 잘리지 않고, 기록이 많아도 불러오기 버튼이 시트 안에 남는다
+ * - 폭 320·360dp, 글꼴 1.0·1.5·2.0에서 화분의 태그 줄, 기록 선택 단계의 버튼·전체 선택·기록 제목, "공유 기록" 줄의
+ *   글자가 잘리지 않고, 기록이 많아도 불러오기 버튼이 시트 안에 남는다
  *   (실제 시트는 별도 창이라 LocalDensity가 닿지 않아 내용만 그린다)
  */
 @RunWith(AndroidJUnit4::class)
@@ -149,13 +150,15 @@ class StudyLogPickerContentTest {
     fun defaultLogTitle_isShownToTheEnd() {
         picker = StudyLogPicker(pot = POT, logs = listOf(log(1).copy(title = DEFAULT_TITLE)))
         setContent()
-        forEachSize { label ->
-            val layout = textLayout(DEFAULT_TITLE)
-            val last = layout.lineCount - 1
-            assertFalse("$label 제목이 말줄임됨", layout.isLineEllipsized(last))
-            assertEquals("$label 제목 끝까지 보임", DEFAULT_TITLE.length, layout.getLineEnd(last))
-            assertFalse("$label 제목 위아래가 잘림", layout.didOverflowHeight)
-        }
+        forEachSize { label -> assertShownToTheEnd(label, DEFAULT_TITLE) }
+    }
+
+    /** 가장 긴 대분류 이름에 "기른 화분"이 붙어도 끝까지 보인다 */
+    @Test
+    fun completedPotTagLine_isShownToTheEnd() {
+        picker = StudyLogPicker(pots = listOf(POT.copy(tagName = "대학·대학원", isCompleted = true)))
+        setContent()
+        forEachSize { label -> assertShownToTheEnd(label, "대학·대학원 · 기른 화분") }
     }
 
     @Test
@@ -192,6 +195,15 @@ class StudyLogPickerContentTest {
         val layout = textLayout(text)
         assertEquals("$label '$text' 줄 수", 1, layout.lineCount)
         assertFalse("$label '$text' 말줄임됨", layout.isLineEllipsized(0))
+        assertFalse("$label '$text' 위아래가 잘림", layout.didOverflowHeight)
+    }
+
+    /** 줄바꿈은 허용하고 말줄임·잘림만 막는다 */
+    private fun assertShownToTheEnd(label: String, text: String) {
+        val layout = textLayout(text)
+        val last = layout.lineCount - 1
+        assertFalse("$label '$text' 말줄임됨", layout.isLineEllipsized(last))
+        assertEquals("$label '$text' 끝까지 보임", text.length, layout.getLineEnd(last))
         assertFalse("$label '$text' 위아래가 잘림", layout.didOverflowHeight)
     }
 

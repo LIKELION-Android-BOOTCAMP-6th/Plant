@@ -52,7 +52,7 @@ data class CommunityPostUiState(
     val studyLogs: List<StudyLog>? = null,
     // 기록을 불러올 때 화분 이름으로 자동으로 채운 제목. 제목이 이 값 그대로면 다른 화분을 불러올 때 새 이름으로 바꾼다
     val autoTitle: String? = null,
-    // ViewModel이 제목을 바꾼 횟수 — 제목 입력란은 처음 값만 읽으므로 화면이 이 값으로 입력란을 다시 만든다
+    // 기록을 불러와 제목을 채운 횟수 — 제목 입력란은 처음 값만 읽으므로 화면이 이 값으로 입력란을 다시 만든다
     val titleRevision: Int = 0,
     val isEditMode: Boolean = false,
     // 공부 기록 불러오기 시트. null이면 닫힘
@@ -71,7 +71,7 @@ sealed class CommunityPostEvent{
 }
 
 internal const val NO_STUDY_LOG_SELECTED_MESSAGE = "공유할 기록을 선택해주세요."
-internal const val STUDY_LOG_RESTORE_FAILED_MESSAGE = "불러온 기록 중 일부를 찾을 수 없어요."
+internal const val STUDY_LOG_RESTORE_FAILED_MESSAGE = "불러온 기록 중 찾을 수 없는 기록이 있어요."
 
 @HiltViewModel
 class CommunityPostViewModel @Inject constructor(
@@ -330,7 +330,7 @@ class CommunityPostViewModel @Inject constructor(
             if (state.isEditMode) null else state.studyLogs?.mapTo(ArrayList()) { it.id }
     }
 
-    /** 저장해 둔 작성 내용이 있으면 덮어쓴다 (수정 화면은 기존 글을 읽은 뒤에 부른다) */
+    /** 저장해 둔 작성 내용이 있으면 덮어쓴다 (수정 화면은 기존 글을 읽은 뒤에 한 번 더 부른다) */
     private fun CommunityPostUiState.withDraft(): CommunityPostUiState {
         if (savedStateHandle.get<Boolean>(KEY_HAS_DRAFT) != true) return this
         return copy(

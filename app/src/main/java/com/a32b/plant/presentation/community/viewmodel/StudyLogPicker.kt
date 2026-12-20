@@ -9,7 +9,7 @@ import com.a32b.plant.domain.model.StudyLog
  */
 data class StudyLogPicker(
     val pot: Pot? = null,
-    // null이면 아직 불러오는 중 (logs도 같음)
+    // null이면 받은 목록이 없음: 불러오는 중이거나 실패 (실패는 isPotsFailed, logs는 logsErrorMessage로 구분)
     val pots: List<Pot>? = null,
     val isPotsFailed: Boolean = false,
     val logs: List<StudyLog>? = null,

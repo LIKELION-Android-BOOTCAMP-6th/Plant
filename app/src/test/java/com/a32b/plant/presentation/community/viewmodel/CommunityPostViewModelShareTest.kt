@@ -254,6 +254,32 @@ class CommunityPostViewModelShareTest {
     }
 
     @Test
+    fun `화분 상세에서 와서 시트를 닫았으면 프로세스가 복원돼도 시트가 다시 열리지 않는다`() = runShareTest {
+        val handle = SavedStateHandle(mapOf("potId" to "potA"))
+        create(handle).onPickerDismiss()
+
+        val after = create(handle.recreated())
+
+        assertFalse(after.isLoading.value)
+        assertNull(after.state.picker)
+        assertFalse(after.state.isShared)
+    }
+
+    @Test
+    fun `복원할 기록이 일부만 지워졌으면 남은 기록으로 공유 모드를 유지하고 안내한다`() = runShareTest {
+        val handle = SavedStateHandle(mapOf("potId" to "potA"))
+        create(handle).load(potA, "a1", "a3")
+        logsA.value = Result.Success(listOf(log("a3")))
+
+        val after = create(handle.recreated())
+
+        assertFalse(after.isLoading.value)
+        assertTrue(after.state.isShared)
+        assertEquals(listOf("a3"), after.state.studyLogs?.map { it.id })
+        assertEquals(listOf(STUDY_LOG_RESTORE_FAILED_MESSAGE), toasts)
+    }
+
+    @Test
     fun `복원할 기록이 모두 지워졌으면 일반 글로 돌아가고 안내한다`() = runShareTest {
         val handle = SavedStateHandle(mapOf("potId" to "potA"))
         val before = create(handle)
