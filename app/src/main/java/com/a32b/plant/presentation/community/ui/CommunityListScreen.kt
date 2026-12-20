@@ -169,10 +169,11 @@ fun CommunityListScreen(
                 if (searchQuery.isNotBlank() || state.suppressLoadMore) return@snapshotFlow -1
                 val info = listState.layoutInfo
                 // 아래 LazyColumn의 항목 구성(보이는 글 + 로딩 표시)과 같아야 한다 — 항목을 추가하면 여기도 함께 바꿀 것
-                val expectedItemCount = filteredPosts.size + if (state.showsLoadingIndicator) 1 else 0
+                val showsLoadingIndicator = state.showsLoadingIndicator(searchQuery)
+                val expectedItemCount = filteredPosts.size + if (showsLoadingIndicator) 1 else 0
                 val layoutHasIndicator = info.visibleItemsInfo.any { it.key == LOADING_INDICATOR_KEY }
                 if (info.totalItemsCount != expectedItemCount ||
-                    (layoutHasIndicator && !state.showsLoadingIndicator)
+                    (layoutHasIndicator && !showsLoadingIndicator)
                 ) return@snapshotFlow null
                 val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow -1
                 // 하단 근처는 글 수 기준으로 판단한다 — 로딩 표시 항목까지 세면 그 항목이 생겼다 사라질 때 하단 판단이
@@ -276,7 +277,7 @@ fun CommunityListScreen(
                             if (uiState.posts.isEmpty() && !uiState.isLoadingMore && !isSearchPending) {
                                 EmptyStateView()
                             } else {
-                                if (filteredPosts.isEmpty() && !uiState.isLoadingMore && !isSearchPending) {
+                                if (filteredPosts.isEmpty() && !uiState.isWaitingForPage(searchQuery) && !isSearchPending) {
                                     EmptyStateView(hasQuery = searchQuery.isNotBlank())
                                 } else {
                                     LazyColumn(
@@ -299,9 +300,9 @@ fun CommunityListScreen(
                                                 }
                                             )
                                         }
-                                        // 하단 로딩 인디케이터 (loadMore 중, 데이터 있을 때만).
+                                        // 하단 로딩 인디케이터 (loadMore 중, 데이터 있을 때만. 검색 중에는 없음 #835).
                                         // 목록 아래 정해진 자리라 지연 없이 바로 보인다 — 덮개가 없어 검은 띠가 생기지 않는다 (#827)
-                                        if (uiState.showsLoadingIndicator) {
+                                        if (uiState.showsLoadingIndicator(searchQuery)) {
                                             item(key = LOADING_INDICATOR_KEY) {
                                                 InlineLoadingIndicator(
                                                     modifier = Modifier.fillMaxWidth().padding(16.dp),

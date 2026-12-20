@@ -51,8 +51,16 @@ data class CommunityListUiState(
     val isSearchLoading: Boolean = false,           // 검색 로딩 중 (검색어 입력 순간부터 — 디바운스 포함, #827. 검색 중 필터 변경 순간부터, #834)
     val suppressLoadMore: Boolean = false           // refresh 후 ScrollToTop 완료 전까지 loadMore 차단
 ) {
-    // 목록 맨 아래 로딩 표시 항목을 보여 주는지 — 목록과 하단 도달 감지(배치 반영 여부 판단)가 같은 기준을 쓰도록 한 곳에 둔다
-    val showsLoadingIndicator: Boolean get() = hasMore && isLoadingMore && posts.isNotEmpty()
+    // 목록 맨 아래 로딩 표시 항목을 보여 주는지 — 목록과 하단 도달 감지(배치 반영 여부 판단)가 같은 기준을 쓰도록 한 곳에 둔다.
+    // 검색 중에는 보여 주지 않는다 (#835) — 검색은 글 전체를 받아 다음 페이지와 관계없고, 결과를 기다리는 동안 가운데 표시와 함께 보인다
+    fun showsLoadingIndicator(searchQuery: String): Boolean =
+        searchQuery.isBlank() && hasMore && isLoadingMore && posts.isNotEmpty()
+
+    // 페이지를 불러오는 중이라 목록이 비어 있어도 빈 목록 문구를 미루는지.
+    // 검색 중에는 다음 페이지를 기다리지 않는다 (#835) — 기다리면 결과가 없을 때 그동안 아무것도 보이지 않는다.
+    // 글을 비우고 첫 페이지부터 다시 불러오는 중(필터 변경)에는 검색 중에도 미룬다
+    fun isWaitingForPage(searchQuery: String): Boolean =
+        isLoadingMore && (searchQuery.isBlank() || posts.isEmpty())
 }
 
 sealed class CommunityListEvent {
