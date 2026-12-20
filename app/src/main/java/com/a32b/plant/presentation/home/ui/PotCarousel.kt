@@ -373,7 +373,7 @@ private fun PotIndicator(count: Int, index: Int, modifier: Modifier = Modifier) 
     }
 }
 
-/** [position]칸 떨어진 자리에 그린다. 그리기 단계에서만 값을 읽어, 움직이는 동안 크기를 다시 재지 않는다 */
+/** [position]칸 떨어진 자리에 그린다. 레이어 속성에서만 값을 읽어, 움직이는 동안 크기를 다시 재지 않는다 */
 private fun Modifier.potSlot(position: () -> Float): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     layout(placeable.width, placeable.height) {
