@@ -13,12 +13,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 학습 기록 삭제를 보내는 조건과 보낸 뒤의 결과 (#872). 두 번 보내면 학습 시간이 두 번 빠질 수 있다
- * 거부된 뒤의 판정은 RejectedWritesTest에서 확인한다 (거부 경로가 부르는 android.util.Log가 JVM 단위 테스트에서 동작하지 않음)
+ * 학습 기록 삭제를 보내는 조건과 보낸 뒤의 결과 (#872)
+ * 거부 경로는 android.util.Log를 불러 JVM 단위 테스트에서 실행할 수 없으므로, 이미 반영됐는지 정하는 조건만 따로 확인한다
+ * (거부된 뒤의 공통 흐름은 RejectedWritesTest)
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudyLogRepositoryImplDeleteTest {
@@ -51,6 +53,12 @@ class StudyLogRepositoryImplDeleteTest {
         assertEquals(Result.Success(SaveResult.Pending), delete())
         assertEquals(5_000L, currentTime)
         assertEquals(1, remote.deletedStudyingTimes.size)
+    }
+
+    @Test
+    fun `거부된 뒤 서버에 기록이 없으면 이미 반영된 것이고, 남아 있으면 아니다`() {
+        assertTrue(StudyLogRepositoryImpl.isStudyLogDeleteApplied(existsOnServer = false))
+        assertFalse(StudyLogRepositoryImpl.isStudyLogDeleteApplied(existsOnServer = true))
     }
 }
 

@@ -93,7 +93,7 @@ class StudyLogRepositoryImpl @Inject constructor(
             toAppError = ::mapToAppError
         ) {
             val exists = remoteDataSource.existsStudyLogOnServer(uid, potId, logId)
-            alreadyAppliedResult(applied = !exists, errorMessage = DELETE_ERROR_MESSAGE)
+            alreadyAppliedResult(isStudyLogDeleteApplied(exists), DELETE_ERROR_MESSAGE)
         }
     }
 
@@ -117,5 +117,8 @@ class StudyLogRepositoryImpl @Inject constructor(
         /** 기록 삭제 제한 시간 — 학습 기록 저장(StudyingRepositoryImpl.SAVE_TIMEOUT)과 같은 5초 */
         private val DELETE_TIMEOUT = 5.seconds
         private const val DELETE_ERROR_MESSAGE = "학습 기록 삭제에 실패했어요. 다시 시도해주세요."
+
+        /** 삭제가 거부된 뒤, 서버에 기록이 없으면 먼저 도착한 같은 삭제가 반영된 것으로 본다 (#872) */
+        internal fun isStudyLogDeleteApplied(existsOnServer: Boolean): Boolean = !existsOnServer
     }
 }
