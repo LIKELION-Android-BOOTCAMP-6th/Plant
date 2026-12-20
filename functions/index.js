@@ -337,8 +337,9 @@ exports.openBonusBoxes = onCall(CALLABLE_OPTIONS, async (request) => {
 //   "같은 달인가"는 앞 7자리("yyyy-MM") 비교. lastCheckedAt(Timestamp)은 기록용으로 유지
 // - 한 트랜잭션에서 확인 → 갱신·지급을 한다 → 연타·재시도·응답 유실 후 재요청에도 1번만 지급
 // - 이미 출석했거나 이번 달을 모두 채운 경우는 오류가 아니라 결과(status)로 돌려준다
-// - 모든 결과에 판정에 쓴 서버 날짜(todayKst, "yyyy-MM-dd")를 함께 보낸다 (#882)
-//   → 앱은 응답을 받은 뒤부터 이 날짜로 출석판을 표시한다 (기기 날짜가 틀려도 버튼이 다시 켜지지 않음)
+// - 모든 결과에 판정에 쓴 서버 시각(serverTimeMs)을 함께 보낸다 (#882)
+//   → 앱은 응답을 받은 뒤부터 이 시각을 기준으로 오늘을 계산해 출석판을 표시한다 (기기 날짜가 틀려도 버튼이 다시 켜지지 않음)
+//   날짜만 보내면 자정 무렵의 응답에서 앱이 자정이 지났는지 알 수 없어 하루가 어긋날 수 있다
 // - 한 달 출석 상한(MONTHLY_ATTENDANCE_LIMIT), 결과 값(ATTENDANCE_STATUS),
 //   날짜 키 계산(toKstDateKey), 출석 판정(decideAttendance)은 calculations.js에 있다
 
@@ -364,7 +365,7 @@ const ATTENDANCE_REWARD_TABLE = {
  * 출석을 처리한다. 하루에 여러 번 호출해도 1번만 반영·지급된다.
  * @param {string} uid
  * @param {number} nowMs 서버 시각(ms)
- * @return {Promise<Object>} {status, todayKst, newCount?, reward?}
+ * @return {Promise<Object>} {status, serverTimeMs, newCount?, reward?}
  */
 async function checkAttendance(uid, nowMs) {
   const userRef = db.collection("users").doc(uid);
@@ -385,7 +386,7 @@ async function checkAttendance(uid, nowMs) {
         userSnapshot.get("dailyCheckThisMonth"), todayKey,
     );
     if (decision.status !== ATTENDANCE_STATUS.SUCCESS) {
-      return {status: decision.status, todayKst: todayKey};
+      return {status: decision.status, serverTimeMs: nowMs};
     }
 
     const reward = ATTENDANCE_REWARD_TABLE[decision.newCount] || null;
@@ -409,7 +410,7 @@ async function checkAttendance(uid, nowMs) {
       status: decision.status,
       newCount: decision.newCount,
       reward,
-      todayKst: todayKey,
+      serverTimeMs: nowMs,
     };
   });
 }

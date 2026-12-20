@@ -63,7 +63,7 @@ interface UserRepository {
      * 사용자는 서버가 로그인 토큰으로 확인하므로 uid를 받지 않는다.
      *
      * 이미 오늘 출석했거나 이번 달을 다 채운 경우도 서버가 판정한 결과이므로 성공으로 반환한다 (#882).
-     * 응답에 담긴 서버 날짜는 ServerDateTracker에 저장된다.
+     * 응답에 담긴 서버 시각은 ServerDateTracker에 저장된다.
      *
      * 실패 시 [AppError.UnknownUser] (users 문서 없음),
      * [AppError.Network] (오프라인·시간 초과 — 서버에는 반영됐을 수 있음), [AppError.Auth], [AppError.Server]를 반환한다.

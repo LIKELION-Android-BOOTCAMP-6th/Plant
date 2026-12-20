@@ -4,7 +4,6 @@ import android.util.Log
 import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.error.toFunctionsAppError
-import com.a32b.plant.data.mapper.serverDate
 import com.a32b.plant.data.mapper.toDomain
 import com.a32b.plant.data.mapper.toDto
 import com.a32b.plant.data.source.local.SettingsLocalDataSource
@@ -318,7 +317,7 @@ class UserRepositoryImpl @Inject constructor(
     }.fold(
         onSuccess = { dto ->
             // 결과를 돌려주기 전에 저장해, 화면이 결과를 반영할 때부터 서버 날짜로 판단하게 한다 (#882)
-            dto.serverDate()?.let(serverDateTracker::onServerDate)
+            dto.serverTimeMs?.let(serverDateTracker::onServerTime)
             val decision = dto.toDomain()
             if (decision != null) {
                 Result.Success(decision)

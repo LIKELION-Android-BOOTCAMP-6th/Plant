@@ -1,6 +1,7 @@
 package com.a32b.plant.presentation.home.viewmodel
 
 import android.content.ContextWrapper
+import com.a32b.plant.core.util.KST_ZONE_ID
 import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.AttendanceDecision
@@ -64,14 +65,15 @@ class HomeViewModelAttendanceTest {
         val viewModel: HomeViewModel,
         val users: FakeUserRepository,
         val tracker: ServerDateTracker,
+        val clock: FakeDeviceClock,
         val events: MutableList<HomeEvent>
     ) {
         val state get() = viewModel.attendanceUiState.value
 
-        /** 서버 응답: 실제 Repository처럼 서버 날짜를 먼저 저장하고 결과를 돌려준다 */
-        fun serverReturns(decision: AttendanceDecision, serverDate: LocalDate? = SERVER_TODAY) {
+        /** 서버 응답: 실제 Repository처럼 서버 시각을 먼저 저장하고 결과를 돌려준다 */
+        fun serverReturns(decision: AttendanceDecision, serverTimeMs: Long? = SERVER_NOW_MS) {
             users.checkAttendanceResult = {
-                serverDate?.let(tracker::onServerDate)
+                serverTimeMs?.let(tracker::onServerTime)
                 Result.Success(decision)
             }
         }
@@ -95,7 +97,8 @@ class HomeViewModelAttendanceTest {
         val ensureUser = EnsureCurrentUserUseCase(users, object : SessionExpiredNotifier {
             override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
         })
-        val tracker = ServerDateTracker(FakeDeviceClock(deviceNow))
+        val clock = FakeDeviceClock(deviceNow)
+        val tracker = ServerDateTracker(clock)
         val viewModel = HomeViewModel(
             getActivePotUseCase = GetActivePotUseCase(),
             getPotListUseCase = GetPotListUseCase(pots),
@@ -121,7 +124,7 @@ class HomeViewModelAttendanceTest {
         )
         val events = mutableListOf<HomeEvent>()
         backgroundScope.launch(dispatcher) { viewModel.events.collect { events += it } }
-        return Env(viewModel, users, tracker, events)
+        return Env(viewModel, users, tracker, clock, events)
     }
 
     private fun assertTodayDone(state: AttendanceUiState, count: Int) {
@@ -157,9 +160,9 @@ class HomeViewModelAttendanceTest {
     }
 
     @Test
-    fun 서버가_날짜를_보내지_않아도_이미_출석한_응답이면_완료로_바꾼다() = runTest(dispatcher) {
+    fun 서버가_시각을_보내지_않아도_이미_출석한_응답이면_완료로_바꾼다() = runTest(dispatcher) {
         val env = createEnv(TOMORROW, check(3, "2026-12-20"))
-        env.serverReturns(AttendanceDecision.AlreadyChecked, serverDate = null)
+        env.serverReturns(AttendanceDecision.AlreadyChecked, serverTimeMs = null)
 
         env.viewModel.checkAttendance()
 
@@ -238,6 +241,22 @@ class HomeViewModelAttendanceTest {
     }
 
     @Test
+    fun 보상_창을_띄운_채_자정이_지나면_확인을_눌러도_새_날의_출석_창은_남는다() = runTest(dispatcher) {
+        val env = createEnv(SERVER_TODAY.atTime(12, 0), check(6, "2026-12-19"))
+        env.serverReturns(AttendanceDecision.Success(newCount = 7, reward = AttendanceReward.Coin(100)))
+        env.viewModel.openAttendanceDialog()
+        env.viewModel.checkAttendance()
+
+        env.clock.advance(12 * 3_600_000L) // 12-21 00:00
+        env.userDocumentUpdated(7, "2026-12-20")
+        assertEquals("출석하기", env.state.buttonText)
+        env.viewModel.dismissAttendanceReward()
+
+        assertNull(env.state.reward)
+        assertTrue(env.viewModel.showAttendanceDialog.value)
+    }
+
+    @Test
     fun 보상_없는_날은_출석_창이_완료_상태로_남는다() = runTest(dispatcher) {
         val env = createEnv(SERVER_TODAY.atTime(12, 0), check(2, "2026-12-19"))
         env.serverReturns(AttendanceDecision.Success(newCount = 3, reward = null))
@@ -276,6 +295,7 @@ class HomeViewModelAttendanceTest {
 
     private companion object {
         val SERVER_TODAY: LocalDate = LocalDate.of(2026, 12, 20)
+        val SERVER_NOW_MS = SERVER_TODAY.atTime(12, 0).atZone(KST_ZONE_ID).toInstant().toEpochMilli()
         val TOMORROW: LocalDateTime = LocalDateTime.of(2026, 12, 21, 12, 0)
         val NEXT_MONTH: LocalDateTime = LocalDateTime.of(2027, 1, 1, 12, 0)
 

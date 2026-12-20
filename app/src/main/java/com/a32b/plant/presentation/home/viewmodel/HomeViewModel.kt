@@ -643,9 +643,12 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** 출석 보상 창을 닫는다. 출석이 끝났으므로 뒤에 있는 출석 창도 함께 닫는다 (#882) */
+    /**
+     * 출석 보상 창을 닫는다. 오늘 출석이 끝났으면 뒤에 있는 출석 창도 함께 닫는다 (#882)
+     * 보상 창을 띄운 채 자정이 지나 새 날의 출석 창으로 바뀌었으면 출석할 수 있게 남겨 둔다
+     */
     fun dismissAttendanceReward() {
-        _showAttendanceDialog.value = false
+        if (_attendanceUiState.value.isAttendanceCompleted) _showAttendanceDialog.value = false
         _attendanceUiState.update { it.copy(reward = null) }
     }
 

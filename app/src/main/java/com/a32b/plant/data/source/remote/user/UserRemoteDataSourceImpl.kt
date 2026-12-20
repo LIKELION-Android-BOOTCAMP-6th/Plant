@@ -181,7 +181,7 @@ class UserRemoteDataSourceImpl @Inject constructor(
                     gold = (it["gold"] as? Number)?.toInt()
                 )
             },
-            todayKst = data?.get("todayKst") as? String
+            serverTimeMs = (data?.get("serverTimeMs") as? Number)?.toLong()
         )
     }
 
