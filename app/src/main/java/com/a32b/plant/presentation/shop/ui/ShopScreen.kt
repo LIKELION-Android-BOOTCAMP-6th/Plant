@@ -440,7 +440,7 @@ private fun OwnedLabel(description: String) {
     }
 }
 
-/** 재료 수량 선택 창 (홈 보너스 박스 개봉 창과 같은 모양) */
+/** 재료 수량 선택 창 */
 @Composable
 private fun MaterialPurchaseDialog(
     dialog: ShopPurchaseDialogUiState,
