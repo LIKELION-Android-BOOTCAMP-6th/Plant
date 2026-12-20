@@ -1,6 +1,6 @@
 // deleteAccount의 신고(reports)·제보(feedbacks) 익명화 단계 통합 테스트 (#606)
 // 에뮬레이터에서 실행된다: npm --prefix functions test
-// 기존 탈퇴 단계(화분·게시글·댓글 등) 전체 테스트는 #620 범위라 여기서는 추가한 두 단계만 확인한다
+// 나머지 탈퇴 단계(화분·게시글·댓글 등)는 deleteAccount.test.js에서 확인한다
 // ⚠️ deleteAccount는 Auth 계정을 지우므로, callFunction에 uid 대신
 //    signIn으로 받은 idToken을 넘긴다
 //    (uid로 다시 부르면 Auth 에뮬레이터가 지운 계정을 새로 만든다)

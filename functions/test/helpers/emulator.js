@@ -61,6 +61,23 @@ function getTriggerFreeDb() {
 }
 
 /**
+ * 트랜잭션에서 읽기만 되고, 쓰려고 하면 실패하는 db를 돌려준다.
+ * "이미 처리됐으면 쓰지 않는다"를 확인할 때 쓴다.
+ * 문서의 updateTime 비교로는 확인할 수 없다: 같은 값을 다시 써도 updateTime이 그대로다
+ * (에뮬레이터에서 확인, #620)
+ * @return {Object} collection·runTransaction만 있는 db
+ */
+function getReadOnlyTransactionDb() {
+  return {
+    collection: (path) => db.collection(path),
+    runTransaction: (run) => db.runTransaction(
+        // update·set 등이 없어 부르면 TypeError로 실패한다
+        (transaction) => run({get: (target) => transaction.get(target)}),
+    ),
+  };
+}
+
+/**
  * Firestore 에뮬레이터의 모든 문서를 지운다.
  * @param {string} [databaseId] 지울 DB. 기본은 (default)
  * @return {Promise<void>}
@@ -266,6 +283,7 @@ module.exports = {
   clearFirestore,
   clearAuth,
   getTriggerFreeDb,
+  getReadOnlyTransactionDb,
   waitFor,
   waitForDoc,
   signIn,

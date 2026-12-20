@@ -67,7 +67,7 @@ class ObserveStudyingUsersUseCase(
         /** 표시할 [limit]명에 유령 여유분을 더한 쿼리 개수 */
         fun queryLimitFor(limit: Int): Int = limit + GHOST_MARGIN
 
-        // 서버 정리 기준(functions/index.js STUDYING_STALE_MS)과 같은 값 — 서버 정리를 기다리지 않고 화면에서 숨긴다
+        // 서버 정리 기준(functions/studyingCleanup.js STUDYING_STALE_MS)과 같은 값 — 서버 정리를 기다리지 않고 화면에서 숨긴다
         // 서버보다 짧게 두면 화면을 끈 채 공부해 갱신이 멈춘 사람이 서버보다 먼저 숨겨진다
         // 갱신 주기(StudyingConstants.STUDYING_USER_UPDATE_INTERVAL_MS, 10분)의 2배 이상으로 둔다 (#615) — 서버 기준을 바꾸면 함께 바꾼다
         const val STALE_THRESHOLD_MS = 25 * 60 * 1000L

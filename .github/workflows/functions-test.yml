@@ -17,7 +17,7 @@ jobs:
   functions-test:
     runs-on: ubuntu-latest
     # node --test에는 기본 제한 시간이 없어, 테스트·에뮬레이터가 멈추면 GitHub 기본값(6시간)까지 붙잡힘
-    # Windows PC에서 npm --prefix functions test 전체가 약 37초(1회 측정, 에뮬레이터 시작·종료 포함)라
+    # Windows PC에서 npm --prefix functions test 전체가 약 2분 45초(1회 측정, 에뮬레이터 시작·종료 포함)라
     # rules-test.yml과 같은 10분이면 충분 (step이 아닌 job 단위라 설치 단계 멈춤도 포함)
     timeout-minutes: 10
 
