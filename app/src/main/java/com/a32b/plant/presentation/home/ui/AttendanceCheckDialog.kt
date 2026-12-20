@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextMeasurer
@@ -90,7 +91,7 @@ internal fun AttendanceDialogContent(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // weight(fill = false): 화면이 충분하면 내용 높이만큼만, 짧으면 버튼 두 개를 놓고 남은 높이까지만 차지해서
-                // 제목·출석판만 스크롤되고 출석하기·나가기 버튼은 항상 보이게 한다
+                // 제목·출석판만 스크롤되고 출석하기·취소(닫기) 버튼은 항상 보이게 한다
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -136,7 +137,13 @@ internal fun AttendanceDialogContent(
                     enabled = !uiState.isChecking,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("나가기", style = MaterialTheme.typography.titleMedium)
+                    // 이미 출석했으면 취소할 동작이 없어 "닫기"로 보인다 (#931)
+                    Text(
+                        text = stringResource(
+                            if (uiState.isAttendanceCompleted) R.string.common_close else R.string.common_cancel
+                        ),
+                        style = MaterialTheme.typography.titleMedium
+                    )
                 }
             }
             if (uiState.isChecking) {
@@ -173,6 +180,20 @@ private fun AttendanceDialogContentOfflinePreview() {
                 buttonText = "출석하기"
             ),
             isOnline = false
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "출석체크 다이얼로그 - 출석 완료", widthDp = 360)
+@Composable
+private fun AttendanceDialogContentCompletedPreview() {
+    PlantTheme {
+        AttendanceDialogContent(
+            uiState = AttendanceUiState(
+                count = 9,
+                buttonText = "오늘 출석 완료",
+                isAttendanceCompleted = true
+            )
         )
     }
 }
