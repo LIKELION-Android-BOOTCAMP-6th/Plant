@@ -27,7 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -116,6 +117,10 @@ private const val COMMENT_MAX_LINES = 4
 // (헤더+태그+본문 item, 구분선+아이콘 item, 댓글 입력창 item 순으로 고정)
 private const val COMMENT_INPUT_ITEM_INDEX = 2
 
+// 댓글 입력창 item과 댓글 item의 맨 아래 여백 - 키보드가 열릴 때 여백을 뺀 버튼까지만 보이게 하려고 함께 쓴다(#877)
+private val COMMENT_INPUT_BOTTOM_SPACING = 20.dp
+private val COMMENT_BOTTOM_SPACING = 12.dp
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CommunityDetailScreen(
@@ -150,12 +155,13 @@ fun CommunityDetailScreen(
     // recompose/재시작되게 한다. 이모지 키보드 전환처럼 열린 상태에서 높이만 바뀌는 경우는
     // key가 바뀌지 않아 사용자가 스크롤해둔 위치를 되돌리지 않는다.
     //
-    // 스크롤은 키보드가 열릴 때 (a)(b) 최대 2번, 이후에는 (c) 입력 카드 높이가 커질 때만 한다:
-    // (a) 열리기 시작할 때 scrollToItem 1번 - 입력창이 리스트 최상단에 오면 LazyColumn은 상단 기준으로
-    //     위치를 유지하므로, 이후 imePadding으로 viewport가 줄어들어도 매 프레임 보정할 필요가 없다.
-    // (b) 키보드 애니메이션이 끝난 뒤 입력 카드 bringIntoView 1번 - 댓글이 적어 입력창을 최상단까지
-    //     못 올린 경우, LazyColumn 내장 "포커스 입력란 유지" 스크롤은 TextField까지만 보이게 해
-    //     아래 등록 버튼·글자수가 가려질 수 있어 카드 전체를 마무리 보정한다. 이미 보이면 아무 동작도 하지 않음.
+    // 스크롤은 다음 순서로 한다:
+    // (a) 열리는 동안 scrollWithImeOpening - 입력창을 키보드와 함께 최상단으로 올린다. 댓글이 적어 최상단까지
+    //     못 올리면 등록 버튼·글자수까지 보이는 위치를 유지한다. 열리기 시작할 때 한 번, 다 열린 뒤 한 번으로
+    //     나누면 그 사이 LazyColumn 내장 "포커스 입력란 유지" 스크롤이 TextField까지만 올려 화면이
+    //     두 번에 나눠 움직인다(#877).
+    // (b) 다 열린 뒤 입력 카드 bringIntoView 1번 - (a)가 사용자의 스크롤로 취소된 경우 등의 마무리 보정.
+    //     이미 보이면 아무 동작도 하지 않음.
     //
     // (c) 키보드가 열린 동안 여러 줄 입력으로 입력 카드 높이가 커질 때마다 bringIntoView 1번(#417) -
     //     타이핑 중 내장 스크롤은 커서까지만 보이게 해 아래 등록 버튼·글자수가 가려질 수 있다.
@@ -172,8 +178,14 @@ fun CommunityDetailScreen(
     LaunchedEffect(isCommentFieldFocused, isImeVisible) {
         if (!isCommentFieldFocused || !isImeVisible) return@LaunchedEffect
 
-        // (a) 자식 코루틴으로 실행해, 내장 스크롤에 선점돼 취소(MutationInterruptedException)돼도 (b)까지 막히지 않게 한다.
-        launch { listState.scrollToItem(COMMENT_INPUT_ITEM_INDEX) }
+        // (a) 키보드와 함께 올리기
+        listState.scrollWithImeOpening(
+            itemIndex = COMMENT_INPUT_ITEM_INDEX,
+            bottomSpacingPx = with(density) { COMMENT_INPUT_BOTTOM_SPACING.roundToPx() },
+            alignToTop = true,
+            imePx = { imeInsets.getBottom(density) },
+            imeTargetPx = { imeTargetInsets.getBottom(density) }
+        )
 
         // 키보드 애니메이션 종료 대기 + 줄어든 viewport가 레이아웃에 반영될 한 프레임 대기
         snapshotFlow { imeInsets.getBottom(density) >= imeTargetInsets.getBottom(density) }.first { it }
@@ -341,7 +353,7 @@ fun CommunityDetailScreen(
                     ) {
                         val isPostBlind = currentPost.isBlind
 
-                        // 댓글 입력창에 포커스가 가면 listState.scrollToItem(COMMENT_INPUT_ITEM_INDEX)로
+                        // 댓글 입력창에 포커스가 가면 COMMENT_INPUT_ITEM_INDEX 위치의 item을
                         // 스크롤하므로, 헤더+태그+본문을 하나의 item으로 합쳐 댓글 입력창의 인덱스를
                         // isPostBlind/studyLogs 유무와 무관하게 고정값(0: 헤더, 1: 구분선+아이콘, 2: 댓글 입력창)으로 유지한다.
                         LazyColumn(
@@ -552,12 +564,14 @@ fun CommunityDetailScreen(
                                         .bringIntoViewRequester(commentInputRequester)
                                         .onSizeChanged { commentInputHeightPx = it.height }
                                 )
-                                Spacer(modifier = Modifier.height(20.dp))
+                                Spacer(modifier = Modifier.height(COMMENT_INPUT_BOTTOM_SPACING))
                             }
 
                             // CommentRow에 수정/삭제 기능 파라미터 전달 — 차단한 사용자의 댓글은 뺀 목록 (#660)
-                            items(visibleComments) { commentData ->
+                            itemsIndexed(visibleComments) { index, commentData ->
                                 CommentRow(
+                                    listState = listState,
+                                    itemIndex = COMMENT_INPUT_ITEM_INDEX + 1 + index,
                                     comment = commentData,
                                     isOwner = commentData.user.uid == uiState.currentUid,
                                     // 블라인드 게시글의 댓글은 수정 진입 차단 (삭제는 허용)
@@ -574,7 +588,7 @@ fun CommunityDetailScreen(
                                     onReportClick = { viewModel.openCommentReportSheet(commentData.commentId) },
                                     onBlockClick = { viewModel.openCommentAuthorBlockDialog(commentData) }
                                 )
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(COMMENT_BOTTOM_SPACING))
                             }
                         }
                     }
@@ -588,6 +602,9 @@ fun CommunityDetailScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommentRow(
+    // 수정 입력란을 키보드와 함께 올릴 때 쓰는 리스트와 이 댓글의 item 위치 (#877)
+    listState: LazyListState,
+    itemIndex: Int,
     comment: Comment,
     isOwner: Boolean,
     canEdit: Boolean = true,
@@ -613,17 +630,12 @@ fun CommentRow(
     }
 
     // 키보드가 올라와 포커스된 입력란이 가려지면 LazyColumn에 내장된 "포커스 입력란 유지" 스크롤이
-    // 자동으로 개입한다. LazyList 스크롤은 MutatorMutex로 한 번에 하나만 실행되므로, 직접
-    // listState.animateScrollBy()로 스크롤하면 이 내장 스크롤에 선점돼 취소된다(아래쪽 댓글처럼
-    // 입력란 자체가 가려지는 경우에만 재현). 내장 스크롤은 입력란(커서)만 보이게 할 뿐 그 아래
-    // 저장/취소 버튼은 신경 쓰지 않아 버튼이 가려진 채로 남는다.
-    //
-    // bringIntoView()는 내장 스크롤과 같은 처리기가 받아 함께 계산하므로 서로 선점하지 않는다.
-    // TextField+저장/취소 Row 전체를 요청 영역으로 잡아 버튼까지 보이게 한다. 매 프레임 호출하면
-    // 버벅이므로(#380), 포커스당 (a)(b) 최대 2번, 이후에는 (c) 편집 영역 높이가 커질 때만 호출한다:
-    // (a) 키보드가 열리기 시작할 때 1번,
-    // (b) 키보드 애니메이션이 끝난 뒤(위쪽 댓글처럼 (a) 시점엔 보였지만 viewport가 줄며 가려진
-    //     경우를 마무리 보정) 1번,
+    // 자동으로 개입한다. 내장 스크롤은 입력란만 보이게 할 뿐 그 아래 저장/취소 버튼은 신경 쓰지 않으므로,
+    // 버튼까지 다음 순서로 보이게 한다:
+    // (a) 키보드가 열리는 동안 scrollWithImeOpening - 저장/취소 버튼이 가려지는 만큼만 키보드와 함께 올린다.
+    //     내장 스크롤에 맡기고 다 열린 뒤에 버튼을 보정하면 화면이 두 번에 나눠 움직인다(#877).
+    // (b) 다 열린 뒤 편집 영역(TextField+저장/취소 Row) bringIntoView 1번 - (a)가 사용자의 스크롤로 취소된 경우나
+    //     키보드가 이미 열려 있던 경우의 마무리 보정. 이미 보이면 아무 동작도 하지 않음.
     // (c) 여러 줄 입력으로 편집 영역 높이가 커질 때마다 1번(#417) - 타이핑 중 내장 스크롤은
     //     커서까지만 보이게 해 저장/취소 버튼이 가려질 수 있어서다. TextField는 maxLines(4줄)로 제한해
     //     편집 영역이 화면보다 커지지 않게 한다(화면보다 큰 영역은 bringIntoView로 버튼까지 보이게 할 수 없음).
@@ -641,17 +653,23 @@ fun CommentRow(
         LaunchedEffect(isEditFieldFocused, imeTargetPx) {
             if (!isEditFieldFocused || imeTargetPx <= 0) return@LaunchedEffect
 
-            // (a) 시작 시 1회 - 자식 코루틴으로 실행해, 내장 스크롤에 선점돼 취소돼도 (b)까지 막히지 않게 한다.
-            // bringIntoView()가 CancellationException 외의 예외(예: requester에 연결된 노드가 없는 경우의
-            // IllegalStateException)를 던지면 launch의 부모(이 LaunchedEffect)까지 전파돼 죽을 수 있어
-            // safeRunCatching으로 흡수한다(CancellationException은 재전파, 그 외는 Throwable까지 무시).
-            launch { safeRunCatching { editAreaRequester.bringIntoView() } }
+            // (a) 키보드와 함께 올리기. 이미 다 열려 있으면 바로 옮겨 튀지 않게 (b)의 애니메이션에 맡긴다
+            if (imeInsets.getBottom(density) < imeTargetPx) {
+                listState.scrollWithImeOpening(
+                    itemIndex = itemIndex,
+                    bottomSpacingPx = with(density) { COMMENT_BOTTOM_SPACING.roundToPx() },
+                    alignToTop = false,
+                    imePx = { imeInsets.getBottom(density) },
+                    imeTargetPx = { imeTargetPx }
+                )
+            }
 
             // 키보드 애니메이션 종료 대기 + 줄어든 viewport가 레이아웃에 반영될 한 프레임 대기
             snapshotFlow { imeInsets.getBottom(density) }.first { it >= imeTargetPx }
             withFrameNanos { }
 
-            // (b) 종료 후 1회 - 이미 보이면 아무 동작도 하지 않음
+            // (b) bringIntoView()가 CancellationException 외의 예외(예: requester에 연결된 노드가 없는 경우의
+            // IllegalStateException)를 던지면 LaunchedEffect가 죽을 수 있어 safeRunCatching으로 흡수한다.
             safeRunCatching { editAreaRequester.bringIntoView() }
 
             // (c) 이후 편집 영역 높이가 커질 때만 보정 - 한 줄 안 타이핑이나 줄 삭제 시에는 동작하지 않음
