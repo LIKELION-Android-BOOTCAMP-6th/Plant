@@ -1,18 +1,15 @@
 package com.a32b.plant.presentation.home.ui
 
-import com.a32b.plant.presentation.core.component.PotGrowthImage
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -146,6 +142,7 @@ fun HomeScreen(
     val unseenStudyReward by viewModel.unseenStudyReward.collectAsState()
 
     val hasNoPot = displayPot.id.isEmpty() || displayPot == Pot.EMPTY
+    val potCarouselState = rememberPotCarouselState(displayPot.id)
 
     // 홈이 보일 때마다 복구 세션 확인과 자동 출석 판단을 한 함수에서 순서대로 처리
     // LifecycleEventObserver는 등록 시점에 현재 상태까지 이벤트를 재생하므로 첫 진입에도 ON_RESUME이 발화됨
@@ -254,6 +251,7 @@ fun HomeScreen(
                         compact = compact,
                         displayPot = displayPot,
                         studyingPots = studyingPots,
+                        potCarouselState = potCarouselState,
                         hasNoPot = hasNoPot,
                         todayStudyTime = todayStudyTime,
                         levelUpProgress = uiState.levelUpProgress,
@@ -657,7 +655,7 @@ fun HomeTopBar(
  * 컴파일은 되지만 홈 화면을 열 때 런타임 크래시가 나므로 넣지 말 것.
  */
 @Composable
-fun MainPlantCard(
+internal fun MainPlantCard(
     displayPot: Pot,
     studyingPots: List<Pot> = emptyList(),
     hasNoPot: Boolean,
@@ -673,26 +671,9 @@ fun MainPlantCard(
     onChangeOrMakeClick: () -> Unit,
     onRecordClick: () -> Unit,
     // 화면 높이가 모자랄 때 여백·간격을 줄이는 모드 (#376)
-    compact: Boolean = false
+    compact: Boolean = false,
+    potCarouselState: PotCarouselState = rememberPotCarouselState(displayPot.id)
 ) {
-    val canSwitchPot = !hasNoPot && studyingPots.size > 1
-    val currentIndex = studyingPots.indexOfFirst { it.id == displayPot.id }.takeIf { it >= 0 } ?: 0
-
-    val switchToPrev: () -> Unit = {
-        if (canSwitchPot) {
-            val prevIndex = if (currentIndex - 1 < 0) studyingPots.lastIndex else currentIndex - 1
-            onSelectPot(studyingPots[prevIndex])
-        }
-    }
-    val switchToNext: () -> Unit = {
-        if (canSwitchPot) {
-            val nextIndex = (currentIndex + 1) % studyingPots.size
-            onSelectPot(studyingPots[nextIndex])
-        }
-    }
-
-    var dragAccumulatedX by remember { mutableStateOf(0f) }
-
     // 카드 높이는 HomeBodyLayout이 정해 준다 (남는 세로 공간만큼 카드가 늘어남, #566)
     // 그래서 wrapContentHeight를 쓰지 않는다: 쓰면 받은 높이를 무시하고 내용 크기로 줄어든다
     Card(
@@ -745,60 +726,13 @@ fun MainPlantCard(
             // 이미지 영역: weight(1f)로 카드 안 다른 요소를 다 놓고 남은 높이를 모두 차지하고, 이미지는 그 안 가운데에 둔다 (#680)
             // → 이미지 칸 자체는 영역 높이 안에서 최소~최대 크기 사이로 정해진다 (shrinkableImageHeight)
             // → 영역의 최소 높이(minIntrinsicHeight)는 Box가 이미지 칸 최소 높이를 그대로 돌려줘 예전과 같다
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .then(
-                        if (canSwitchPot) {
-                            Modifier.pointerInput(studyingPots, displayPot.id) {
-                                detectHorizontalDragGestures(
-                                    onDragStart = { dragAccumulatedX = 0f },
-                                    onDragCancel = { dragAccumulatedX = 0f },
-                                    onDragEnd = {
-                                        val threshold = size.width * 0.25f
-                                        if (threshold > 0f) {
-                                            when {
-                                                dragAccumulatedX <= -threshold -> switchToNext()
-                                                dragAccumulatedX >= threshold -> switchToPrev()
-                                            }
-                                        }
-                                        dragAccumulatedX = 0f
-                                    },
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragAccumulatedX += dragAmount
-                                    }
-                                )
-                            }
-                        } else {
-                            Modifier
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (canSwitchPot) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .clickable(
-                                role = Role.Button,
-                                onClick = switchToPrev
-                            )
-                            .semantics { contentDescription = "이전 화분" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_chevron_left),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                }
-
-                if(hasNoPot){
+            if (hasNoPot) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
                     Box(
                         // 로고는 원형 배경이 칸을 꽉 채워 100dp로도 화분 칸 170dp와 보이는 크기가 비슷하므로 100dp 유지 (#476)
                         // 원형 배경이라 높이에 맞춰 정사각형 유지
@@ -809,41 +743,19 @@ fun MainPlantCard(
                     ){
                         getLogoImage()
                     }
-                } else {
-                    // 화분 이미지는 Lv6까지 같은 배율로 넣으려고 480x480 캔버스 가운데에 작게 그려져 있다 (화분 테두리 폭 196px = 캔버스의 약 41%, #474)
-                    // 그래서 칸을 170dp로 키워 화분 폭이 약 69dp로 보이게 한다 (#476, 420dpi 실기기 캡처에서 182px ÷ 2.625)
-                    // 간격 모드 최소 높이: 40dp면 화분 폭이 약 16dp밖에 안 돼 70dp(화분 폭 약 29dp)로 키운다 (#476)
-                    // → 예전 Lv0 이미지(화분 폭 = 이미지의 약 72%)를 40dp 칸에 그렸을 때와 같은 폭을 기준으로 삼음
-                    // → 대신 세로가 아주 짧은 화면에서는 그만큼(최대 30dp) 바깥 스크롤이 더 생긴다 (HomeBodyLayout 4번 참고)
-                    PotGrowthImage(
-                        potType = displayPot.potType,
-                        level = displayPot.potLevel,
-                        size = 170,
-                        modifier = Modifier
-                            .shrinkableImageHeight(min = if (compact) 70.dp else 170.dp, max = 170.dp)
-                    )
                 }
-
-                if (canSwitchPot) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .clickable(
-                                role = Role.Button,
-                                onClick = switchToNext
-                            )
-                            .semantics { contentDescription = "다음 화분" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_chevron_right),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                }
+            } else {
+                PotCarousel(
+                    displayPot = displayPot,
+                    pots = studyingPots,
+                    state = potCarouselState,
+                    onSelectPot = onSelectPot,
+                    compact = compact,
+                    bottomSpace = 8.dp.compactIf(compact),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
             }
             Spacer(modifier = Modifier.height(8.dp.compactIf(compact)))
 
@@ -1622,7 +1534,8 @@ fun BonusBoxOpenDialog(
  *    → 쓰지 않는 모드의 카드도 최소 높이만 물어보고 끝내지 않고 measure까지 한다 (#867)
  *      최소 높이(minIntrinsicHeight)만 물어보면, 일반 모드로 배치된 뒤 기준 높이가 줄어 간격 모드로 바뀔 때
  *      이 레이아웃이 같은 값으로 끝없이 다시 재져 화면이 멈춘다 (HomeBodyLayoutModeSwitchTest)
- *    → 모드가 바뀌면 다른 slot이라 내용이 새로 만들어진다 ("열기" 문구 애니메이션·아이템 줄 가로 스크롤 위치가 처음부터 다시 시작)
+ *    → 간격 모드 내용은 간격 모드가 될 때 새로 만들어지고 일반 모드로 돌아오면 없어진다. 일반 모드 내용은 재야 해서 계속 남아 있다
+ *      두 모드가 다른 slot이라 "열기" 문구 애니메이션·아이템 줄 가로 스크롤 위치는 모드가 바뀌면 이어지지 않는다
  *      기준 높이·카드·아이템박스 높이가 바뀔 때만 생겨 허용한다 (#579)
  *      - 대표 화분이나 그 정보가 바뀌어 화분 유무·태그 유무·이름 줄 수가 달라질 때
  *      - 진행률 문구(예: "40%", "최고 레벨")가 바뀌어 진행 값이 제목과 한 줄에 들어가는지가 달라질 때
@@ -1630,6 +1543,7 @@ fun BonusBoxOpenDialog(
  *      - 글꼴·화면 크기가 바뀔 때
  *      막으려고 두 상태를 slot 밖으로 올리면 간격 모드에서 두 slot이 같은 상태를 함께 쓰게 되므로 올리지 않는다
  *      (같은 Animatable을 두 LaunchedEffect가 animateTo하면 나중 호출이 앞의 애니메이션을 취소하고, ScrollState 하나가 두 horizontalScroll에 붙는다)
+ *      PotCarouselState는 예외: 움직임을 카드가 아니라 상태 안에서 한 번만 실행해, 두 slot이 함께 써도 겹치지 않는다 (#956)
  * 2. 아이템박스는 원래 크기 그대로 둔다
  * 3. 카드는 "기준 높이 - 아이템박스 - 간격(18dp, 간격 모드 9dp)"만큼 높이를 받는다
  *    → 간격 모드에서 모자라면 카드 안 이미지가 줄어들어(shrinkableImageHeight) 한 화면에 다 담긴다
@@ -1713,7 +1627,7 @@ private class HomeBodyMeasure(
  * "최소 몇 dp가 필요한지" 물어보면(minIntrinsicHeight) [min]으로 답해,
  * 바깥에서 카드의 최소 높이를 "이미지를 최소로 줄였을 때" 기준으로 계산할 수 있게 한다.
  */
-private fun Modifier.shrinkableImageHeight(min: Dp, max: Dp): Modifier =
+internal fun Modifier.shrinkableImageHeight(min: Dp, max: Dp): Modifier =
     this.then(ShrinkableHeightModifier(min, max))
 
 // data class: min·max가 같으면 같은 modifier로 취급해, 다시 그릴 때마다 크기를 다시 재지 않게 한다
