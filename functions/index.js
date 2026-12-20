@@ -33,13 +33,9 @@ const {
   ATTENDANCE_STATUS,
   computeBonusBoxDeltas,
   computeItemCountValues,
-  computeUnlockedProfileLevel,
   decideAttendance,
-  isStaleStudying,
   toKstDateKey,
 } = require("./calculations");
-// 화분 종류 표·판별 (#889)
-const {profileUnlockTarget} = require("./potTypes");
 // 상점 구매·매일 골드 판정 (#890)
 const {
   DAILY_GOLD_AMOUNT,
@@ -55,6 +51,10 @@ const {
   grantStudyReward,
   retryPendingStudyRewards,
 } = require("./studyReward");
+// 댓글 수·해금 레벨·studying 정리는 두 번 실행·기준 시각을 테스트하려고 따로 뺐다 (#620)
+const {syncCommentCount} = require("./commentCount");
+const {unlockProfileLevel} = require("./profileUnlock");
+const {cleanUpStaleStudying} = require("./studyingCleanup");
 // 프로필 변경 반영은 다른 쓰기와 겹치는 상황을 테스트하려고 따로 뺐다 (#670)
 const {isProfileChanged, syncProfile} = require("./profileSync");
 
@@ -111,37 +111,16 @@ const db = getFirestore();
 const COMMENT_DOCUMENT = "posts/{postId}/comments/{commentId}";
 const COMMENT_TRIGGER_OPTIONS = {document: COMMENT_DOCUMENT, retry: true};
 
-/**
- * 게시글의 comments 개수를 세어 commentCount에 저장한다.
- * @param {string} postId 게시글 문서 ID
- * @return {Promise<void>}
- */
-async function syncCommentCount(postId) {
-  const postRef = db.collection("posts").doc(postId);
-  await db.runTransaction(async (transaction) => {
-    const postSnapshot = await transaction.get(postRef);
-    if (!postSnapshot.exists) {
-      logger.info("게시글이 없어 댓글 수 갱신을 건너뜀", {postId});
-      return;
-    }
-    const countSnapshot = await transaction.get(
-        postRef.collection("comments").count(),
-    );
-    const count = countSnapshot.data().count;
-    // 이미 같은 값이면 쓰지 않는다 (중복 실행 시 불필요한 쓰기 방지)
-    if (postSnapshot.get("commentCount") === count) return;
-    transaction.update(postRef, {commentCount: count});
-  });
-}
+// 세어서 저장하는 함수(syncCommentCount)는 commentCount.js에 있다
 
 exports.syncCommentCountOnCreate = onDocumentCreated(
     COMMENT_TRIGGER_OPTIONS,
-    (event) => syncCommentCount(event.params.postId),
+    (event) => syncCommentCount(db, event.params.postId),
 );
 
 exports.syncCommentCountOnDelete = onDocumentDeleted(
     COMMENT_TRIGGER_OPTIONS,
-    (event) => syncCommentCount(event.params.postId),
+    (event) => syncCommentCount(db, event.params.postId),
 );
 
 // ---------------------------------------------------------------------------
@@ -636,73 +615,12 @@ exports.onPotDeleted = onDocumentDeleted(
 // - retry: 일시 오류(네트워크, 트랜잭션 경합 등)로 실패하면 다시 실행한다 (2세대 함수는 최대 24시간 재시도)
 const POT_UPDATED_TRIGGER_OPTIONS = {document: POT_DOCUMENT, retry: true};
 // 화분 최고 레벨(MAX_POT_LEVEL)과 새 값 계산(computeUnlockedProfileLevel)은
-// calculations.js에 있다
-
-/**
- * 레벨업한 화분의 새 레벨로 유저의 해금 레벨(기본 화분이면 unlockedProfileLevel,
- * 종류가 있으면 unlockedProfileLevels[종류 id])을 올린다. 여러 번 실행해도 결과가 같다.
- * @param {string} uid
- * @param {string} potId
- * @param {*} beforeLevel 수정 전 potLevel
- * @param {*} afterLevel 수정 후 potLevel
- * @param {*} potType 수정 후 potType (없으면 기본 화분, #889)
- * @return {Promise<void>}
- */
-async function unlockProfileLevel(
-    uid, potId, beforeLevel, afterLevel, potType,
-) {
-  // potLevel이 바뀌지 않은 수정 (학습 시간 저장, 이름 변경, 완료 등)
-  if (beforeLevel === afterLevel) return;
-  if (!Number.isInteger(afterLevel)) {
-    logger.warn("potLevel이 정수가 아니어서 해금 레벨 갱신을 건너뜀",
-        {uid, potId, afterLevel});
-    return;
-  }
-  const previous = Number.isInteger(beforeLevel) ? beforeLevel : 0;
-  // 레벨이 내려간 수정은 해금 대상이 아니다
-  if (afterLevel <= previous) return;
-  const target = profileUnlockTarget(potType);
-  if (target === null) {
-    logger.warn("potType이 종류 형식이 아니어서 해금 레벨 갱신을 건너뜀",
-        {uid, potId, potType});
-    return;
-  }
-
-  const userRef = db.collection("users").doc(uid);
-  await db.runTransaction(async (transaction) => {
-    const userSnapshot = await transaction.get(userRef);
-    if (!userSnapshot.exists) {
-      logger.info("유저 문서가 없어 해금 레벨 갱신을 건너뜀", {uid, potId});
-      return;
-    }
-    if (target.kind === "default") {
-      const next = computeUnlockedProfileLevel(
-          userSnapshot.get("unlockedProfileLevel"), afterLevel,
-      );
-      // 값이 그대로면 쓰지 않는다
-      if (next === null) return;
-      transaction.update(userRef, {unlockedProfileLevel: next});
-      return;
-    }
-    const levels = userSnapshot.get("unlockedProfileLevels");
-    const isMap = levels !== null && typeof levels === "object" &&
-      !Array.isArray(levels);
-    const next = computeUnlockedProfileLevel(
-        isMap ? levels[target.id] : undefined, afterLevel,
-    );
-    if (next === null) return;
-    // 종류 id는 [a-z]+[0-9]+라 필드 경로에 그대로 넣어도 된다.
-    // 맵이 아니면(가입 시 null 등) 그 아래 필드를 쓸 수 없으므로 맵째로 쓴다
-    transaction.update(userRef, isMap ?
-      {[`unlockedProfileLevels.${target.id}`]: next} :
-      {unlockedProfileLevels: {[target.id]: next}},
-    );
-  });
-}
+// calculations.js에, 갱신 함수(unlockProfileLevel)는 profileUnlock.js에 있다
 
 exports.unlockProfileLevelOnPotLevelUp = onDocumentUpdated(
     POT_UPDATED_TRIGGER_OPTIONS,
     (event) => unlockProfileLevel(
+        db,
         event.params.uid,
         event.params.potId,
         event.data.before.get("potLevel"),
@@ -816,61 +734,14 @@ exports.deleteAccount = onCall(DELETE_ACCOUNT_OPTIONS, async (request) => {
 //   사람 수만큼, updatedAt 필드만)를 읽어 코드에서 거른다
 // - 읽은 뒤 그 사이 앱이 다시 쓴 문서는 지우지 않는다 (lastUpdateTime 조건부 삭제)
 // - 여러 번 실행돼도 결과가 같다(멱등). 실패해도 다음 실행에서 다시 처리하므로 재시도는 두지 않는다
-const STUDYING_STALE_MS = 25 * 60 * 1000;
 const STUDYING_CLEANUP_SCHEDULE = "every 10 minutes";
-// 조건부 삭제에서 "그 사이 다시 쓰였거나 이미 지워짐" — 실패가 아니라 건너뛸 대상
-const GRPC_FAILED_PRECONDITION = 9;
-const GRPC_NOT_FOUND = 5;
+// 기준 시간(STUDYING_STALE_MS)과 정리 함수(cleanUpStaleStudying)는 studyingCleanup.js에,
 // 오래됨 판정(isStaleStudying)은 calculations.js에 있다
-
-/**
- * updatedAt이 기준 시간보다 오래된 studying 문서를 지운다.
- * @param {number} nowMs 현재 시각(ms)
- * @return {Promise<{deleted: number, skipped: number}>}
- */
-async function cleanUpStaleStudying(nowMs) {
-  const cutoffMs = nowMs - STUDYING_STALE_MS;
-  const snapshot = await db.collection("studying").select("updatedAt").get();
-  const staleDocs = snapshot.docs.filter(
-      (doc) => isStaleStudying(doc.get("updatedAt"), cutoffMs),
-  );
-  if (staleDocs.length === 0) return {deleted: 0, skipped: 0};
-
-  const writer = db.bulkWriter();
-  let deleted = 0;
-  let skipped = 0;
-  const results = Promise.allSettled(staleDocs.map((doc) =>
-    writer.delete(doc.ref, {lastUpdateTime: doc.updateTime}).then(
-        () => {
-          deleted++;
-        },
-        (error) => {
-          if (error.code === GRPC_FAILED_PRECONDITION ||
-              error.code === GRPC_NOT_FOUND) {
-            skipped++;
-            return;
-          }
-          throw error;
-        },
-    ),
-  ));
-  await writer.close();
-  const failures = (await results).filter((r) => r.status === "rejected");
-  if (failures.length > 0) {
-    logger.error(
-        "오래된 studying 문서 일부 삭제 실패 (다음 실행에서 다시 처리)",
-        failures[0].reason,
-        {deleted, skipped, failed: failures.length},
-    );
-    throw failures[0].reason;
-  }
-  return {deleted, skipped};
-}
 
 exports.cleanUpStaleStudying = onSchedule(
     STUDYING_CLEANUP_SCHEDULE,
     async () => {
-      const result = await cleanUpStaleStudying(Date.now());
+      const result = await cleanUpStaleStudying(db, Date.now());
       if (result.deleted > 0 || result.skipped > 0) {
         logger.info("오래된 studying 문서 정리", result);
       }

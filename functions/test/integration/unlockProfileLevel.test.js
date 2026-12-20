@@ -4,8 +4,9 @@
 // 종류별 해금 레벨(unlockedProfileLevels[id])을 올리는지 확인한다 (docs/POT_TYPES.md)
 const {describe, it, before} = require("node:test");
 const assert = require("node:assert");
+const {unlockProfileLevel} = require("../../profileUnlock");
 const {
-  clearFirestore, db, uniqueId, waitForDoc,
+  clearFirestore, db, getReadOnlyTransactionDb, uniqueId, waitForDoc,
 } = require("../helpers/emulator");
 
 /**
@@ -36,6 +37,13 @@ async function seedUser(user, pots) {
 async function levelUp(userRef, potId, potLevel) {
   await userRef.collection("pots").doc(potId).update({potLevel});
 }
+
+// 쓰면 바로 실패하는 db. Firestore를 읽지도 쓰지도 않고 끝나는지 확인할 때 넘긴다
+const untouchableDb = new Proxy({}, {
+  get(target, property) {
+    throw new Error(`db.${String(property)}을(를) 쓰면 안 됨`);
+  },
+});
 
 describe("unlockProfileLevelOnPotLevelUp", () => {
   before(async () => {
@@ -150,5 +158,40 @@ describe("unlockProfileLevelOnPotLevelUp", () => {
         Object.keys(user).sort(),
         ["unlockedProfileLevel", "unlockedProfileLevels"],
     );
+  });
+
+  it("2→3 레벨업으로 올린 뒤 같은 내용으로 다시 실행하면 쓰지 않는다", async () => {
+    const userRef = await seedUser(
+        {unlockedProfileLevel: 2}, {pot1: {potLevel: 2}},
+    );
+    await levelUp(userRef, "pot1", 3);
+    await waitForDoc(userRef, (data) => data.unlockedProfileLevel === 3);
+
+    // 쓰려고 하면 실패하는 db로 다시 실행한다
+    await unlockProfileLevel(
+        getReadOnlyTransactionDb(), userRef.id, "pot1", 2, 3, undefined,
+    );
+
+    assert.deepStrictEqual(
+        (await userRef.get()).data(), {unlockedProfileLevel: 3},
+    );
+  });
+
+  it("레벨이 오르지 않은 수정은 유저 문서를 읽지도 쓰지도 않는다", async () => {
+    // 이름만 변경(레벨 그대로), 레벨 내려감, 정수가 아님
+    for (const [before, after] of [[2, 2], [3, 2], [2, "3"], [2, undefined]]) {
+      await unlockProfileLevel(
+          untouchableDb, "user", "pot1", before, after, undefined,
+      );
+    }
+  });
+
+  it("유저 문서가 없으면(탈퇴) 새로 만들지 않고 끝난다", async () => {
+    const uid = uniqueId("user");
+
+    await unlockProfileLevel(db, uid, "pot1", 2, 3, undefined);
+
+    const user = await db.collection("users").doc(uid).get();
+    assert.strictEqual(user.exists, false);
   });
 });
