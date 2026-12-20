@@ -24,6 +24,7 @@ import com.a32b.plant.domain.usecase.pot.GetPotListUseCase
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.domain.usecase.studyLog.GetSelectedStudyLogUseCase
 import com.a32b.plant.domain.usecase.studyLog.GetStudyLogsUseCase
+import com.a32b.plant.domain.util.PostProfanityRule
 import com.a32b.plant.domain.util.sortedByType
 import com.a32b.plant.presentation.community.CommunityConstants
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -349,6 +350,10 @@ class CommunityPostViewModel @Inject constructor(
             sendToast(CommunityConstants.OFFLINE_WRITE_MESSAGE)
             return
         }
+        profanityMessage(_uiState.value)?.let { message ->
+            sendToast(message)
+            return
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true) }
@@ -432,6 +437,20 @@ class CommunityPostViewModel @Inject constructor(
 
             _uiState.update { it.copy(isSubmitting = false) }
         }
+    }
+
+    /** 욕설이 있으면 어느 부분인지 알리는 문구, 없으면 null (#891) */
+    private fun profanityMessage(state: CommunityPostUiState): String? {
+        val part = PostProfanityRule.findProfanePart(
+            title = state.title,
+            autoTitle = state.autoTitle,
+            content = if (state.isShared) state.extraContent else state.content,
+            isShared = state.isShared,
+            // 수정에서는 기록을 바꿀 수 없고 저장하지도 않으므로 검사하지 않는다 (검사하면 예전 글을 고칠 방법이 없음)
+            studyLogs = if (state.isEditMode) null else state.studyLogs
+        ) ?: return null
+        val action = if (state.isEditMode) "수정" else "게시"
+        return "${part.label}에 부적절한 표현이 있어 ${action}할 수 없어요."
     }
 
     private fun sendToast(message: String) {
