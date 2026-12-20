@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,15 +23,18 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -39,13 +43,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
-import androidx.navigation.toRoute
 import com.a32b.plant.R
 import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.presentation.community.CommunityConstants
@@ -63,14 +67,6 @@ fun CommunityPostScreen(
     navController: NavController, viewModel: CommunityPostViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val args = navController.currentBackStackEntry?.toRoute<Routes.CommunityPost>()
-
-    val postId = args?.postId
-    val potId = args?.potId
-    val tag = args?.tagId //tag id
-    val title = args?.title
-    val studyLogIds = args?.studyLogIds
-
     val uiState by viewModel.uiState.collectAsState()
     val isOnline by viewModel.isOnline.collectAsState()
 
@@ -79,7 +75,7 @@ fun CommunityPostScreen(
             when (event) {
                 is CommunityPostEvent.NavigateToDetail -> {
                     navController.navigate(Routes.CommunityDetail(event.postId)) {
-                        if (postId != null) {
+                        if (uiState.isEditMode) {
                             popUpTo<Routes.CommunityDetail> { inclusive = true }
                         } else {
                             popUpTo<Routes.CommunityPost> { inclusive = true }
@@ -101,12 +97,18 @@ fun CommunityPostScreen(
         }
     }
 
+    val focusManager = LocalFocusManager.current
+    val openPicker = {
+        focusManager.clearFocus() // 시트를 닫은 뒤 키보드가 다시 올라오지 않게
+        viewModel.onPickerOpen()
+    }
+
     LoadableScreen(viewModel) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 PostTopBar(
-                    isEditMode = postId != null,
+                    isEditMode = uiState.isEditMode,
                     isSubmitting = uiState.isSubmitting,
                     isOffline = !isOnline,
                     onBackClick = {
@@ -144,13 +146,16 @@ fun CommunityPostScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    PostInputField(
-                        value = uiState.title,
-                        onValueChange = { viewModel.onTitleChange(it) },
-                        placeholder = "제목을 입력하세요",
-                        singleLine = true,
-                        maxLength = 50
-                    )
+                    // 입력란은 처음 값만 읽으므로, 기록을 불러와 제목이 채워지면 새로 만든다 (#894)
+                    key(uiState.titleRevision) {
+                        PostInputField(
+                            value = uiState.title,
+                            onValueChange = { viewModel.onTitleChange(it) },
+                            placeholder = "제목을 입력하세요",
+                            singleLine = true,
+                            maxLength = 50
+                        )
+                    }
                 }
 
                 item {
@@ -195,11 +200,7 @@ fun CommunityPostScreen(
                         TagSheet(
                             uiState.tags,
                             enable = !uiState.isShared,
-                            init = when {
-                                uiState.isShared || !postId.isNullOrEmpty() -> listOfNotNull(uiState.selected)
-                                uiState.selected?.id?.isNotEmpty() == true -> listOfNotNull(uiState.selected)
-                                else -> emptyList()
-                            }
+                            init = listOfNotNull(uiState.selected)
                         ) { selected ->
                             if (selected.isNotEmpty()) {
                                 viewModel.onSelectedTagChange(selected[0])
@@ -209,14 +210,20 @@ fun CommunityPostScreen(
 
                 }
 
+                // 본문과 추가 내용은 서로 다른 key — 공유 모드가 바뀌면 입력란을 새로 만들어 옮긴 글을 읽게 한다 (#894)
                 if (uiState.isShared) {
                     val studyLogs = uiState.studyLogs ?: emptyList()
-                    item {
-                        Text("공유 기록", style = MaterialTheme.typography.titleMedium)
+                    item(key = "studyLogs") {
+                        StudyLogsHeader(
+                            // 공유글 수정에서는 기록을 바꿀 수 없다 (#729)
+                            isEditable = !uiState.isEditMode,
+                            onReload = openPicker,
+                            onRemove = { viewModel.onStudyLogsRemove() }
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                         StudyLogCard(studyLogs)
                     }
-                    item {
+                    item(key = "extraContent") {
                         Text("추가 내용", style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(8.dp))
                         PostInputField(
@@ -228,7 +235,18 @@ fun CommunityPostScreen(
                         )
                     }
                 } else {
-                    item {
+                    if (!uiState.isEditMode) {
+                        item(key = "loadStudyLogs") {
+                            OutlinedButton(
+                                onClick = openPicker,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("공부 기록 불러오기", style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                    item(key = "content") {
                         Text(
                             "본문",
                             style = MaterialTheme.typography.titleMedium
@@ -249,6 +267,18 @@ fun CommunityPostScreen(
         }
     }
 
+    uiState.picker?.let { picker ->
+        StudyLogPickerSheet(
+            picker = picker,
+            onPotSelect = { viewModel.onPickerPotSelect(it) },
+            onBackToPots = { viewModel.onPickerBackToPots() },
+            onLogToggle = { viewModel.onPickerLogToggle(it) },
+            onSelectAllChange = { viewModel.onPickerSelectAllChange(it) },
+            onConfirm = { viewModel.onPickerConfirm() },
+            onDismiss = { viewModel.onPickerDismiss() }
+        )
+    }
+
     if (uiState.isDismissDialogShow)
         ConfirmDialog(
             "게시글 작성을 종료할까요?",
@@ -261,6 +291,23 @@ fun CommunityPostScreen(
         )
 }
 
+/** "공유 기록" 제목 줄. [isEditable]이면 다시 불러오기·떼기 버튼을 붙인다 (좁은 화면·큰 글꼴에서는 다음 줄로 내려감) */
+@Composable
+internal fun StudyLogsHeader(isEditable: Boolean, onReload: () -> Unit, onRemove: () -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("공유 기록", style = MaterialTheme.typography.titleMedium)
+        if (isEditable) {
+            Row {
+                TextButton(onClick = onReload) { Text("다시 불러오기", style = MaterialTheme.typography.titleSmall) }
+                TextButton(onClick = onRemove) { Text("떼기", style = MaterialTheme.typography.titleSmall) }
+            }
+        }
+    }
+}
 
 @Composable
 fun PostTopBar(
@@ -311,7 +358,7 @@ fun PostInputField(
     // value(String) 방식은 포커스를 얻을 때만 바깥 스크롤에 커서를 보이게 요청해, 입력 중에는 커서가 키보드에 가려졌다.
     //
     // 처음 값만 value에서 가져오고, 이후에는 사용자가 바꿀 때만 onValueChange로 알린다.
-    // 입력란이 그려진 뒤 value가 바뀌어도 반영되지 않는다 (지금 호출하는 화면들은 그 뒤에 바깥에서 값을 바꾸지 않음).
+    // 입력란이 그려진 뒤 value가 바뀌어도 반영되지 않는다 (바깥에서 값을 바꿀 때는 key로 입력란을 새로 만든다. 글쓰기 제목 참고).
     val state = remember { TextFieldState(value ?: "") }
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     LaunchedEffect(state) {

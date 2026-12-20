@@ -4,11 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.requiredWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -45,7 +41,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.a32b.plant.R
 import com.a32b.plant.presentation.community.ui.PostTopBar
 import com.a32b.plant.presentation.studyPlanDetail.ui.StudyPlanDetailMoreMenu
 import com.a32b.plant.presentation.theme.PlantTheme
@@ -74,7 +69,6 @@ class BackTopBarLayoutTest {
     private class Scenario(
         val name: String,
         val title: String,
-        val backDescription: String = "뒤로가기",
         // actions 안 요소를 찾는 방법 (merged 트리 기준: 버튼 하나가 노드 하나)
         val actionFinders: List<Finder> = emptyList(),
         // 글꼴 1.0(모든 폭)에서 제목이 말줄임 없이 다 보여야 하는지 (긴 화분 이름은 말줄임이 정상)
@@ -154,7 +148,7 @@ class BackTopBarLayoutTest {
     private fun assertNoOverlap(s: Scenario, width: Dp, fontScale: Float) {
         val label = "${s.name}, 폭 $width, 글꼴 $fontScale"
         val bar = composeRule.onNodeWithTag(BACK_BAR).getUnclippedBoundsInRoot()
-        val back = composeRule.onNodeWithContentDescription(s.backDescription).getUnclippedBoundsInRoot()
+        val back = composeRule.onNodeWithContentDescription("뒤로가기").getUnclippedBoundsInRoot()
         val title = titleBounds(s.title)
         val actions = s.actionFinders.map { node(it).getUnclippedBoundsInRoot() }
 
@@ -307,18 +301,6 @@ class BackTopBarLayoutTest {
         const val LONG_POT_TITLE = "[자격증] 정보처리기사실기대비하는새화분"
 
         @Composable
-        private fun StudyDetailActions(isShareMode: Boolean) {
-            // StudyPlanDetailScreen의 actions와 같은 구성: 더보기 메뉴(실제 컴포넌트), 공유 모드는 ✓만 (#808)
-            if (isShareMode) {
-                IconButton(onClick = {}) {
-                    Icon(painterResource(R.drawable.ic_check), "확인", modifier = Modifier.size(19.dp))
-                }
-            } else {
-                StudyPlanDetailMoreMenu(onEdit = {}, onShare = {}, onDelete = {})
-            }
-        }
-
-        @Composable
         private fun RowScope.ActivityActions(isSelectionMode: Boolean, selectedCount: Int = 99) {
             // CommunityActivityScreen의 actions와 같은 구성 (선택 모드: 가장 긴 문구 "북마크 취소" + "(n)" + 취소)
             if (isSelectionMode) {
@@ -385,20 +367,7 @@ class BackTopBarLayoutTest {
                 BackTopBar(
                     title = LONG_POT_TITLE, onBack = {}, modifier = m,
                     titleStyle = MaterialTheme.typography.titleMedium
-                ) { StudyDetailActions(isShareMode = false) }
-            },
-            Scenario(
-                "공부 기록 상세 공유 모드", LONG_POT_TITLE, backDescription = "공유 취소",
-                actionFinders = listOf(Finder.Description("확인")),
-                fitsAtDefault = false,
-                smallerTitle = true
-            ) { m ->
-                BackTopBar(
-                    title = LONG_POT_TITLE, onBack = {}, modifier = m,
-                    titleStyle = MaterialTheme.typography.titleMedium,
-                    backIcon = painterResource(R.drawable.ic_study_result_close),
-                    backContentDescription = "공유 취소"
-                ) { StudyDetailActions(isShareMode = true) }
+                ) { StudyPlanDetailMoreMenu(onEdit = {}, onShare = {}, onDelete = {}) }
             },
         )
     }

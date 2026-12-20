@@ -100,7 +100,17 @@ class FakeCommunityRepository(
     }
     override suspend fun getPostDetail(postId: String): Result<Post?> = postDetailResult ?: unused()
     override suspend fun getComments(postId: String): Result<List<Comment>> = commentsResult ?: unused()
-    override suspend fun savePost(post: Post, activity: CommunityActivity): Result<PostCreateResult> = unused()
+    /** savePost 결과 — 넣지 않으면 호출 시 실패 */
+    var savePostResult: Result<PostCreateResult>? = null
+
+    /** savePost로 보낸 글 (보낸 순서대로) */
+    val savedPosts = mutableListOf<Post>()
+
+    override suspend fun savePost(post: Post, activity: CommunityActivity): Result<PostCreateResult> {
+        val result = savePostResult ?: unused()
+        savedPosts += post
+        return result
+    }
     override suspend fun updatePost(isShared: Boolean, postId: String, title: String, content: String?, tag: Tag?): Result<SaveResult> = unused()
     override suspend fun toggleLike(postId: String, uid: String, title: String): Result<Boolean> = unused()
     override suspend fun toggleBookmark(postId: String, uid: String, title: String): Result<Boolean> = unused()

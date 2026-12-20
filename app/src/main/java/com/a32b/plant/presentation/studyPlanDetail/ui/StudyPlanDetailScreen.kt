@@ -1,8 +1,6 @@
 package com.a32b.plant.presentation.studyPlanDetail.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,14 +25,12 @@ import com.a32b.plant.domain.model.StudyLog
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
-import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.core.component.StudyGoalItem
 import com.a32b.plant.core.extension.isCompletedAt
 import com.a32b.plant.core.util.TimeFormatter
@@ -80,16 +76,6 @@ fun StudyPlanDetailScreen(
     // 선택한 로그 상태
     val selectedStudyLog by viewModel.selectedStudyLog.collectAsState()
 
-    //전체 선택 상태
-    val isAllSelected by remember(logs) {
-        derivedStateOf {
-            logs.isNotEmpty() && logs.all { it.isSelected }
-        }
-    }
-
-    //공유 모든 상태
-    val isShareMode by viewModel.isShareMode.collectAsState()
-
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
@@ -98,11 +84,6 @@ fun StudyPlanDetailScreen(
                 is StudyPlanDetailEvent.ShowToast -> context.showToast(event.message)
             }
         }
-    }
-
-    // 공유 모드면 시스템 뒤로가기도 상단바 X처럼 공유 모드만 해제한다 (선택 초기화 포함) (#748)
-    BackHandler(enabled = isShareMode) {
-        viewModel.setShareMode(false)
     }
 
     LoadableScreen(viewModel) {
@@ -138,54 +119,36 @@ fun StudyPlanDetailScreen(
                     title = "[${pot.tagName}] ${pot.name}",
                     // 화분 이름이 덜 잘리도록 이 화면만 기본(displayLarge 22sp)보다 작은 글자 (#808)
                     titleStyle = MaterialTheme.typography.titleMedium,
-                    // 공유 모드에서는 뒤로가기 자리가 X(공유 취소)로 바뀐다
-                    onBack = {
-                        if(isShareMode) viewModel.setShareMode(false)
-                        else popBackStackSafely()
-                    },
-                    backIcon = painterResource(
-                        id = if(isShareMode) R.drawable.ic_study_result_close
-                            else R.drawable.ic_backbtn
-                    ),
-                    backContentDescription = if (isShareMode) "공유 취소" else "뒤로가기",
+                    onBack = { popBackStackSafely() },
                     actions = {
-                        if (isShareMode) {
-                            // 공유 모드: 확인(✓)만. 누르면 선택한 기록으로 글쓰기 화면 이동
-                            // 글쓰기 화면으로 이동해 이 화면이 나가는 중에 누른 확인 클릭은 무시한다 (#672)
-                            IconButton(onClick = dropUnlessStarted { viewModel.navigateToCommunityShare(navController) }) {
-                                Icon(painterResource(id = R.drawable.ic_check), contentDescription = stringResource(R.string.common_confirm), modifier = Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurface)
+                        // 자주 쓰는 목표 (#895). 완료한 화분은 목표를 바꿀 수 없어 숨긴다
+                        if (!pot.isCompleted) {
+                            IconButton(onClick = dropUnlessStarted { navController.navigate(Routes.GoalPresets(pot.id)) }) {
+                                Icon(painterResource(R.drawable.ic_content_paste), contentDescription = "자주 쓰는 목표", modifier = Modifier.size(21.dp))
                             }
-                        } else {
-                            // 자주 쓰는 목표 (#895). 완료한 화분은 목표를 바꿀 수 없어 숨긴다
-                            if (!pot.isCompleted) {
-                                IconButton(onClick = dropUnlessStarted { navController.navigate(Routes.GoalPresets(pot.id)) }) {
-                                    Icon(painterResource(R.drawable.ic_content_paste), contentDescription = "자주 쓰는 목표", modifier = Modifier.size(21.dp))
-                                }
-                            }
-                            // 수정·공유·삭제 아이콘 3개를 더보기 메뉴 하나로 합쳐 제목 칸을 넓힌다 (#808)
-                            StudyPlanDetailMoreMenu(
-                                onEdit = { viewModel.setEditDialogShown(true) },
-                                onShare = { viewModel.setShareMode(true) },
-                                onDelete = { viewModel.setPotDeleteDialogShown(true) }
-                            )
                         }
+                        // 수정·공유·삭제 아이콘 3개를 더보기 메뉴 하나로 합쳐 제목 칸을 넓힌다 (#808)
+                        StudyPlanDetailMoreMenu(
+                            onEdit = { viewModel.setEditDialogShown(true) },
+                            // 글쓰기 화면이 이 화분의 기록 선택부터 시작한다 (#894)
+                            onShare = dropUnlessStarted { navController.navigate(Routes.CommunityPost(potId = pot.id)) },
+                            onDelete = { viewModel.setPotDeleteDialogShown(true) }
+                        )
                     }
                 )
             },
             bottomBar = {
                 // 학습 완료 버튼 — 완료한 화분이면 "다시 키우기" (다시 공부 중으로 옮기기, #887)
-                if(!isShareMode) {
-                    Button(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        onClick = {
-                            if (pot.isCompleted) viewModel.setRestoreDialogShown(true)
-                            else viewModel.setCompleteDialogShown(true)
-                        },
-                    ) {
-                        Text(if (pot.isCompleted) "다시 키우기" else "학습 완료하기", style = MaterialTheme.typography.titleMedium)
-                    }
+                Button(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    onClick = {
+                        if (pot.isCompleted) viewModel.setRestoreDialogShown(true)
+                        else viewModel.setCompleteDialogShown(true)
+                    },
+                ) {
+                    Text(if (pot.isCompleted) "다시 키우기" else "학습 완료하기", style = MaterialTheme.typography.titleMedium)
                 }
             }
         ) { innerPadding ->
@@ -194,35 +157,7 @@ fun StudyPlanDetailScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
             ) {
-                //전체 선택 체크 박스 + 삭제 버튼
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (isShareMode) {
-                        if (logs.isNotEmpty()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable { viewModel.toggleAllSelection(!isAllSelected) }
-                            ) {
-                                //전체 선택
-                                Checkbox(
-                                    checked = isAllSelected,
-                                    onCheckedChange = { viewModel.toggleAllSelection(it) },
-                                    colors = plantCheckboxColors()
-                                )
-                                Text("전체 선택", style = MaterialTheme.typography.bodyMedium)
-                            }
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                text = "${logs.count { it.isSelected }}개 선택됨",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
+                Spacer(modifier = Modifier.height(8.dp))
                 // 학습 기록 리스트 영역
                 Box(modifier = Modifier.weight(1f)) {
                     //학습 기록 없을 시
@@ -248,14 +183,7 @@ fun StudyPlanDetailScreen(
                             items(logs) { record ->
                                 StudyRecordCard(
                                     log = record,
-                                    isShareMode = isShareMode,
-                                    onSelectionChange = { isSelected ->
-                                        viewModel.onLogSelectionChanged(record.id, isSelected)
-                                    },
-                                    onCardClick = {
-                                        if (isShareMode) viewModel.onLogSelectionChanged(record.id, !record.isSelected)
-                                        else viewModel.onStudyLogClicked(record)
-                                    },
+                                    onCardClick = { viewModel.onStudyLogClicked(record) },
                                     onDeleteClick = {
                                         viewModel.showDeleteDialog(record.id)
                                     }
@@ -451,7 +379,7 @@ fun StudyPlanDetailScreen(
 /**
  * 화분 상세 상단바의 더보기(세로 점 3개) 버튼과 메뉴 (#808)
  *
- * - 항목 순서: 수정·공유·삭제 — 수정과 삭제를 떨어뜨려 잘못 누르기를 줄인다 (#645)
+ * - 항목 순서: 수정·커뮤니티에 공유·삭제 — 수정과 삭제를 떨어뜨려 잘못 누르기를 줄인다 (#645)
  * - 항목을 누르면 메뉴를 먼저 닫고 동작을 부른다. 닫힘 애니메이션 동안 남아 있는 메뉴에서
  *   들어온 클릭은 버려서, 다른 항목을 이어서 눌러도 동작은 처음 누른 항목 하나만 불린다
  * - 열림 상태는 remember: Activity가 다시 만들어지면(큰 화면 회전 등) 메뉴는 닫힌 채로 돌아온다
@@ -476,24 +404,13 @@ fun StudyPlanDetailMoreMenu(
         // 메뉴 항목 기본 최소 높이(48dp)를 bodySmall 줄 높이(lineHeight) + 16dp로 낮추고,
         // 최대 높이를 sp 기준 줄 높이로 잡아 큰 글꼴에서는 함께 늘어남
         val menuTextStyle = MaterialTheme.typography.bodySmall
-        val density = LocalDensity.current
-        val menuItemMaxHeight = with(density) { menuTextStyle.lineHeight.toDp() } + 16.dp
+        val menuItemMaxHeight = with(LocalDensity.current) { menuTextStyle.lineHeight.toDp() } + 16.dp
 
         val items = listOf(
             "수정" to onEdit,
-            "공유" to onShare,
+            "커뮤니티에 공유" to onShare,
             "삭제" to onDelete
         )
-        // 항목이 두 글자뿐이라 기본 최소 폭(112dp, material3 1.4.0 Menu.kt)이면 메뉴가 너무 넓다 (#808).
-        // 가장 긴 항목 글자 폭 + 왼쪽 기본 안쪽 여백(12dp) + 오른쪽 여백(MenuItemEndSpace)으로 폭을 정한다.
-        // 글자는 정렬 메뉴처럼 왼쪽 12dp에 붙고, 남는 공간은 오른쪽에 둔다.
-        // 글자 폭을 직접 재므로 큰 글꼴에서는 메뉴도 함께 넓어진다
-        val textMeasurer = rememberTextMeasurer()
-        val menuItemWidth = remember(menuTextStyle, density) {
-            with(density) {
-                items.maxOf { (label, _) -> textMeasurer.measure(label, menuTextStyle).size.width }.toDp()
-            } + MenuItemStartPadding + MenuItemEndSpace
-        }
 
         DropdownMenu(
             expanded = expanded,
@@ -501,11 +418,7 @@ fun StudyPlanDetailMoreMenu(
         ) {
             items.forEach { (label, action) ->
                 DropdownMenuItem(
-                    modifier = Modifier
-                        .width(menuItemWidth)
-                        .heightIn(max = menuItemMaxHeight),
-                    // 왼쪽은 정렬 메뉴와 같은 12dp, 오른쪽 안쪽 여백은 0 (오른쪽 공간은 폭에 이미 들어 있음)
-                    contentPadding = PaddingValues(start = MenuItemStartPadding, end = 0.dp),
+                    modifier = Modifier.heightIn(max = menuItemMaxHeight),
                     text = { Text(text = label, style = menuTextStyle) },
                     onClick = {
                         // 닫히는 중(expanded = false)에 들어온 클릭은 무시 (#808 리뷰)
@@ -523,8 +436,6 @@ fun StudyPlanDetailMoreMenu(
 @Composable
 fun StudyRecordCard(
     log : StudyLog,
-    isShareMode: Boolean,
-    onSelectionChange: (Boolean) -> Unit,
     onCardClick: () -> Unit,
     onDeleteClick: () -> Unit){
 
@@ -538,23 +449,9 @@ fun StudyRecordCard(
         elevation = CardDefaults.cardElevation(defaultElevation = if (LocalIsDarkTheme.current) 0.dp else 2.dp)
     ) {
         Row(
-            modifier = Modifier.padding(
-                // 공유 모드: 카드 체크박스를 위 "전체 선택" 체크박스와 같은 가로 위치에 맞춤 (둘 다 화면 끝에서 16dp)
-                start = if (isShareMode) 0.dp else 16.dp,
-                end = if (isShareMode) 16.dp else 8.dp,
-                top = 12.dp,
-                bottom = 12.dp
-            ),
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if(isShareMode) {
-                Checkbox(
-                    checked = log.isSelected,
-                    onCheckedChange = onSelectionChange,
-                    colors = plantCheckboxColors()
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-            }
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -578,19 +475,17 @@ fun StudyRecordCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if(!isShareMode) {
-                        //삭제 버튼 (오른쪽 위)
-                        IconButton(
-                            onClick = onDeleteClick,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.ic_trash),
-                                contentDescription = "상세 공부 기록 삭제",
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onSecondary
-                            )
-                        }
+                    //삭제 버튼 (오른쪽 위)
+                    IconButton(
+                        onClick = onDeleteClick,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_trash),
+                            contentDescription = "상세 공부 기록 삭제",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSecondary
+                        )
                     }
                 }
 
@@ -629,9 +524,3 @@ fun StudyRecordCard(
 
 // 카드에 미리 보여줄 학습 내용 개수
 private const val MAX_PREVIEW_CONTENTS = 2
-
-// 더보기 메뉴 항목 여백 (#808). 메뉴 폭 = 가장 긴 글자 폭 + 왼쪽 + 오른쪽
-// 왼쪽: material3 1.4.0 기본 안쪽 여백(DropdownMenuItemHorizontalPadding)과 같은 12dp라 정렬 메뉴와 글자 시작 위치가 같다
-private val MenuItemStartPadding = 12.dp
-// 오른쪽: 글자 뒤에 남기는 여백
-private val MenuItemEndSpace = 36.dp
