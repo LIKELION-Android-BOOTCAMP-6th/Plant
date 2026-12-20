@@ -351,6 +351,97 @@ class CommunityPostViewModelShareTest {
         assertEquals(listOf("a1"), state.studyLogs?.map { it.id })
     }
 
+    // ---- 게시 전 욕설 검사 (#891) ----
+
+    @Test
+    fun `제목이나 본문에 욕설이 있으면 게시하지 않고 고치면 게시된다`() = runShareTest {
+        communityRepository.savePostResult = Result.Success(PostCreateResult("new", SaveResult.Saved))
+        val viewModel = create()
+        viewModel.onSelectedTagChange(TagCategory.of("category_hobby"))
+        viewModel.onTitleChange("씨발")
+        viewModel.onContentChange("본문")
+        viewModel.savePost()
+        viewModel.onTitleChange("다시 발표 준비")
+        viewModel.onContentChange("병신")
+        viewModel.savePost()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("제목에 부적절한 표현이 있어 게시할 수 없어요.", "본문에 부적절한 표현이 있어 게시할 수 없어요."),
+            toasts
+        )
+        assertTrue(communityRepository.savedPosts.isEmpty())
+        assertFalse(viewModel.state.isSubmitting)
+
+        viewModel.onContentChange("본문")
+        viewModel.savePost()
+        advanceUntilIdle()
+        assertEquals("다시 발표 준비", communityRepository.savedPosts.single().title)
+    }
+
+    @Test
+    fun `화분 이름에 욕설이 있으면 화분 이름이라고 알리고 제목을 고치면 게시된다`() = runShareTest {
+        communityRepository.savePostResult = Result.Success(PostCreateResult("new", SaveResult.Saved))
+        val badPot = potA.copy(name = "시발 토익")
+        potRepository.pots = flowOf(listOf(badPot))
+        val viewModel = create("potId" to "potA")
+        viewModel.load(badPot, "a1")
+        viewModel.savePost()
+        advanceUntilIdle()
+        assertEquals(listOf("제목으로 가져온 화분 이름에 부적절한 표현이 있어 게시할 수 없어요."), toasts)
+        assertTrue(communityRepository.savedPosts.isEmpty())
+
+        viewModel.onTitleChange("토익")
+        viewModel.savePost()
+        advanceUntilIdle()
+        assertEquals("토익", communityRepository.savedPosts.single().title)
+    }
+
+    @Test
+    fun `공유 기록의 목표나 추가 내용에 욕설이 있으면 게시하지 않는다`() = runShareTest {
+        logsA.value = Result.Success(listOf(log("a1").copy(contents = listOf("단어 외우기", "시 발")), log("a2")))
+        val viewModel = create("potId" to "potA")
+        viewModel.load(potA, "a1")
+        viewModel.savePost()
+        viewModel.onPickerOpen()
+        viewModel.load(potA, "a2")
+        viewModel.onExtraContentChange("ㅅㅂ")
+        viewModel.savePost()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("공유 기록의 목표에 부적절한 표현이 있어 게시할 수 없어요.", "추가 내용에 부적절한 표현이 있어 게시할 수 없어요."),
+            toasts
+        )
+        assertTrue(communityRepository.savedPosts.isEmpty())
+    }
+
+    @Test
+    fun `공유글 수정은 제목과 추가 내용만 검사한다`() = runShareTest {
+        communityRepository.updatePostResult = Result.Success(SaveResult.Saved)
+        communityRepository.postDetailResult = Result.Success(
+            Post.createShared(
+                author = PostAuthor("me", "나", "1"), title = "공유글",
+                studyLogs = listOf(log("a1").copy(contents = listOf("씨발"))),
+                tag = TagCategory.of("category_language")
+            ).copy(postId = "p1")
+        )
+        val viewModel = create("postId" to "p1")
+        // 기존 글은 Dispatchers.IO에서 읽으므로 실제 시간으로 기다린다
+        withContext(Dispatchers.Default) { withTimeout(5_000) { viewModel.isLoading.first { !it } } }
+
+        viewModel.onTitleChange("병신")
+        viewModel.savePost()
+        advanceUntilIdle()
+        assertEquals(listOf("제목에 부적절한 표현이 있어 수정할 수 없어요."), toasts)
+        assertTrue(communityRepository.updatedPostTitles.isEmpty())
+
+        viewModel.onTitleChange("고친 제목")
+        viewModel.savePost()
+        advanceUntilIdle()
+        assertEquals(listOf("고친 제목"), communityRepository.updatedPostTitles)
+    }
+
     // ---- 준비 ----
 
     /** 화분을 고르고 [logIds]를 선택해 불러온다 */
