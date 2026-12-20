@@ -2,8 +2,9 @@ package com.a32b.plant.presentation.home.viewmodel
 
 import android.util.Log
 import androidx.lifecycle.viewModelScope
+import com.a32b.plant.core.appcheck.AppCheckTokenPrefetcher
 import com.a32b.plant.core.base.BaseViewModel
-import com.a32b.plant.core.util.KST_ZONE_ID
+import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.domain.error.AppError
@@ -12,6 +13,7 @@ import com.a32b.plant.domain.model.AttendanceDecision
 import com.a32b.plant.domain.model.AttendanceReward
 import com.a32b.plant.domain.model.DailyCheckThisMonth
 import com.a32b.plant.domain.model.Item
+import com.a32b.plant.domain.model.MONTHLY_ATTENDANCE_LIMIT
 import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.PotLevelConditions
@@ -52,7 +54,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
 
@@ -85,16 +86,15 @@ sealed class HomeEvent {
     }
 }
 
-private fun DailyCheckThisMonth.toAttendanceUiState(): AttendanceUiState {
-    val nowKst = LocalDate.now(ZoneId.of("Asia/Seoul"))
-    val decision = decideNext(nowKst)
+private fun DailyCheckThisMonth.toAttendanceUiState(todayKst: LocalDate): AttendanceUiState {
+    val decision = decideNext(todayKst)
 
     // newCount == 1은 "이번이 이번 달 첫 체크가 될 것"이라는 뜻(신규 달 진입 포함).
     // 그 외에는 저장된 count를 쓰되, 손상된 값(28 초과)이 그대로 화면에 새지 않게 clamp한다.
     val displayCount = if (decision is AttendanceDecision.Success && decision.newCount == 1) {
         0
     } else {
-        count.coerceIn(0, 28)
+        count.coerceIn(0, MONTHLY_ATTENDANCE_LIMIT)
     }
 
     return when (decision) {
@@ -104,14 +104,14 @@ private fun DailyCheckThisMonth.toAttendanceUiState(): AttendanceUiState {
         AttendanceDecision.AlreadyChecked ->
             AttendanceUiState(
                 count = displayCount,
-                buttonText = "오늘 출석 완료",
+                buttonText = ATTENDANCE_TODAY_DONE_TEXT,
                 isAttendanceCompleted = true
             )
 
         AttendanceDecision.MonthCompleted ->
             AttendanceUiState(
                 count = displayCount,
-                buttonText = "이번 달 출석 완료",
+                buttonText = ATTENDANCE_MONTH_DONE_TEXT,
                 isAttendanceCompleted = true
             )
     }
@@ -119,13 +119,19 @@ private fun DailyCheckThisMonth.toAttendanceUiState(): AttendanceUiState {
 
 // 유저 정보로 출석 상태를 다시 계산하되, 진행 중인 보상 다이얼로그와 출석 처리 중 상태는 유지한다
 private fun DailyCheckThisMonth.toAttendanceUiStateKeeping(
-    current: AttendanceUiState
-): AttendanceUiState = toAttendanceUiState().copy(
+    current: AttendanceUiState,
+    todayKst: LocalDate
+): AttendanceUiState = toAttendanceUiState(todayKst).copy(
     reward = current.reward,
     isChecking = current.isChecking
 )
 
+private const val ATTENDANCE_TODAY_DONE_TEXT = "오늘 출석 완료"
+private const val ATTENDANCE_MONTH_DONE_TEXT = "이번 달 출석 완료"
+
 // 출석 안내 문구 (#531)
+internal const val ATTENDANCE_ALREADY_CHECKED_MESSAGE = "이미 오늘 출석했어요."
+internal const val ATTENDANCE_MONTH_COMPLETED_MESSAGE = "이번 달 출석을 모두 완료했어요."
 internal const val ATTENDANCE_OFFLINE_MESSAGE = "인터넷에 연결되면 출석할 수 있어요"
 // Android 12부터 텍스트 토스트는 두 줄까지만 보이므로(Android 13 실기기에서 이전 문구는 "출석판을 확인..."에서 잘림) 짧게 유지한다
 internal const val ATTENDANCE_NETWORK_ERROR_MESSAGE = "출석 결과를 받지 못했어요. 출석판을 확인해주세요."
@@ -153,7 +159,9 @@ class HomeViewModel @Inject constructor(
     private val checkLevelUpConditionUseCase: CheckLevelUpConditionUseCase,
     private val levelUpPotUseCase: LevelUpPotUseCase,
     private val studyingTimerServiceController: StudyingTimerServiceController,
-    private val networkMonitor: NetworkMonitor
+    private val networkMonitor: NetworkMonitor,
+    private val serverDateTracker: ServerDateTracker,
+    private val appCheckTokenPrefetcher: AppCheckTokenPrefetcher
 ) : BaseViewModel() {
 
     private val _displayPot = MutableStateFlow(Pot.EMPTY)
@@ -290,7 +298,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             ensureCurrentUserUseCase { user ->
                 _userName.value = user.nickname
-                _attendanceUiState.value = user.monthCheck.toAttendanceUiState()
+                _attendanceUiState.value = user.monthCheck.toAttendanceUiState(serverDateTracker.today())
                 _userItem.value = user.item
 
                 selectedPotId.value = user.lastSelectedPotId
@@ -303,7 +311,7 @@ class HomeViewModel @Inject constructor(
     private fun maybeShowAutomaticAttendanceDialog() {
         if (_recoverySession.value != null) return
 
-        val today = LocalDate.now(KST_ZONE_ID)
+        val today = serverDateTracker.today()
         if (lastAutoAttendanceDate == today) return
 
         lastAutoAttendanceDate = today
@@ -334,6 +342,9 @@ class HomeViewModel @Inject constructor(
         // 학습 화면 없이 홈으로 들어온 경우(화면 상태 저장 전 프로세스 종료, 밀어서 종료 등) 남은 서비스와 알림을 정리 (#514, #509)
         // 복구 창 처리보다 먼저 멈춰, 창을 처리하지 않고 나가도 알림이 남지 않게 함
         studyingTimerServiceController.stop()
+        // 출석 함수를 부를 때 토큰 발급을 기다리지 않게 미리 받아 둔다 (#882)
+        // 오프라인에서는 새로 발급받을 수 없으므로 건너뛴다
+        if (networkMonitor.isOnline()) appCheckTokenPrefetcher.prefetch()
         if (_isRecovering.value) return
         recoveryCheckJob?.cancel()
         recoveryCheckJob = viewModelScope.launch {
@@ -355,12 +366,12 @@ class HomeViewModel @Inject constructor(
 
     private fun decideAutomaticAttendance() {
         // 같은 날 복귀는 아직 갱신되지 않은 유저 정보가 방금 한 출석 상태를 덮어쓰지 않도록 건너뛴다
-        if (lastAutoAttendanceDate == LocalDate.now(KST_ZONE_ID)) return
+        if (lastAutoAttendanceDate == serverDateTracker.today()) return
 
         // 복구 세션 조회(getRecoverySessionUseCase)가 이미 ensureCurrentUserUseCase로 세션 만료를 알렸으므로
         // 이벤트 중복을 막기 위해 여기서는 현재 값을 직접 읽고, 값이 없으면 이벤트 없이 반환한다
         val user = userRepository.currentUser.value ?: return
-        _attendanceUiState.update { user.monthCheck.toAttendanceUiStateKeeping(it) }
+        _attendanceUiState.update { user.monthCheck.toAttendanceUiStateKeeping(it, serverDateTracker.today()) }
         maybeShowAutomaticAttendanceDialog()
     }
 
@@ -372,7 +383,7 @@ class HomeViewModel @Inject constructor(
                     _userName.value = it.nickname
 
                     _attendanceUiState.update { currentUiState ->
-                        it.monthCheck.toAttendanceUiStateKeeping(currentUiState)
+                        it.monthCheck.toAttendanceUiStateKeeping(currentUiState, serverDateTracker.today())
                     }
                 }
             }
@@ -565,20 +576,7 @@ class HomeViewModel @Inject constructor(
                 ensureCurrentUserUseCase { user ->
                     // 사용자는 서버가 로그인 토큰으로 확인한다. 여기서는 세션 만료만 먼저 확인한다
                     userRepository.checkAttendance()
-                        .onSuccess { decision ->
-                            _attendanceUiState.update {
-                                it.copy(
-                                    count = decision.newCount,
-                                    buttonText = if (decision.isMonthCompleted) {
-                                        "이번 달 출석 완료"
-                                    } else {
-                                        "오늘 출석 완료"
-                                    },
-                                    isAttendanceCompleted = true,
-                                    reward = decision.reward
-                                )
-                            }
-                        }
+                        .onSuccess { decision -> applyAttendanceDecision(decision) }
                         .onFailure { error ->
                             when (error) {
                                 is AppError.UnknownUser -> ensureCurrentUserUseCase()
@@ -596,7 +594,63 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 서버가 판정한 출석 결과를 출석판에 반영한다.
+     * 이미 출석했거나 이번 달을 다 채운 경우도 버튼을 완료 상태로 바꾼다 (#882)
+     */
+    private fun applyAttendanceDecision(decision: AttendanceDecision) {
+        // 기기 날짜로 기억해 둔 자동 출석 판단 날짜를 서버 날짜로 맞춘다
+        // (기기 날짜가 하루 빨랐다면, 그대로 두면 실제 다음 날의 판단을 이미 한 것으로 보고 건너뛴다)
+        lastAutoAttendanceDate = serverDateTracker.today()
+
+        when (decision) {
+            is AttendanceDecision.Success -> _attendanceUiState.update {
+                it.copy(
+                    count = decision.newCount,
+                    buttonText = if (decision.isMonthCompleted) {
+                        ATTENDANCE_MONTH_DONE_TEXT
+                    } else {
+                        ATTENDANCE_TODAY_DONE_TEXT
+                    },
+                    isAttendanceCompleted = true,
+                    reward = decision.reward
+                )
+            }
+
+            AttendanceDecision.AlreadyChecked -> {
+                // 응답에는 횟수가 없어 저장된 출석 정보로 다시 계산한다 (기기 날짜가 다음 달이라 0칸으로 보이던 것도 바로잡는다)
+                // 유저 문서가 아직 갱신되지 않았으면 실제보다 적을 수 있고, 갱신되면 observeUserItem이 바로잡는다
+                val savedCount = userRepository.currentUser.value?.monthCheck
+                    ?.toAttendanceUiState(serverDateTracker.today())?.count
+                _attendanceUiState.update {
+                    it.copy(
+                        count = savedCount ?: it.count,
+                        buttonText = ATTENDANCE_TODAY_DONE_TEXT,
+                        isAttendanceCompleted = true
+                    )
+                }
+                sendToast(ATTENDANCE_ALREADY_CHECKED_MESSAGE)
+            }
+
+            AttendanceDecision.MonthCompleted -> {
+                _attendanceUiState.update {
+                    it.copy(
+                        count = MONTHLY_ATTENDANCE_LIMIT,
+                        buttonText = ATTENDANCE_MONTH_DONE_TEXT,
+                        isAttendanceCompleted = true
+                    )
+                }
+                sendToast(ATTENDANCE_MONTH_COMPLETED_MESSAGE)
+            }
+        }
+    }
+
+    /**
+     * 출석 보상 창을 닫는다. 오늘 출석이 끝났으면 뒤에 있는 출석 창도 함께 닫는다 (#882)
+     * 보상 창을 띄운 채 자정이 지나 새 날의 출석 창으로 바뀌었으면 출석할 수 있게 남겨 둔다
+     */
     fun dismissAttendanceReward() {
+        if (_attendanceUiState.value.isAttendanceCompleted) _showAttendanceDialog.value = false
         _attendanceUiState.update { it.copy(reward = null) }
     }
 

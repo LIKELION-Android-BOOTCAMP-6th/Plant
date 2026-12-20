@@ -1,6 +1,7 @@
 package com.a32b.plant.data.repository
 
 import android.util.Log
+import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.error.toFunctionsAppError
 import com.a32b.plant.data.mapper.toDomain
@@ -56,6 +57,7 @@ class UserRepositoryImpl @Inject constructor(
     private val settingsLocalDataSource: SettingsLocalDataSource,
     private val sessionExpiredNotifier: SessionExpiredNotifier,
     private val db: FirebaseFirestore,
+    private val serverDateTracker: ServerDateTracker,
     @param:ApplicationScope private val scope: CoroutineScope
 ) : UserRepository {
     private val _currentUser = MutableStateFlow<User?>(null)
@@ -310,20 +312,18 @@ class UserRepositoryImpl @Inject constructor(
         onFailure = { e -> Result.Failure(handleUpdateProfileError(e)) }
     )
 
-    override suspend fun checkAttendance(): Result<AttendanceDecision.Success> = safeRunCatching {
+    override suspend fun checkAttendance(): Result<AttendanceDecision> = safeRunCatching {
         userRemoteDataSource.checkAttendance()
     }.fold(
         onSuccess = { dto ->
-            when (val decision = dto.toDomain()) {
-                is AttendanceDecision.Success -> Result.Success(decision)
-                AttendanceDecision.AlreadyChecked ->
-                    Result.Failure(AppError.Custom("이미 오늘 출석했어요."))
-                AttendanceDecision.MonthCompleted ->
-                    Result.Failure(AppError.Custom("이번 달 출석을 모두 완료했어요."))
-                null -> {
-                    Log.e("UserRepository", "출석 함수 응답을 해석할 수 없음: $dto")
-                    Result.Failure(AppError.Server())
-                }
+            // 결과를 돌려주기 전에 저장해, 화면이 결과를 반영할 때부터 서버 날짜로 판단하게 한다 (#882)
+            dto.serverTimeMs?.let(serverDateTracker::onServerTime)
+            val decision = dto.toDomain()
+            if (decision != null) {
+                Result.Success(decision)
+            } else {
+                Log.e("UserRepository", "출석 함수 응답을 해석할 수 없음: $dto")
+                Result.Failure(AppError.Server())
             }
         },
         onFailure = { e -> Result.Failure(handleAttendanceError(e)) }

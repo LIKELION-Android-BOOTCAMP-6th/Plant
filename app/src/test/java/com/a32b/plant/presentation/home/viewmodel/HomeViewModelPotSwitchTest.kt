@@ -1,6 +1,7 @@
 package com.a32b.plant.presentation.home.viewmodel
 
 import android.content.ContextWrapper
+import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.network.NetworkMonitor
@@ -18,6 +19,7 @@ import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.domain.usecase.studying.FinishStudyingUseCase
 import com.a32b.plant.domain.usecase.studying.GetRecoverySessionUseCase
 import com.a32b.plant.domain.usecase.studying.RecoverStudySessionUseCase
+import com.a32b.plant.fake.FakeDeviceClock
 import com.a32b.plant.fake.FakePotRepository
 import com.a32b.plant.fake.FakeStudyingRepository
 import com.a32b.plant.fake.FakeUserRepository
@@ -98,7 +100,9 @@ class HomeViewModelPotSwitchTest {
             networkMonitor = object : NetworkMonitor {
                 override fun isOnline() = true
                 override fun observeIsOnline() = flowOf(true)
-            }
+            },
+            serverDateTracker = ServerDateTracker(FakeDeviceClock()),
+            appCheckTokenPrefetcher = {}
         )
         val events = mutableListOf<HomeEvent>()
         backgroundScope.launch(dispatcher) { viewModel.events.collect { events += it } }

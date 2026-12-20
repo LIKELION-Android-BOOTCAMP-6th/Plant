@@ -26,6 +26,8 @@ class FakeUserRepository(
     var updateProfileGate: CompletableDeferred<Unit>? = null,
     var updateSessionTokenGate: CompletableDeferred<Unit>? = null,
     var darkModeFlow: Flow<Boolean> = emptyFlow(),
+    // 기본값은 호출되면 예외를 던진다
+    var checkAttendanceResult: suspend () -> Result<AttendanceDecision> = { error("Unused") },
     private val callLog: MutableList<String> = mutableListOf()
 ) : UserRepository {
     override val currentUser = MutableStateFlow(initialUser)
@@ -95,7 +97,7 @@ class FakeUserRepository(
         createdUids += uid
         return createUserResult ?: error("Unused")
     }
-    override suspend fun checkAttendance(): Result<AttendanceDecision.Success> = error("Unused")
+    override suspend fun checkAttendance(): Result<AttendanceDecision> = checkAttendanceResult()
 
     /** updateSessionToken 호출 기록 (uid to token) */
     val sessionTokenUpdates = mutableListOf<Pair<String, String?>>()

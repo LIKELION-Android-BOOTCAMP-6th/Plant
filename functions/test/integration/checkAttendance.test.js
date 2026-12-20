@@ -42,6 +42,21 @@ function checkedThisMonth(count) {
 }
 
 /**
+ * 응답의 서버 시각(serverTimeMs)이 호출 전후 시각 사이인지 확인하고, 나머지 값만 돌려준다 (#882).
+ * @param {Object} result checkAttendance 응답
+ * @param {number} msBefore 호출 전 시각(ms)
+ * @return {Object} serverTimeMs를 뺀 응답
+ */
+function checkServerTime(result, msBefore) {
+  const {serverTimeMs, ...rest} = result;
+  assert.ok(
+      serverTimeMs >= msBefore && serverTimeMs <= Date.now(),
+      `serverTimeMs: ${serverTimeMs}`,
+  );
+  return rest;
+}
+
+/**
  * 지난달 마지막 날의 날짜 키.
  * @return {string}
  */
@@ -61,19 +76,25 @@ describe("checkAttendance", () => {
     const userRef = db.collection("users").doc(uid);
     await userRef.set({nickname: "출석"});
     // 호출 중 KST 자정이 지날 수 있어 전후 날짜를 모두 허용한다
-    const keyBefore = toKstDateKey(Date.now());
+    const msBefore = Date.now();
+    const keyBefore = toKstDateKey(msBefore);
 
     const result = await callFunction("checkAttendance", {}, {uid});
 
     const keyAfter = toKstDateKey(Date.now());
     assert.deepStrictEqual(
-        result, {status: "SUCCESS", newCount: 1, reward: null},
+        checkServerTime(result, msBefore),
+        {status: "SUCCESS", newCount: 1, reward: null},
     );
     const monthCheck = (await userRef.get()).get("dailyCheckThisMonth");
     assert.strictEqual(monthCheck.count, 1);
     assert.ok(
         [keyBefore, keyAfter].includes(monthCheck.lastCheckedDate),
         `lastCheckedDate: ${monthCheck.lastCheckedDate}`,
+    );
+    // 앱은 이 둘을 비교해 "오늘 출석 완료"를 표시한다 (#882)
+    assert.strictEqual(
+        toKstDateKey(result.serverTimeMs), monthCheck.lastCheckedDate,
     );
   });
 
@@ -86,9 +107,10 @@ describe("checkAttendance", () => {
       dailyCheckThisMonth: checkedThisMonth(1),
     });
 
+    const msBefore = Date.now();
     const result = await callFunction("checkAttendance", {}, {uid});
 
-    assert.deepStrictEqual(result, {
+    assert.deepStrictEqual(checkServerTime(result, msBefore), {
       status: "SUCCESS", newCount: 2, reward: {item: "heart", amount: 1},
     });
     const user = (await userRef.get()).data();
@@ -113,11 +135,14 @@ describe("checkAttendance", () => {
 
     const first = await callFunction("checkAttendance", {}, {uid});
     const afterFirst = (await userRef.get()).data();
+    const msBefore = Date.now();
     const second = await callFunction("checkAttendance", {}, {uid});
 
     assert.strictEqual(first.status, "SUCCESS");
     assert.strictEqual(afterFirst.item.heart, 1);
-    assert.deepStrictEqual(second, {status: "ALREADY_CHECKED"});
+    assert.deepStrictEqual(
+        checkServerTime(second, msBefore), {status: "ALREADY_CHECKED"},
+    );
     assert.deepStrictEqual((await userRef.get()).data(), afterFirst);
   });
 
@@ -149,11 +174,13 @@ describe("checkAttendance", () => {
         item, gold: 1000, dailyCheckThisMonth: checkedThisMonth(round - 1),
       });
 
+      const msBefore = Date.now();
       const result = await callFunction("checkAttendance", {}, {uid});
 
       const reward = EXPECTED_REWARDS[round] || null;
       assert.deepStrictEqual(
-          result, {status: "SUCCESS", newCount: round, reward},
+          checkServerTime(result, msBefore),
+          {status: "SUCCESS", newCount: round, reward},
       );
       const expectedItem = {...item};
       if (reward && reward.item) expectedItem[reward.item] += reward.amount;
@@ -175,10 +202,12 @@ describe("checkAttendance", () => {
       },
     });
 
+    const msBefore = Date.now();
     const result = await callFunction("checkAttendance", {}, {uid});
 
     assert.deepStrictEqual(
-        result, {status: "SUCCESS", newCount: 1, reward: null},
+        checkServerTime(result, msBefore),
+        {status: "SUCCESS", newCount: 1, reward: null},
     );
     assert.strictEqual(
         (await userRef.get()).get("dailyCheckThisMonth.count"), 1,
@@ -193,9 +222,12 @@ describe("checkAttendance", () => {
     };
     await userRef.set(user);
 
+    const msBefore = Date.now();
     const result = await callFunction("checkAttendance", {}, {uid});
 
-    assert.deepStrictEqual(result, {status: "MONTH_COMPLETED"});
+    assert.deepStrictEqual(
+        checkServerTime(result, msBefore), {status: "MONTH_COMPLETED"},
+    );
     assert.deepStrictEqual((await userRef.get()).data(), user);
   });
 
