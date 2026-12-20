@@ -433,10 +433,17 @@ class CommunityPostViewModelShareTest {
         viewModel.onTitleChange("병신")
         viewModel.savePost()
         advanceUntilIdle()
-        assertEquals(listOf("제목에 부적절한 표현이 있어 수정할 수 없어요."), toasts)
+        viewModel.onTitleChange("고친 제목")
+        viewModel.onExtraContentChange("병신")
+        viewModel.savePost()
+        advanceUntilIdle()
+        assertEquals(
+            listOf("제목에 부적절한 표현이 있어 수정할 수 없어요.", "추가 내용에 부적절한 표현이 있어 수정할 수 없어요."),
+            toasts
+        )
         assertTrue(communityRepository.updatedPostTitles.isEmpty())
 
-        viewModel.onTitleChange("고친 제목")
+        viewModel.onExtraContentChange("고친 내용")
         viewModel.savePost()
         advanceUntilIdle()
         assertEquals(listOf("고친 제목"), communityRepository.updatedPostTitles)
