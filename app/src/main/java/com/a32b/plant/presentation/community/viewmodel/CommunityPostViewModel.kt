@@ -164,7 +164,7 @@ class CommunityPostViewModel @Inject constructor(
         }
     }
 
-    /** 불러왔던 기록을 다시 읽는다. 그사이 지워진 기록은 빼고, 하나도 남지 않으면 일반 글로 돌린다 */
+    /** 불러왔던 기록을 다시 읽는다. 찾지 못한 기록(삭제·조회 실패)은 빼고, 하나도 남지 않으면 일반 글로 돌린다 */
     private fun restoreStudyLogs(potId: String, logIds: List<String>) {
         viewModelScope.launch {
             val user = ensureCurrentUserUseCase().getOrNull()

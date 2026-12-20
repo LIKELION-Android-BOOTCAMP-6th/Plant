@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -262,7 +261,7 @@ private fun CheckRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit, conte
 @Composable
 private fun PickerCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    val shadowColor = Color.Black.copy(alpha = SHEET_SHADOW_ALPHA)
+    val shadowColor = MaterialTheme.colorScheme.scrim.copy(alpha = SHEET_SHADOW_ALPHA)
     // 화분 상세의 기록 카드(StudyRecordCard)와 같은 모양 (#682, #677).
     // 그림자는 화면 아래쪽·별도 창(시트)에서 훨씬 진하게 그려져, 같은 2dp로는 상세보다 과해 보인다 → 높이와 색을 낮춰 맞춘다.
     // 그림자 색은 Android 9부터 적용되고, 그 아래에서는 낮춘 높이만 적용된다
