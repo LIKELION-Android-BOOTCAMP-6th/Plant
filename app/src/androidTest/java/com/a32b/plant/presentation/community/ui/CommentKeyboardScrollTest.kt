@@ -178,11 +178,32 @@ class CommentKeyboardScrollTest {
             content.viewTreeObserver.addOnPreDrawListener(listener)
         }
         action()
-        SystemClock.sleep(RECORD_MS)
+        // 키보드 애니메이션 길이는 기기마다 달라(2초를 넘기도 함) 정해진 시간 대신 움직임이 멈출 때까지 기록한다
+        val first = frames.first()
+        val deadline = SystemClock.uptimeMillis() + MAX_RECORD_MS
+        var last = first
+        var stableSince = SystemClock.uptimeMillis()
+        var settled = false
+        while (!settled && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(50)
+            var latest = last
+            instrumentation.runOnMainSync {
+                capture()
+                latest = frames.last()
+            }
+            val now = latest
+            if (now.imeHeight != last.imeHeight || now.buttonBottom != last.buttonBottom) {
+                stableSince = SystemClock.uptimeMillis()
+            }
+            last = now
+            settled = now.imeHeight != first.imeHeight && SystemClock.uptimeMillis() - stableSince >= STABLE_MS
+        }
         instrumentation.runOnMainSync {
             content.viewTreeObserver.removeOnPreDrawListener(listener)
             capture()
         }
+        // 키보드가 아예 움직이지 않은 경우는 부르는 쪽에서 판단한다
+        assertTrue("${MAX_RECORD_MS}ms 안에 움직임이 멈추지 않음", settled || last.imeHeight == first.imeHeight)
         return frames
     }
 
@@ -306,6 +327,7 @@ class CommentKeyboardScrollTest {
 
     private companion object {
         const val TAG = "CommentKeyboardScroll"
-        const val RECORD_MS = 2_000L
+        const val MAX_RECORD_MS = 10_000L
+        const val STABLE_MS = 500L
     }
 }
