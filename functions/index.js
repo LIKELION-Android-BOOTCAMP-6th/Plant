@@ -55,6 +55,8 @@ const {
   grantStudyReward,
   retryPendingStudyRewards,
 } = require("./studyReward");
+// 프로필 변경 반영은 다른 쓰기와 겹치는 상황을 테스트하려고 따로 뺐다 (#670)
+const {isProfileChanged, syncProfile} = require("./profileSync");
 
 // For cost control, you can set the maximum number of containers that can be
 // running at the same time. This helps mitigate the impact of unexpected
@@ -707,6 +709,39 @@ exports.unlockProfileLevelOnPotLevelUp = onDocumentUpdated(
         event.data.after.get("potLevel"),
         event.data.after.get("potType"),
     ),
+);
+
+// ---------------------------------------------------------------------------
+// 프로필 변경을 기존 글·댓글·공부 중 표시에 반영 (#670)
+// ---------------------------------------------------------------------------
+// 게시글(author)·댓글(user)·공부 중 표시(studying)에는 쓸 때의 닉네임·이미지가 복사돼 있다.
+// 마이페이지에서 프로필을 바꾸면 이 트리거가 그 사본을 새 값으로 고친다.
+// - users 문서는 학습 저장·보상·세션 토큰 등으로도 수정된다
+//   → 닉네임·이미지가 그대로면 아무것도 읽거나 쓰지 않고 끝낸다
+// - 이벤트에 담긴 값이 아니라 지금 users 문서의 값을 쓴다. 이벤트는 순서대로 온다는 보장이 없어,
+//   연달아 바꾸면 늦게 실행된 앞 이벤트가 옛 값으로 되돌릴 수 있기 때문이다
+// - 조회한 뒤 바뀐 문서에는 쓰지 않고 다시 조회한다
+//   → 그 사이 탈퇴(deleteAccount)가 익명화한 댓글에 닉네임을 다시 넣지 않는다
+// - users/{uid}가 없으면(회원탈퇴) 쓰지 않고 끝낸다
+// - 차단 목록(users/{uid}/blocks)의 닉네임·이미지는 차단 시점 값이라 바꾸지 않는다
+// - retry: 일시 오류로 실패하면 다시 실행한다 (2세대 함수는 최대 24시간 재시도).
+//   이미 맞는 문서는 쓰지 않으므로 다시 실행해도 안전하다
+const USER_UPDATED_TRIGGER_OPTIONS = {
+  document: "users/{uid}",
+  retry: true,
+  // 글·댓글이 많은 사용자도 끝까지 처리하도록 기본 60초보다 넉넉하게 둔다
+  timeoutSeconds: 300,
+};
+
+exports.syncProfileOnUserUpdate = onDocumentUpdated(
+    USER_UPDATED_TRIGGER_OPTIONS,
+    async (event) => {
+      const {before, after} = event.data;
+      if (!isProfileChanged(before.data(), after.data())) return;
+      const {uid} = event.params;
+      const result = await syncProfile(db, uid);
+      logger.info("프로필 변경 반영", {uid, ...result});
+    },
 );
 
 // ---------------------------------------------------------------------------
