@@ -320,7 +320,9 @@ class StudyingViewModel @Inject constructor(
      * 이 기기에서 저장한 목표는 기기 캐시에 바로 반영되므로 캐시에서 먼저 읽는다 (오프라인에서도 열림)
      */
     fun onGoalPresetPickerOpen(index: Int) {
-        if (_uiState.value.goalPresetPicker != null) return
+        val state = _uiState.value
+        // 닫기·완료와 거의 동시에 눌러 입력 창이 먼저 닫혔거나 버리기 확인 창이 떴으면 무시
+        if (!state.isGoalInputDialogShown || state.isGoalDiscardConfirmShown || state.goalPresetPicker != null) return
         _uiState.update { it.copy(goalPresetPicker = StudyingGoalPresetPicker(targetIndex = index)) }
         goalPresetJob = viewModelScope.launch {
             val user = ensureCurrentUserUseCase().getOrNull()
@@ -342,14 +344,10 @@ class StudyingViewModel @Inject constructor(
         }
     }
 
-    /** 목표를 고르면 지금 칸을 바꾸고 창을 닫는다. 다른 칸에 같은 목표가 있으면 넣지 않고 안내만 한다 (다른 목표를 고를 수 있게 창은 유지) */
+    /** 목표를 고르면 지금 칸을 바꾸고 창을 닫는다. 직접 입력할 때처럼 다른 칸과 같은 목표도 넣을 수 있다 */
     fun onGoalPresetSelect(preset: String) {
         val picker = _uiState.value.goalPresetPicker ?: return
         val logs = _uiState.value.goalDraft.withLoadedPreset(picker.targetIndex, preset)
-        if (logs == null) {
-            sendToast(GOAL_PRESET_IN_OTHER_SLOT_MESSAGE)
-            return
-        }
         closeGoalPresetPicker()
         onGoalDraftChange(logs)
     }
@@ -1034,7 +1032,6 @@ class StudyingViewModel @Inject constructor(
         private const val GOAL_DRAFT_SAVE_DELAY_MS = 500L
         // 일시정지 후 "공부 중" 표시를 지우기까지 기다리는 시간 (#667)
         private const val STUDYING_USER_DELETE_DELAY_MS = 10_000L
-        private const val GOAL_PRESET_IN_OTHER_SLOT_MESSAGE = "이미 다른 칸에 있는 목표예요."
         private const val SAVE_PENDING_MESSAGE = "네트워크에 연결되면 학습 기록이 자동으로 저장돼요."
         private const val NOTIFICATION_DENIED_MESSAGE = "알림을 허용하면 다른 앱을 쓰는 중에도 학습 시간을 볼 수 있어요."
     }

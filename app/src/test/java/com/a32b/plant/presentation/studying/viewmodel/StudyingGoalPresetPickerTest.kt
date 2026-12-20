@@ -1,7 +1,6 @@
 package com.a32b.plant.presentation.studying.viewmodel
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** 불러온 목표를 학습 목표 칸에 넣는 기준 (#895) */
@@ -14,14 +13,8 @@ class StudyingGoalPresetPickerTest {
     }
 
     @Test
-    fun `다른 칸에 같은 목표가 있으면 넣지 않는다`() {
-        assertNull(listOf("가", "").withLoadedPreset(1, "가"))
-        assertNull(listOf(" 가\n", "").withLoadedPreset(1, "가"))
-    }
-
-    @Test
-    fun `지금 칸에 이미 있는 목표를 다시 골라도 막지 않는다`() {
-        assertEquals(listOf("가", "나"), listOf("가", "나 ").withLoadedPreset(1, "나"))
+    fun `다른 칸에 같은 목표가 있어도 넣는다`() {
+        assertEquals(listOf("가", "가"), listOf("가", "").withLoadedPreset(1, "가"))
     }
 
     @Test
