@@ -138,9 +138,16 @@ describe("activities", () => {
         activity(BOB, "게시물", {targetId: "no-post"})));
     });
 
-    it("남의 게시글을 가리키는 게시글 activity는 거부", async () => {
-      // post1은 앨리스 게시글, activityId도 postAct
+    it("남의 게시글을 가리키는 게시글 activity는 거부 (게시글의 activityId가 다른 activity)", async () => {
+      // post1은 앨리스 게시글이고 activityId는 postAct — activityId가 달라서 거부된다
       await assertFails(setDoc(doc(as(BOB), "activities", "postAct2"), activity(BOB, "게시물")));
+    });
+
+    it("남의 게시글이 가리키는 ID로 다시 만들어도 거부 (작성자 확인)", async () => {
+      // 앨리스가 자기 activity(postAct)를 지운 뒤라 activityId는 맞고, 작성자만 다르다
+      await seed(testEnv, (db) => deleteDoc(doc(db, "activities", "postAct")));
+      await assertFails(setDoc(doc(as(BOB), "activities", "postAct"), activity(BOB, "게시물")));
+      await assertSucceeds(setDoc(doc(as(ALICE), "activities", "postAct"), activity(ALICE, "게시물")));
     });
 
     it("게시글 activity에 comment·commentId를 넣으면 거부", async () => {
@@ -175,10 +182,16 @@ describe("activities", () => {
       await assertFails(addCommentBatch(as(BOB), {comment: {activityId: "other"}}));
     });
 
-    it("남의 댓글(이미 있는 c1)을 가리키는 activity는 거부", async () => {
-      // c1은 밥의 댓글이고 activityId도 commentAct
+    it("남의 댓글(이미 있는 c1)을 가리키는 activity는 거부 (댓글의 activityId가 다른 activity)", async () => {
+      // c1은 밥의 댓글이고 activityId는 commentAct — activityId가 달라서 거부된다
       await assertFails(setDoc(doc(as(CAROL), "activities", "a3"), commentActivity(CAROL, "c1")));
-      await assertFails(setDoc(doc(as(CAROL), "activities", "a3"), commentActivity(CAROL, "c1", {comment: "댓글"})));
+    });
+
+    it("남의 댓글이 가리키는 ID로 다시 만들어도 거부 (작성자 확인)", async () => {
+      // 밥이 자기 activity(commentAct)를 지운 뒤라 activityId·내용은 맞고, 작성자만 다르다
+      await seed(testEnv, (db) => deleteDoc(doc(db, "activities", "commentAct")));
+      await assertFails(setDoc(doc(as(CAROL), "activities", "commentAct"), commentActivity(CAROL, "c1")));
+      await assertSucceeds(setDoc(doc(as(BOB), "activities", "commentAct"), commentActivity(BOB, "c1")));
     });
   });
 
