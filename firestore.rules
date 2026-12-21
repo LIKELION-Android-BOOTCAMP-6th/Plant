@@ -852,7 +852,7 @@ service cloud.firestore {
       return 100;
     }
 
-    // 게시글 제목·본문 (생성·수정 공통). 공유 글은 추가 내용이 없으면 content가 null이다 (Post.createShared)
+    // 게시글 제목·본문 (생성·수정 공통). 공유 글은 추가 내용이 없으면 content가 null 또는 ''이다 (Post.createShared)
     // 공유 글의 학습 기록(studyLogs)은 검사하지 않는다: 앱은 화분의 기록을 개수 제한 없이 고를 수 있고(전체 선택),
     // 규칙은 목록을 반복해 검사할 수 없다 (문서 크기 상한 1MiB까지만 막힘)
     function isValidPostText(data) {
