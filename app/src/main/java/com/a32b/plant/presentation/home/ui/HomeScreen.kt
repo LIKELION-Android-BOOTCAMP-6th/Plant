@@ -49,14 +49,17 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutModifier
 import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -67,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -88,6 +92,7 @@ import com.a32b.plant.domain.type.StudySaveRejection
 import com.a32b.plant.domain.type.StudyingSessionStatus
 import com.a32b.plant.domain.usecase.item.OpenBonusBoxUseCase
 import com.a32b.plant.presentation.core.component.ConfirmDialog
+import com.a32b.plant.presentation.core.component.FitOneLineText
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.StepButton
 import com.a32b.plant.presentation.core.component.getLogoImage
@@ -554,8 +559,8 @@ fun HomeTopBar(
                 .padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 크기는 다른 탭 앱바(TabTopBar)와 같은 displayLarge 기본값(22sp)
-            // 닉네임과 " 정원"을 나눠 닉네임만 말줄임 처리 → 좁은 기기·긴 닉네임에서도 " 정원"은 항상 보임
+            // 크기는 다른 탭 앱바(TabTopBar)와 같은 displayLarge 기본값(22sp). 닉네임이 넘칠 때만 닉네임을 줄인다 (#876)
+            // 닉네임과 " 정원"을 나눠 닉네임만 줄이고 말줄임 처리 → 좁은 기기·긴 닉네임에서도 " 정원"은 항상 보임
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -563,13 +568,15 @@ fun HomeTopBar(
                     .semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                // 닉네임이 넘칠 때만 NICKNAME_MIN_FONT_SIZE까지 줄이고, 그래도 넘치면 말줄임한다 (#876)
+                // 들어가면 다른 탭 앱바와 같은 크기 그대로다. " 정원"은 줄이지 않는다
+                FitOneLineText(
                     text = displayName,
                     // fill = false: 짧은 닉네임일 때 " 정원"이 오른쪽 끝으로 밀려나지 않게 함
                     modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.displayLarge,
+                    minFontSize = NICKNAME_MIN_FONT_SIZE,
                     color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
@@ -615,6 +622,118 @@ fun HomeTopBar(
             textAlign = TextAlign.Center
         )
     }
+}
+
+/**
+ * 홈 앱바 닉네임을 줄일 수 있는 가장 작은 글자 크기 (#876)
+ * 앱바 타이틀(displayLarge 22sp)보다 너무 작아지지 않게 16sp까지만 줄이고, 그래도 넘치면 말줄임한다
+ * (sp라 시스템 글꼴 크기를 키우면 이 최소 크기도 함께 커진다)
+ */
+private val NICKNAME_MIN_FONT_SIZE = 16.sp
+
+/**
+ * 반 폭 버튼("화분 변경"·"공부 기록")의 안쪽 여백 (#876)
+ * M3 기본(좌우 24dp, 위아래 8dp)에서 좌우만 12dp로 줄여 글자 자리를 넓힌다
+ * → 반 폭에 한 줄로 들어가는 글꼴 크기가 커져, 위아래로 쌓는 경우([SideBySideOrStacked])가 줄어든다
+ * 글자는 버튼 가운데에 있고 버튼 크기는 반 폭·최소 높이로 정해져, 기본 글꼴에서는 보이는 모양이 같다
+ */
+private val HALF_WIDTH_BUTTON_PADDING = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
+/**
+ * 자식 둘을 반 폭씩 가로로 놓되, 어느 하나라도 반 폭에 다 들어가지 않으면 전체 폭으로 위아래로 쌓는다 (#876)
+ * "들어간다" = 자식의 maxIntrinsicWidth(버튼이면 글자 한 줄 폭 + 안쪽 여백) ≤ 반 폭
+ * → 큰 글꼴·좁은 화면에서 버튼 글자가 두 줄로 넘어가지 않고, 기본 글꼴에서는 예전 Row(weight 1f씩)와 같은 가로 배치
+ *
+ * MainPlantCard 안에서 쓰므로 SubcomposeLayout 없이 intrinsic 크기도 같은 기준으로 계산한다
+ * (HomeBodyLayout이 카드 최소 높이를 minIntrinsicHeight로 재기 때문, #376)
+ */
+@Composable
+private fun SideBySideOrStacked(
+    horizontalGap: Dp,
+    verticalGap: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val measurePolicy = remember(horizontalGap, verticalGap) { SideBySideOrStackedMeasurePolicy(horizontalGap, verticalGap) }
+    Layout(content = content, modifier = modifier, measurePolicy = measurePolicy)
+}
+
+private class SideBySideOrStackedMeasurePolicy(
+    private val horizontalGap: Dp,
+    private val verticalGap: Dp
+) : MeasurePolicy {
+
+    /** 가로 배치일 때 한 칸 폭. 폭이 정해지지 않았으면(Infinity) null */
+    private fun Density.halfWidth(width: Int): Int? =
+        if (width == Constraints.Infinity) null else ((width - horizontalGap.roundToPx()) / 2).coerceAtLeast(0)
+
+    private fun Density.sideBySide(measurables: List<IntrinsicMeasurable>, width: Int): Boolean {
+        val half = halfWidth(width) ?: return true
+        return measurables.all { it.maxIntrinsicWidth(Constraints.Infinity) <= half }
+    }
+
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val width = constraints.maxWidth
+        if (sideBySide(measurables, width)) {
+            // 폭이 정해지지 않은 경우(실제 화면에는 없음)는 자식 원래 폭으로 놓는다
+            val half = halfWidth(width)
+            val placeables = measurables.map {
+                it.measure(if (half == null) Constraints() else Constraints.fixedWidth(half))
+            }
+            val layoutWidth = if (half == null) {
+                placeables.sumOf { it.width } + horizontalGap.roundToPx() * (placeables.size - 1).coerceAtLeast(0)
+            } else {
+                width
+            }
+            val height = placeables.maxOfOrNull { it.height } ?: 0
+            return layout(layoutWidth, height) {
+                var x = 0
+                placeables.forEachIndexed { index, placeable ->
+                    // 마지막 칸은 오른쪽 끝에 붙인다 (반 폭을 내림한 1px이 칸 사이 간격으로 가게)
+                    val left = if (index == placeables.lastIndex && half != null) layoutWidth - placeable.width else x
+                    placeable.placeRelative(left, 0)
+                    x += placeable.width + horizontalGap.roundToPx()
+                }
+            }
+        }
+        val gap = verticalGap.roundToPx()
+        val placeables = measurables.map { it.measure(Constraints.fixedWidth(width)) }
+        val height = placeables.sumOf { it.height } + gap * (placeables.size - 1).coerceAtLeast(0)
+        return layout(width, height) {
+            var y = 0
+            placeables.forEach { placeable ->
+                placeable.placeRelative(0, y)
+                y += placeable.height + gap
+            }
+        }
+    }
+
+    private fun IntrinsicMeasureScope.intrinsicHeight(
+        measurables: List<IntrinsicMeasurable>,
+        width: Int,
+        childHeight: (IntrinsicMeasurable, Int) -> Int
+    ): Int {
+        if (sideBySide(measurables, width)) {
+            val half = halfWidth(width) ?: Constraints.Infinity
+            return measurables.maxOfOrNull { childHeight(it, half) } ?: 0
+        }
+        return measurables.sumOf { childHeight(it, width) } + verticalGap.roundToPx() * (measurables.size - 1).coerceAtLeast(0)
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        intrinsicHeight(measurables, width) { m, w -> m.minIntrinsicHeight(w) }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        intrinsicHeight(measurables, width) { m, w -> m.maxIntrinsicHeight(w) }
+
+    // 가장 좁게 놓는 방법은 위아래로 쌓기 → 자식 중 가장 넓은 최소 폭
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0
+
+    // 모든 칸이 같은 반 폭에 한 줄로 들어가는 가장 좁은 폭 (measure가 칸을 똑같이 나누므로 가장 넓은 자식 기준)
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        (measurables.maxOfOrNull { it.maxIntrinsicWidth(height) } ?: 0) * measurables.size +
+            horizontalGap.roundToPx() * (measurables.size - 1).coerceAtLeast(0)
 }
 
 /**
@@ -682,10 +801,15 @@ internal fun MainPlantCard(
                 }
                 Spacer(modifier = Modifier.height(6.dp.compactIf(compact)))
             }
+            // 화분 이름은 한 줄 + 말줄임 (#876)
+            // 화분 없음 문구는 잘리면 안내가 끊기므로 예전처럼 줄바꿈한다
+            // 카드가 intrinsic으로 재지므로 FitOneLineText(BoxWithConstraints)는 쓰지 않는다
             Text(
                 text = if(hasNoPot) "공부 화분이 없어요" else displayPot.name.ifEmpty { "실험용" },
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.tertiary
+                color = MaterialTheme.colorScheme.tertiary,
+                maxLines = if (hasNoPot) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(8.dp.compactIf(compact)))
@@ -810,21 +934,22 @@ internal fun MainPlantCard(
 
             Spacer(modifier = Modifier.height(5.dp.compactIf(compact)))
 
-            //화분변경 / 기록 버튼 (가로 배치)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            //화분변경 / 기록 버튼: 반 폭에 한 줄로 들어가면 가로 배치, 아니면 위아래로 쌓는다 (#876)
+            SideBySideOrStacked(
+                horizontalGap = 8.dp,
+                verticalGap = 5.dp.compactIf(compact),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedButton(
                     onClick = onChangeOrMakeClick,
-                    modifier = Modifier.weight(1f)
+                    contentPadding = HALF_WIDTH_BUTTON_PADDING
                 ) {
                     Text(if(hasNoPot) "화분 생성" else "화분 변경", style = MaterialTheme.typography.titleMedium)
                 }
                 OutlinedButton(
                     onClick = onRecordClick,
-                    modifier = Modifier.weight(1f),
-                    enabled = !hasNoPot
+                    enabled = !hasNoPot,
+                    contentPadding = HALF_WIDTH_BUTTON_PADDING
                 ) {
                     Text("공부 기록", style = MaterialTheme.typography.titleMedium)
                 }
@@ -869,7 +994,11 @@ fun HomeItemBoxSection(
             val gapPx = with(density) { ITEM_GAP.roundToPx() }
             // px 단위로 내림해서 6칸 + 간격 합이 폭을 넘지 않게 한다 (반올림 오차로 1px짜리 스크롤이 생기는 것 방지)
             val fitWidthPx = (constraints.maxWidth - gapPx * (displayItems.size - 1)) / displayItems.size
-            val itemWidth = maxOf(with(density) { fitWidthPx.toDp() }, ITEM_MIN_WIDTH)
+            // 칸은 가장 긴 이름 줄("영양제"·"보너스" 등)이 한 줄에 다 들어가는 폭보다 좁아지지 않는다 (#876)
+            // 시스템 글꼴을 키워 이름이 6등분 폭보다 길어지면 칸이 넓어지고, 위 6칸 합이 폭을 넘어 가로 스크롤로 넘긴다
+            // 기본 글꼴에서는 이름(10sp)이 ITEM_MIN_WIDTH 안에 들어가 지금과 같다
+            val labelWidth = rememberItemLabelWidth(displayItems.map { it.first })
+            val itemWidth = maxOf(with(density) { fitWidthPx.toDp() }, ITEM_MIN_WIDTH, labelWidth)
             val scrollState = rememberScrollState()
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp.compactIf(compact))) {
@@ -907,8 +1036,29 @@ fun HomeItemBoxSection(
 private val ITEM_GAP = 4.dp
 
 /**
+ * [types]의 이름 줄([homeItemLabelLines]) 가운데 가장 긴 줄을 한 줄로 그린 폭 + 좌우 여유 (#876)
+ * 지금 글꼴 크기(LocalDensity의 fontScale)로 잰다
+ */
+@Composable
+private fun rememberItemLabelWidth(types: List<ItemType>): Dp {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = homeItemLabelLineStyle()
+    return remember(types, style, density, textMeasurer) {
+        val maxLinePx = types.flatMap(::homeItemLabelLines).maxOfOrNull { line ->
+            textMeasurer.measure(text = line, style = style, maxLines = 1, softWrap = false).size.width
+        } ?: 0
+        with(density) { maxLinePx.toDp() } + ITEM_LABEL_SIDE_SPACE * 2
+    }
+}
+
+/** 칸 폭을 이름 폭에 맞출 때 이름 좌우에 두는 여유 (#876). ITEM_MIN_WIDTH의 좌우 여유 1dp와 같다 */
+private val ITEM_LABEL_SIDE_SPACE = 1.dp
+
+/**
  * 아이템 한 칸의 최소 폭 (#387)
- * 타일(최대 40dp) + 좌우 여유 1dp씩. 10sp 이름("영양제")도 이 폭 안에 들어간다.
+ * 타일(최대 40dp) + 좌우 여유 1dp씩. 기본 글꼴에서는 10sp 이름("영양제")도 이 폭 안에 들어간다.
+ * 글꼴을 키워 이름이 더 길어지면 칸 폭은 이름 폭을 따른다 ([rememberItemLabelWidth], #876)
  * (배지는 타일 안 오른쪽 아래에 두므로 이 여유를 쓰지 않는다)
  * 6칸이 이보다 좁아지는 화면(기기 폭 약 328dp 미만 = 6×42 + 간격 20 + 좌우 여백 56)에서는 가로 스크롤로 바뀐다.
  */
@@ -1011,17 +1161,10 @@ private fun HomeItemTile(
                         text = line,
                         // 칸 전체 설명(accessibilityLabel)과 겹치지 않게 이름은 따로 읽지 않는다
                         modifier = Modifier.clearAndSetSemantics { },
-                        style = MaterialTheme.typography.homeItemLabel.copy(
-                            lineHeight = ITEM_LABEL_LINE_HEIGHT,
-                            // 1줄짜리 Text는 기본으로 줄 높이의 위아래 여백을 잘라내서 "보너스" / "박스" 사이가 좁아진다.
-                            // 잘라내지 않아 줄마다 ITEM_LABEL_LINE_HEIGHT 높이를 그대로 쓴다
-                            lineHeightStyle = LineHeightStyle(
-                                alignment = LineHeightStyle.Alignment.Center,
-                                trim = LineHeightStyle.Trim.None
-                            )
-                        ),
+                        style = homeItemLabelLineStyle(),
                         textAlign = TextAlign.Center,
                         maxLines = 1,
+                        // 칸 폭은 가장 긴 이름 줄이 들어가게 정하므로(HomeItemBoxSection, #876) 보통은 말줄임되지 않는다
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1032,6 +1175,23 @@ private fun HomeItemTile(
 
 /** 아이템 이름 한 줄 높이 (#387) */
 private val ITEM_LABEL_LINE_HEIGHT = 14.sp
+
+/**
+ * 아이템 이름 한 줄의 글자 스타일 (#387)
+ * 칸 폭을 정할 때 이름 폭을 재는 데도 같은 스타일을 쓴다 (#876)
+ */
+@Composable
+// 이 파일은 java.time의 TextStyle도 import하고 있어 Compose TextStyle은 전체 경로로 쓴다
+private fun homeItemLabelLineStyle(): androidx.compose.ui.text.TextStyle =
+    MaterialTheme.typography.homeItemLabel.copy(
+        lineHeight = ITEM_LABEL_LINE_HEIGHT,
+        // 1줄짜리 Text는 기본으로 줄 높이의 위아래 여백을 잘라내서 "보너스" / "박스" 사이가 좁아진다.
+        // 잘라내지 않아 줄마다 ITEM_LABEL_LINE_HEIGHT 높이를 그대로 쓴다
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.None
+        )
+    )
 
 /** 아이템 이름 자리 높이에 쓰는 줄 수. "보너스" / "박스"가 2줄이라 모든 칸의 이름 자리를 2줄 높이로 맞춘다 (#387) */
 private const val ITEM_LABEL_LINE_SLOTS = 2
@@ -1495,7 +1655,7 @@ fun BonusBoxOpenDialog(
  *    → 일반 모드 카드는 이미지 칸이 최대 크기로 고정이라(화분 170dp, 로고 100dp), 카드 최소 높이(minIntrinsicHeight)가
  *      "기준 높이 - 아이템박스 - 간격(18dp)" 이하면 이미지가 최대 크기로 다 들어가므로 일반 모드로 배치한다
  *    → 모자라면 간격 모드(여백·간격 절반, 아이템 타일 36dp)로 다시 그려서 배치한다
- *    → 화분 이름 길이·태그 유무·글꼴 크기로 내용이 길어지면 그만큼 더 높은 화면에서 간격 모드가 된다
+ *    → 화분 유무·태그 유무·글꼴 크기(큰 글꼴에서 버튼을 위아래로 쌓는 경우 포함, #876)로 내용이 길어지면 그만큼 더 높은 화면에서 간격 모드가 된다
  *    → 일반 모드는 이미지가 다 들어갈 때만 쓰므로 일반 모드에서는 바깥 스크롤이 생기지 않고,
  *      이미지 칸이 줄어드는 건 간격 모드뿐이라 본문이 낮아진다고 화분이 커지는 구간이 없다
  *    → SubcomposeLayout이라 간격 모드일 때 일반 모드 내용은 재기만 하고 배치하지 않는다 (화면·접근성 트리에 안 나옴)
@@ -1506,7 +1666,7 @@ fun BonusBoxOpenDialog(
  *    → 간격 모드 내용은 간격 모드가 될 때 새로 만들어지고 일반 모드로 돌아오면 없어진다. 일반 모드 내용은 재야 해서 계속 남아 있다
  *      두 모드가 다른 slot이라 "열기" 문구 애니메이션·아이템 줄 가로 스크롤 위치는 모드가 바뀌면 이어지지 않는다
  *      기준 높이·카드·아이템박스 높이가 바뀔 때만 생겨 허용한다 (#579)
- *      - 대표 화분이나 그 정보가 바뀌어 화분 유무·태그 유무·이름 줄 수가 달라질 때
+ *      - 대표 화분이나 그 정보가 바뀌어 화분 유무·태그 유무가 달라질 때
  *      - 진행률 문구(예: "40%", "최고 레벨")가 바뀌어 진행 값이 제목과 한 줄에 들어가는지가 달라질 때
  *        (안 들어가면 다음 줄로 내려감. 혼자서도 한 줄보다 길어 줄여 그릴 때는 문구 폭에 따라 높이가 조금씩 달라짐 — LevelUpProgressHeader, #843)
  *      - 글꼴·화면 크기가 바뀔 때

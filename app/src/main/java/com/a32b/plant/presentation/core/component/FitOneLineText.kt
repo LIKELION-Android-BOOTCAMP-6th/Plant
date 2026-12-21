@@ -10,8 +10,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -24,6 +26,13 @@ import androidx.compose.ui.unit.TextUnit
  * 줄여도 높이는 원래 크기로 그렸을 때의 한 줄 높이([rememberOneLineTextHeight])를 지킨다: 한 줄에 놓인 칸(줄인 칸·안 줄인 칸)끼리 높이가 맞게
  *   (style.lineHeight가 아니다: 기본 줄 높이 스타일은 한 줄이면 lineHeight를 적용하지 않고 글꼴 높이로 그린다)
  * BoxWithConstraints(SubcomposeLayout)라 부모가 intrinsic 크기를 물으면 안 된다
+ *
+ * [overflow]: [minFontSize]까지 줄여도 넘칠 때의 처리. 기본은 잘라내기(Clip)
+ *   닉네임처럼 끝이 잘려도 다른 값으로 읽히지 않는 글자는 [TextOverflow.Ellipsis]로 말줄임한다 (#876)
+ *   (TextAutoSize.StepBased는 말줄임이 생기지 않는 가장 큰 크기를 고르고, 최소 크기에서도 넘치면 말줄임한다)
+ * [onTextLayout]: 실제로 그린 배치 결과(줄인 크기 포함)를 받는다
+ *   semantics의 GetTextLayoutResult는 style을 원래 style(줄이기 전 크기)로 돌려줘서 layoutInput.style.fontSize로는 줄인 크기를 알 수 없다 (#876)
+ *   기본 null: 넘기지 않는 곳은 예전과 같은 Text 노드로 그린다
  */
 @Composable
 fun FitOneLineText(
@@ -31,7 +40,9 @@ fun FitOneLineText(
     style: TextStyle,
     minFontSize: TextUnit,
     modifier: Modifier = Modifier,
-    color: Color = Color.Unspecified
+    color: Color = Color.Unspecified,
+    overflow: TextOverflow = TextOverflow.Clip,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null
 ) {
     val textMeasurer = rememberTextMeasurer()
     BoxWithConstraints(
@@ -49,6 +60,8 @@ fun FitOneLineText(
             style = style,
             color = color,
             maxLines = 1,
+            overflow = overflow,
+            onTextLayout = onTextLayout,
             autoSize = if (fits) null else TextAutoSize.StepBased(minFontSize = minFontSize, maxFontSize = style.fontSize)
         )
     }
