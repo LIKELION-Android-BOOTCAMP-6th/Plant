@@ -943,7 +943,7 @@ service cloud.firestore {
       allow read: if signedIn();
     }
 
-    // 커뮤니티 > 내 활동 목록 (#625). 앱의 쓰기는 CommunityRemoteDataSourceImpl에만 있다
+    // 커뮤니티 > 내 활동 목록 (#625). 앱이 실제로 쓰는 경로는 CommunityRemoteDataSourceImpl뿐이다 (origin/OldPostRepository는 쓰지 않는 예전 코드)
     // type 값은 앱 ActivityType과 같다 (게시물·댓글·좋아요·북마크)
     match /activities/{activityId} {
       function postPath(postId) {
@@ -951,7 +951,8 @@ service cloud.firestore {
       }
 
       // 게시글 작성 batch(savePost): 같은 batch로 만든 내 게시글이 이 activity를 가리키고 제목이 같다
-      // 게시글의 activityId는 작성자 수정 규칙(title·content·tag·updatedAt만)으로 바꿀 수 없어, 남의 게시글이나 다른 activity에 붙일 수 없다
+      // 게시글·댓글의 수정 규칙(작성자 수정·좋아요·북마크·신고)은 바꿀 수 있는 필드를 정해 두어 activityId를 바꿀 수 없다.
+      // 그래서 남의 게시글·댓글이나 다른 activity가 가리키는 문서에는 붙일 수 없다 (posts·comments 수정 규칙에 activityId 변경을 넣으면 이 검사가 무력해진다)
       function postCreatedWith(data) {
         let post = getAfter(postPath(data.targetId)).data;
         return data.comment == null &&

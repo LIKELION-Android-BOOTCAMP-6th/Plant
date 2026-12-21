@@ -154,6 +154,15 @@ describe("activities", () => {
       await assertSucceeds(addCommentBatch(as(BOB)));
     });
 
+    // 제목은 화면에 있던 게시글 제목이라 비교하지 않는다 — 그사이 작성자가 제목을 바꿔도 댓글이 거부되면 안 된다
+    it("activity 제목이 게시글 제목과 달라도 허용 (그사이 제목이 바뀐 경우)", async () => {
+      await assertSucceeds(addCommentBatch(as(BOB), {act: {title: "바뀌기 전 제목"}}));
+    });
+
+    it("activity 제목이 빈 값이어도 허용 (CommunityDetailViewModel은 게시글 값이 없으면 \"\"를 보냄)", async () => {
+      await assertSucceeds(addCommentBatch(as(BOB), {act: {title: ""}}));
+    });
+
     it("댓글 없이 activity만 만들 수 없다", async () => {
       await assertFails(setDoc(doc(as(BOB), "activities", "a2"), commentActivity(BOB, "no-comment")));
     });
