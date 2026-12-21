@@ -623,7 +623,7 @@ class CommunityDetailViewModel @Inject constructor(
 
     // 댓글 수정 관련 함수
     fun startEditComment(comment: Comment) {
-        // 서버 반영 전 임시 댓글은 실제 commentId가 없어 수정 불가 (화면에서도 아이콘을 숨김)
+        // 등록 요청이 끝나기 전 댓글(isPending)은 수정 불가 (화면에서도 아이콘을 숨김)
         if (comment.isPending) return
         // 블라인드 게시글의 댓글은 게시글 수정 차단과 같은 기준으로 수정 진입 차단 (삭제는 허용)
         if (_post.value?.isBlind == true) {

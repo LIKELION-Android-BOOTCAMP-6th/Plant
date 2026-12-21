@@ -419,30 +419,24 @@ describe("기타 컬렉션", () => {
     it("학습 시간이 24시간을 넘으면 거부 (생성·갱신)", async () => {
       await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: MAX_STUDYING_TIME_MS + 1})));
       await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: 1000 * HOUR_MS})));
-      // 갱신은 흐른 시간이 충분해도 24시간을 넘을 수 없다
+      // 이미 있는 문서를 갱신할 때도 24시간을 넘을 수 없다
       await seedStudying(MAX_STUDYING_TIME_MS - MINUTE_MS, 30);
       await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: MAX_STUDYING_TIME_MS + 1})));
     });
 
-    it("갱신은 이전 쓰기 뒤 흐른 시간만큼 늘어나면 허용 (10분 주기 갱신)", async () => {
+    it("갱신은 10분 주기로 늘어난 학습 시간을 허용", async () => {
       await seedStudying(HOUR_MS, 10);
       await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 10 * MINUTE_MS})));
     });
 
-    it("연결이 끊겼다가 다시 연결된 뒤 갱신은 끊긴 동안 흐른 시간까지 허용", async () => {
-      await seedStudying(HOUR_MS, 40);
+    it("오프라인 동안 쌓인 쓰기가 연결 뒤 이어서 도착해도 허용 (직전 쓰기가 방금 반영돼도)", async () => {
+      // 35분 끊긴 동안 앱이 10분마다 쌓아 둔 쓰기 3개가 연결 직후 순서대로 도착한다
+      await seedStudying(HOUR_MS, 35);
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 10 * MINUTE_MS})));
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 20 * MINUTE_MS})));
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 30 * MINUTE_MS})));
+      // 연결 5분 뒤 다음 주기 쓰기
       await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 40 * MINUTE_MS})));
-    });
-
-    it("이전 쓰기가 늦게 반영된 만큼(1분 이내)은 흐른 시간보다 더 늘어나도 허용", async () => {
-      await seedStudying(HOUR_MS, 10);
-      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 10 * MINUTE_MS + 50 * 1000})));
-    });
-
-    it("흐른 시간 + 1분보다 많이 늘어나면 거부", async () => {
-      await seedStudying(HOUR_MS, 10);
-      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 12 * MINUTE_MS})));
-      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: 20 * HOUR_MS})));
     });
 
     it("시간이 그대로이거나 줄어드는 갱신은 허용 (일시정지 직후, 새 세션이 남은 문서를 덮어씀)", async () => {
@@ -451,7 +445,7 @@ describe("기타 컬렉션", () => {
       await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: 0})));
     });
 
-    it("updatedAt이 없는 예전 문서를 덮어쓸 때는 24시간 상한만 적용", async () => {
+    it("updatedAt이 없는 예전 문서도 덮어쓸 수 있고, 24시간 상한은 적용", async () => {
       await seed(testEnv, async (db) => {
         await setDoc(doc(db, "studying", ALICE), {nickname: "앨리스", profileImg: "", tag: "공부", studyingTime: 0});
       });

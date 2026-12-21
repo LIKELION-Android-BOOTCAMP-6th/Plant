@@ -686,7 +686,7 @@ fun CommentRow(
         }
     }
 
-    // 서버 반영 전 임시 댓글은 실제 commentId가 없어 수정/삭제/신고 아이콘을 숨기고 흐리게 표시
+    // 등록 요청이 끝나기 전 댓글(isPending)은 수정/삭제/신고 아이콘을 숨기고 흐리게 표시
     val isPending = comment.isPending
 
     Row(
