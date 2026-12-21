@@ -277,7 +277,7 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
                 }
 
                 val activities = snapshots?.documents?.mapNotNull { doc ->
-                    safeRunCatching { doc.toObject(CommunityActivityDto::class.java) }.getOrNull()
+                    safeRunCatching { doc.toObject(CommunityActivityDto::class.java, SERVER_TIMESTAMP_BEHAVIOR) }.getOrNull()
                 } ?: emptyList()
 
                 trySend(activities)
@@ -389,8 +389,8 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
         db.collection("posts").document(postId).collection("comments").document(commentId).get().await().exists()
 
     private companion object {
-        // 작성 시각(createdAt)은 서버 시각이라 서버 반영 전에는 로컬 값이 null이다 (#624)
-        // 반영 전 글·댓글도 목록·상세에 시각이 보이도록 기기에서 추정한 값(쓰기를 만든 시각)으로 읽는다. 반영된 뒤에는 서버 값
+        // 작성 시각(게시글·댓글 createdAt #624, 내 활동 createAt #625)은 서버 시각이라 서버 반영 전에는 로컬 값이 null이다
+        // 반영 전 글·댓글·활동도 목록·상세에 시각이 보이도록 기기에서 추정한 값(쓰기를 만든 시각)으로 읽는다. 반영된 뒤에는 서버 값
         val SERVER_TIMESTAMP_BEHAVIOR = DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
     }
 }

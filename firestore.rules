@@ -943,14 +943,82 @@ service cloud.firestore {
       allow read: if signedIn();
     }
 
+    // 커뮤니티 > 내 활동 목록 (#625). 앱의 쓰기는 CommunityRemoteDataSourceImpl에만 있다
+    // type 값은 앱 ActivityType과 같다 (게시물·댓글·좋아요·북마크)
     match /activities/{activityId} {
+      function postPath(postId) {
+        return /databases/$(database)/documents/posts/$(postId);
+      }
+
+      // 게시글 작성 batch(savePost): 같은 batch로 만든 내 게시글이 이 activity를 가리키고 제목이 같다
+      // 게시글의 activityId는 작성자 수정 규칙(title·content·tag·updatedAt만)으로 바꿀 수 없어, 남의 게시글이나 다른 activity에 붙일 수 없다
+      function postCreatedWith(data) {
+        let post = getAfter(postPath(data.targetId)).data;
+        return data.comment == null &&
+          data.commentId == null &&
+          post.get('activityId', null) == activityId &&
+          post.author.id == request.auth.uid &&
+          post.get('title', null) == data.title;
+      }
+
+      // 댓글 작성 batch(addComment): 같은 batch로 만든 내 댓글이 이 activity를 가리키고 내용이 같다
+      // 제목은 화면에 있던 게시글 제목이라 비교하지 않는다 (그사이 작성자가 제목을 바꿨을 수 있다)
+      function commentCreatedWith(data) {
+        let comment = getAfter(/databases/$(database)/documents/posts/$(data.targetId)/comments/$(data.commentId)).data;
+        return isValidCommentContent(data.comment) &&
+          data.commentId is string &&
+          comment.get('activityId', null) == activityId &&
+          comment.user.uid == request.auth.uid &&
+          comment.get('content', null) == data.comment;
+      }
+
+      // 좋아요·북마크(createActivity): 좋아요·북마크 처리가 끝난 뒤 따로 만든다. 게시글이 있어야 한다
+      // (게시글이 지워진 뒤에 만든 activity는 목록에서 열어도 갈 곳이 없다)
+      function reactionCreatedFor(data) {
+        return data.comment == null &&
+          data.commentId == null &&
+          exists(postPath(data.targetId));
+      }
+
+      // 필드는 앱 CommunityActivityDto가 보내는 7개 (id는 @DocumentId라 저장되지 않고, 게시글·좋아요·북마크의 comment·commentId는 null로 간다)
+      // 작성 시각은 서버 시각만: 앱은 createAt을 비워 보내 SDK가 serverTimestamp로 채운다 (CommunityActivityDto @ServerTimestamp)
+      // 기기 시각을 받으면 기기 시계가 틀린 사용자의 목록(createAt 내림차순) 순서가 어긋난다
+      function isValidNewActivity() {
+        let data = request.resource.data;
+        let fields = ['uid', 'type', 'title', 'targetId', 'comment', 'commentId', 'createAt'];
+        return data.keys().hasAll(fields) &&
+          data.keys().hasOnly(fields) &&
+          data.uid == request.auth.uid &&
+          data.createAt == request.time &&
+          data.title is string &&
+          data.title.size() <= maxPostTitleLength() &&
+          data.targetId is string &&
+          data.targetId != '' &&
+          (
+            (data.type == '게시물' && postCreatedWith(data)) ||
+            (data.type == '댓글' && commentCreatedWith(data)) ||
+            ((data.type == '좋아요' || data.type == '북마크') && reactionCreatedFor(data))
+          );
+      }
+
       allow read: if request.auth != null && (
         request.auth.uid == resource.data.uid ||
         (resource.data.targetId != '' &&
          request.auth.uid == get(/databases/$(database)/documents/posts/$(resource.data.targetId)).data.author.id)
       );
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.uid;
-      allow update: if request.auth != null && request.auth.uid == resource.data.uid;
+      allow create: if signedIn() && isValidNewActivity();
+      // 수정은 앱이 하는 두 가지만 (uid 등 나머지 필드는 바꿀 수 없다)
+      // - 댓글 수정 batch(updateComment): 댓글 activity의 comment
+      // - 게시글 제목 수정 뒤(updateActivityTitle): 게시글 activity의 title
+      allow update: if isUid(resource.data.uid) && (
+        (resource.data.type == '댓글' &&
+          changedKeys().hasOnly(['comment']) &&
+          isValidCommentContent(request.resource.data.comment)) ||
+        (resource.data.type == '게시물' &&
+          changedKeys().hasOnly(['title']) &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() <= maxPostTitleLength())
+      );
       allow delete: if request.auth != null && (
         request.auth.uid == resource.data.uid ||
         (resource.data.targetId != '' &&
