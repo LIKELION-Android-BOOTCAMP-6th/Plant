@@ -559,8 +559,8 @@ fun HomeTopBar(
                 .padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 크기는 다른 탭 앱바(TabTopBar)와 같은 displayLarge 기본값(22sp)
-            // 닉네임과 " 정원"을 나눠 닉네임만 말줄임 처리 → 좁은 기기·긴 닉네임에서도 " 정원"은 항상 보임
+            // 크기는 다른 탭 앱바(TabTopBar)와 같은 displayLarge 기본값(22sp). 닉네임이 넘칠 때만 닉네임을 줄인다 (#876)
+            // 닉네임과 " 정원"을 나눠 닉네임만 줄이고 말줄임 처리 → 좁은 기기·긴 닉네임에서도 " 정원"은 항상 보임
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -730,9 +730,10 @@ private class SideBySideOrStackedMeasurePolicy(
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
         measurables.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0
 
-    // 한 줄로 다 보이는 가로 배치의 폭
+    // 모든 칸이 같은 반 폭에 한 줄로 들어가는 가장 좁은 폭 (measure가 칸을 똑같이 나누므로 가장 넓은 자식 기준)
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
-        measurables.sumOf { it.maxIntrinsicWidth(height) } + horizontalGap.roundToPx() * (measurables.size - 1).coerceAtLeast(0)
+        (measurables.maxOfOrNull { it.maxIntrinsicWidth(height) } ?: 0) * measurables.size +
+            horizontalGap.roundToPx() * (measurables.size - 1).coerceAtLeast(0)
 }
 
 /**
@@ -800,13 +801,14 @@ internal fun MainPlantCard(
                 }
                 Spacer(modifier = Modifier.height(6.dp.compactIf(compact)))
             }
-            // 한 줄 + 말줄임 (#876): 줄 수 제한이 없으면 긴 이름(최대 15자)·큰 글꼴에서 마지막 글자만 다음 줄로 넘어갔다
+            // 화분 이름은 한 줄 + 말줄임 (#876): 줄 수 제한이 없으면 긴 이름(최대 15자)·큰 글꼴에서 마지막 글자만 다음 줄로 넘어갔다
+            // 화분 없음 문구는 잘리면 안내가 끊기므로 예전처럼 줄바꿈한다
             // 카드가 intrinsic으로 재지므로 FitOneLineText(BoxWithConstraints)는 쓰지 않는다
             Text(
                 text = if(hasNoPot) "공부 화분이 없어요" else displayPot.name.ifEmpty { "실험용" },
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.tertiary,
-                maxLines = 1,
+                maxLines = if (hasNoPot) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis
             )
 
@@ -1653,7 +1655,7 @@ fun BonusBoxOpenDialog(
  *    → 일반 모드 카드는 이미지 칸이 최대 크기로 고정이라(화분 170dp, 로고 100dp), 카드 최소 높이(minIntrinsicHeight)가
  *      "기준 높이 - 아이템박스 - 간격(18dp)" 이하면 이미지가 최대 크기로 다 들어가므로 일반 모드로 배치한다
  *    → 모자라면 간격 모드(여백·간격 절반, 아이템 타일 36dp)로 다시 그려서 배치한다
- *    → 화분 이름 길이·태그 유무·글꼴 크기로 내용이 길어지면 그만큼 더 높은 화면에서 간격 모드가 된다
+ *    → 화분 유무·태그 유무·글꼴 크기(큰 글꼴에서 버튼을 위아래로 쌓는 경우 포함, #876)로 내용이 길어지면 그만큼 더 높은 화면에서 간격 모드가 된다
  *    → 일반 모드는 이미지가 다 들어갈 때만 쓰므로 일반 모드에서는 바깥 스크롤이 생기지 않고,
  *      이미지 칸이 줄어드는 건 간격 모드뿐이라 본문이 낮아진다고 화분이 커지는 구간이 없다
  *    → SubcomposeLayout이라 간격 모드일 때 일반 모드 내용은 재기만 하고 배치하지 않는다 (화면·접근성 트리에 안 나옴)
@@ -1664,7 +1666,7 @@ fun BonusBoxOpenDialog(
  *    → 간격 모드 내용은 간격 모드가 될 때 새로 만들어지고 일반 모드로 돌아오면 없어진다. 일반 모드 내용은 재야 해서 계속 남아 있다
  *      두 모드가 다른 slot이라 "열기" 문구 애니메이션·아이템 줄 가로 스크롤 위치는 모드가 바뀌면 이어지지 않는다
  *      기준 높이·카드·아이템박스 높이가 바뀔 때만 생겨 허용한다 (#579)
- *      - 대표 화분이나 그 정보가 바뀌어 화분 유무·태그 유무·이름 줄 수가 달라질 때
+ *      - 대표 화분이나 그 정보가 바뀌어 화분 유무·태그 유무가 달라질 때
  *      - 진행률 문구(예: "40%", "최고 레벨")가 바뀌어 진행 값이 제목과 한 줄에 들어가는지가 달라질 때
  *        (안 들어가면 다음 줄로 내려감. 혼자서도 한 줄보다 길어 줄여 그릴 때는 문구 폭에 따라 높이가 조금씩 달라짐 — LevelUpProgressHeader, #843)
  *      - 글꼴·화면 크기가 바뀔 때

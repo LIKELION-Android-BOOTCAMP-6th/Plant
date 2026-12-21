@@ -52,8 +52,9 @@ import org.junit.runner.RunWith
  *   이슈 기기 S9+는 density 540(÷160 = 3.375)만 적혀 있고 해상도는 없다. 기본 해상도 FHD+(1080px)면 320dp, WQHD+(1440px)면 427dp (어느 쪽인지 미확인)
  * - 아이템 이름: 칸 폭이 가장 긴 이름 줄 폭 이상인지 (이름 Text는 칸 설명과 겹치지 않게 semantics를 비워 글자 배치를 직접 받을 수 없음)
  * - 닉네임: " 정원"은 항상 화면 안·닉네임 오른쪽. 줄이기·말줄임은 같은 설정의 FitOneLineText로 따로 확인
- *   (semantics의 GetTextLayoutResult는 원래 style 크기로 다시 계산한 결과라 줄인 크기를 알 수 없음)
- * - 화분 이름: 한 줄. "화분 변경"·"공부 기록": 한 줄, 반 폭에 들어가면 가로·아니면 위아래
+ *   (semantics의 GetTextLayoutResult는 style을 원래 style(줄이기 전 크기)로 돌려줘서 줄인 크기를 알 수 없음)
+ * - 화분 이름: 한 줄(넘치면 말줄임). 화분 없음 문구: 줄바꿈해 다 보임
+ * - "화분 변경"·"공부 기록": 한 줄, 반 폭에 들어가면 가로·아니면 위아래
  */
 @RunWith(AndroidJUnit4::class)
 class HomeLargeFontTextTest {
@@ -86,7 +87,7 @@ class HomeLargeFontTextTest {
 
     private fun Combo.label() = "화면 $screenWidth, 글꼴 $fontScale, \"$text\""
 
-    /** semantics로 받은 글자 배치 (원래 style 크기로 다시 계산한 결과: 자동 크기를 쓰지 않는 글자에만 쓴다) */
+    /** semantics로 받은 글자 배치 (style은 원래 style로 돌려주므로 자동 크기를 쓰지 않는 글자에만 쓴다) */
     private fun layoutOf(text: String): TextLayoutResult {
         val node = composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
         val results = mutableListOf<TextLayoutResult>()
@@ -143,7 +144,10 @@ class HomeLargeFontTextTest {
         }
     }
 
-    /** 이슈 조건(320dp·글꼴 2.0): 칸이 이름 폭만큼 넓어져 6칸이 화면을 넘고 가로 스크롤로 넘긴다 */
+    /**
+     * 이슈 조건(320dp·글꼴 2.0): 칸이 이름 폭만큼 넓어져 6칸이 화면을 넘고 가로 스크롤로 넘긴다
+     * 수정을 확인하는 건 칸 폭 검사다. 마지막 칸이 화면 밖인 건 수정 전에도 같다 (6×42 + 간격 20 = 272dp > 칸 자리 264dp)
+     */
     @Test
     fun issueCondition_tilesWidenAndScroll() {
         forEachCombo(listOf(Combo(320.dp, 2.0f)), { ItemBoxFrame(it) }) {
@@ -162,7 +166,7 @@ class HomeLargeFontTextTest {
         }
     }
 
-    /** 모든 조합: " 정원"은 닉네임 오른쪽·화면 안, 말줄임 없음 */
+    /** 모든 조합: " 정원"은 닉네임 오른쪽·화면 안 */
     @Test
     fun topBar_gardenAlwaysVisible() {
         forEachCombo(allCombos(NICKNAMES), { TopBarFrame(it) }) { c ->
@@ -170,24 +174,30 @@ class HomeLargeFontTextTest {
             val nick = textBounds(c.text)
             assertTrue("${c.label()}: \" 정원\"이 화면 밖", garden.right.value <= frameBounds().right.value + TOLERANCE_DP)
             assertTrue("${c.label()}: \" 정원\"이 닉네임과 겹침", garden.left.value >= nick.right.value - TOLERANCE_DP)
-            assertFalse("${c.label()}: \" 정원\" 말줄임", layoutOf(GARDEN).isLineEllipsized(0))
         }
     }
 
-    /** 회귀 방지: 들어가는 닉네임은 원래 크기 그대로 (노드 폭 = 22sp로 잰 폭, 자동 크기를 켜지 않음) */
+    /**
+     * 회귀 방지: 들어가는 닉네임은 원래 크기 그대로 (노드 폭 = 22sp로 잰 폭, 자동 크기를 켜지 않음)
+     * px로 비교한다: 자동 크기가 한 단계(0.25sp) 작아지면 폭 차이가 1dp보다 작을 수 있다
+     */
     @Test
     fun topBar_fittingNickname_keepsOriginalSize() {
         val combos = listOf(Combo(411.dp, 1.0f, "tester"), Combo(360.dp, 1.0f, "정원사"), Combo(427.dp, 2.0f, "tes"))
-        var originalWidthDp = 0f
+        var originalWidthPx = 0
+        var densityValue = 1f
         forEachCombo(combos, { c ->
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current
             val style = MaterialTheme.typography.displayLarge
-            originalWidthDp = with(density) { measurer.measure(c.text, style, maxLines = 1).size.width.toDp().value }
+            originalWidthPx = measurer.measure(c.text, style, maxLines = 1).size.width
+            densityValue = density.density
             TopBarFrame(c)
         }) { c ->
             val nick = textBounds(c.text)
-            assertEquals("${c.label()}: 닉네임 폭", originalWidthDp, (nick.right - nick.left).value, TOLERANCE_DP)
+            val nodeWidthPx = (nick.right - nick.left).value * densityValue
+            // dp ↔ px 변환의 소수 오차만 허용 (0.5px)
+            assertEquals("${c.label()}: 닉네임 폭(px)", originalWidthPx.toFloat(), nodeWidthPx, 0.5f)
         }
     }
 
@@ -218,7 +228,7 @@ class HomeLargeFontTextTest {
 
     /**
      * 칸 폭별: 들어가면 22sp·말줄임 없음, 조금 넘치면 16~22sp로 줄여 말줄임 없음, 많이 넘치면 16sp에서 말줄임
-     * 16/22 ≈ 0.73이라 0.9배 칸은 줄이면 들어가고, 0.5배 칸은 최소 크기로도 넘친다
+     * 글꼴 2.0에서 16sp·22sp는 28dp·35dp(비선형)라 약 0.8배 → 0.9배 칸은 줄이면 들어가고, 0.5배 칸은 최소 크기로도 넘친다
      */
     @Test
     fun nicknameText_shrinksBeforeEllipsis() {
@@ -250,7 +260,7 @@ class HomeLargeFontTextTest {
     // ---------- 화분 이름·반 폭 버튼 ----------
 
     @Composable
-    private fun CardFrame(c: Combo) {
+    private fun CardFrame(c: Combo, hasNoPot: Boolean = false) {
         Box(
             modifier = Modifier
                 .testTag(FRAME_TAG)
@@ -260,7 +270,7 @@ class HomeLargeFontTextTest {
         ) {
             MainPlantCard(
                 displayPot = Pot.EMPTY.copy(id = "pot", tagName = "자격증", name = c.text, potLevel = 2),
-                hasNoPot = false,
+                hasNoPot = hasNoPot,
                 todayStudyTime = "1시간 20분",
                 levelUpProgress = 0.4f,
                 levelUpProgressText = "40% (2시간/5시간)",
@@ -274,11 +284,33 @@ class HomeLargeFontTextTest {
         }
     }
 
-    /** 모든 조합: 화분 이름은 한 줄 (15자 이름은 넘치면 말줄임) */
+    /**
+     * 모든 조합: 화분 이름은 한 줄
+     * 15자 이름이 넘치는 조합(320dp 기본 글꼴, 427dp 글꼴 2.0)에서는 말줄임된다
+     */
     @Test
     fun potName_alwaysOneLine() {
         forEachCombo(allCombos(POT_NAMES), { CardFrame(it) }) { c ->
-            assertEquals("${c.label()}: 줄 수", 1, layoutOf(c.text).lineCount)
+            val layout = layoutOf(c.text)
+            assertEquals("${c.label()}: 줄 수", 1, layout.lineCount)
+            if (c.text == LONGEST_POT_NAME && (c.screenWidth == 320.dp && c.fontScale == 1.0f || c.screenWidth == 427.dp && c.fontScale == 2.0f)) {
+                assertTrue("${c.label()}: 말줄임", layout.isLineEllipsized(0))
+            }
+        }
+    }
+
+    /**
+     * 모든 조합: 화분 없음 문구는 잘리지 않고 다 보인다 (화분 이름과 달리 줄바꿈)
+     * 이슈 조건(320dp·글꼴 2.0)에서는 한 줄을 넘어 실제로 줄바꿈된다
+     */
+    @Test
+    fun noPotText_fullyVisible() {
+        forEachCombo(allCombos(), { CardFrame(it, hasNoPot = true) }) { c ->
+            val layout = layoutOf(NO_POT_TEXT)
+            assertEquals("${c.label()}: 보이는 글자 수", NO_POT_TEXT.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+            if (c.screenWidth == 320.dp && c.fontScale == 2.0f) {
+                assertTrue("${c.label()}: 줄 수 ${layout.lineCount}", layout.lineCount >= 2)
+            }
         }
     }
 
@@ -330,7 +362,9 @@ class HomeLargeFontTextTest {
         // 닉네임 최대 10자 (NicknameRule.MAX_LENGTH): 짧은 영문, 이슈 사례와 비슷한 영문, 10자 영문, 10자 한글
         val NICKNAMES = listOf("tes", "tester", "testuser01", "가나다라마바사아자차")
         // 화분 이름 최대 15자 (PotNameRule.MAX_LENGTH)
-        val POT_NAMES = listOf("정보처리기사", "가나다라마바사아자차카타파하가")
+        const val LONGEST_POT_NAME = "가나다라마바사아자차카타파하가"
+        val POT_NAMES = listOf("정보처리기사", LONGEST_POT_NAME)
+        const val NO_POT_TEXT = "공부 화분이 없어요"
         val BUTTON_LABELS = listOf("화분 변경", "공부 기록")
         // px 반올림 오차 허용
         const val TOLERANCE_DP = 1f

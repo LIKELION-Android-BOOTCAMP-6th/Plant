@@ -31,7 +31,8 @@ import androidx.compose.ui.unit.TextUnit
  *   닉네임처럼 끝이 잘려도 다른 값으로 읽히지 않는 글자는 [TextOverflow.Ellipsis]로 말줄임한다 (#876)
  *   (TextAutoSize.StepBased는 말줄임이 생기지 않는 가장 큰 크기를 고르고, 최소 크기에서도 넘치면 말줄임한다)
  * [onTextLayout]: 실제로 그린 배치 결과(줄인 크기 포함)를 받는다
- *   semantics의 GetTextLayoutResult는 원래 style 크기로 다시 계산한 결과라 줄인 크기를 알 수 없다 (#876)
+ *   semantics의 GetTextLayoutResult는 style을 원래 style(줄이기 전 크기)로 돌려줘서 layoutInput.style.fontSize로는 줄인 크기를 알 수 없다 (#876)
+ *   기본 null: 넘기지 않는 곳은 예전과 같은 Text 노드로 그린다
  */
 @Composable
 fun FitOneLineText(
@@ -41,7 +42,7 @@ fun FitOneLineText(
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
     overflow: TextOverflow = TextOverflow.Clip,
-    onTextLayout: (TextLayoutResult) -> Unit = {}
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null
 ) {
     val textMeasurer = rememberTextMeasurer()
     BoxWithConstraints(
