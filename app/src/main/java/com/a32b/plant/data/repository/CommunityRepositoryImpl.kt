@@ -167,6 +167,9 @@ class CommunityRepositoryImpl @Inject constructor(
             }
         )
 
+        // 내 게시글·내 댓글 activity만 바로 지워 내 활동 목록에 바로 반영한다.
+        // 다른 사용자의 activity는 게시글이 지워진 뒤 보안 규칙상 지울 수 없어 함수 onPostDeleted가 지운다 (#980).
+        // 여기서 실패해도 그 함수가 다시 지우므로 게시글 삭제는 성공으로 둔다
         commentActivityIds.forEach { commentActivityId ->
             safeRunCatching { communityRemoteDataSource.deleteActivity(commentActivityId) }
                 .onFailure { Log.e("Community", "댓글 activity 삭제 실패 (게시글은 삭제됨): $commentActivityId", it) }

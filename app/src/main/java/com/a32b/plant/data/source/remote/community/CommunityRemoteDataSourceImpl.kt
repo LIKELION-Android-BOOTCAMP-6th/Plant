@@ -142,9 +142,14 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
 
     override suspend fun deletePost(postId: String): List<String> {
         val postRef = db.collection("posts").document(postId)
+        val authorId = postRef.get().await().getString("author.id")
         val comments = postRef.collection("comments").get().await()
 
-        val commentActivityIds = comments.documents.mapNotNull { it.getString("activityId")?.takeIf { id -> id.isNotEmpty() } }
+        // 작성자 본인 댓글의 activity만 돌려준다 (#980). 남의 댓글·좋아요·북마크 activity는 게시글이 지워진 뒤
+        // 보안 규칙상 지울 수 없어(작성자 확인용 게시글 문서가 없음) 함수 onPostDeleted가 지운다
+        val commentActivityIds = comments.documents
+            .filter { authorId != null && it.getString("user.uid") == authorId }
+            .mapNotNull { it.getString("activityId")?.takeIf { id -> id.isNotEmpty() } }
 
         db.runBatch { batch ->
             comments.documents.forEach { commentDoc -> batch.delete(commentDoc.reference) }

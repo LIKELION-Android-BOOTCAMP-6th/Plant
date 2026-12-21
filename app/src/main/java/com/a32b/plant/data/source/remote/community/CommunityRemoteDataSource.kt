@@ -43,6 +43,10 @@ interface CommunityRemoteDataSource {
     fun updatePost(isShared: Boolean, postId: String, title: String, content: String?, tag: TagDto?): Task<Void>
     /** 게시글 activity의 제목을 게시글 문서의 현재 제목으로 맞춘다. [title]은 문서에서 제목을 읽지 못했을 때만 쓴다 */
     suspend fun updateActivityTitle(postId: String, title: String)
+    /**
+     * 게시글과 댓글을 지우고, 게시글 작성자 본인 댓글의 activity ID를 돌려준다 (호출한 쪽이 지운다).
+     * 다른 사용자의 댓글·좋아요·북마크 activity는 함수 onPostDeleted가 지운다 (#980)
+     */
     suspend fun deletePost(postId: String): List<String>
 
     suspend fun toggleLike(postId: String, uid: String): Boolean

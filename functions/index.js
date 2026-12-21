@@ -57,6 +57,8 @@ const {unlockProfileLevel} = require("./profileUnlock");
 const {cleanUpStaleStudying} = require("./studyingCleanup");
 // 프로필 변경 반영은 다른 쓰기와 겹치는 상황을 테스트하려고 따로 뺐다 (#670)
 const {isProfileChanged, syncProfile} = require("./profileSync");
+// 게시글 삭제 후 activity 정리는 운영자용 1회 정리 스크립트도 쓰도록 따로 뺐다 (#980)
+const {deletePostActivities} = require("./postActivityCleanup");
 
 // For cost control, you can set the maximum number of containers that can be
 // running at the same time. This helps mitigate the impact of unexpected
@@ -121,6 +123,32 @@ exports.syncCommentCountOnCreate = onDocumentCreated(
 exports.syncCommentCountOnDelete = onDocumentDeleted(
     COMMENT_TRIGGER_OPTIONS,
     (event) => syncCommentCount(db, event.params.postId),
+);
+
+// ---------------------------------------------------------------------------
+// 게시글 삭제 후 activity 정리 (#980)
+// ---------------------------------------------------------------------------
+// 게시글이 지워지면 그 글을 가리키는(targetId) activity를 이 트리거가 모두 지운다.
+// 앱은 남이 내 글에 남긴 댓글·좋아요·북마크 activity를 지울 수 없다
+// (보안 규칙이 게시글 문서로 작성자를 확인하는데, 게시글이 이미 없음).
+// - 앱은 자기 게시글·댓글 activity만 바로 지우고(내 활동 목록에 바로 반영), 나머지는 여기서 지운다
+// - 오프라인에서 지운 게시글, 예전 앱에서 지운 게시글도 서버에 도착하는 순간 실행된다
+// - Admin SDK(BulkWriter)라 보안 규칙·batch 500건 한도의 영향을 받지 않는다
+// - 이미 지운 activity는 조회되지 않으므로 같은 이벤트로 두 번 실행되거나 재시도돼도 결과가 같다
+//   회원탈퇴(deleteAccount)가 activity를 먼저 지우고 게시글을 지울 때도 실행되는데, 지울 것이 없어 그냥 끝난다
+// - retry: 일시 오류로 실패하면 다시 실행해 남은 activity를 지운다 (2세대 함수는 최대 24시간 재시도)
+const POST_DELETED_TRIGGER_OPTIONS = {document: "posts/{postId}", retry: true};
+
+// 지우는 함수(deletePostActivities)는 postActivityCleanup.js에 있다
+exports.onPostDeleted = onDocumentDeleted(
+    POST_DELETED_TRIGGER_OPTIONS,
+    async (event) => {
+      const {postId} = event.params;
+      const result = await deletePostActivities(db, postId);
+      if (result.deleted > 0) {
+        logger.info("게시글 activity 정리", {postId, ...result});
+      }
+    },
 );
 
 // ---------------------------------------------------------------------------
