@@ -262,9 +262,10 @@ describe("posts", () => {
     });
 
     // 앱이 실제로 보내는 쓰기(CommunityRemoteDataSourceImpl)가 새 규칙에서 막히지 않는지 (#528)
+    // activity 규칙 테스트는 activities.test.js (#625). id는 @DocumentId라 저장되지 않는다
     function commentActivity(uid, commentId) {
       return {
-        id: "", uid, type: "댓글", title: "제목", targetId: "post1",
+        uid, type: "댓글", title: "제목", targetId: "post1",
         comment: "안녕", commentId, createAt: serverTimestamp(),
       };
     }
