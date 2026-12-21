@@ -133,14 +133,17 @@ class HomeLargeFontTextTest {
         }
     }
 
-    /** 회귀 방지: 기본 글꼴 411dp·360dp에서는 6칸이 화면 안에 다 들어가고(스크롤 없음) 칸 폭이 같다 */
+    /** 회귀 방지: 기본 글꼴 411dp·360dp에서는 6칸이 화면 안에 다 들어가고(스크롤 없음) 칸 폭이 6등분 폭과 같다 */
     @Test
     fun defaultFont_sixTilesFitWithoutScroll() {
         forEachCombo(listOf(Combo(411.dp, 1.0f), Combo(360.dp, 1.0f)), { ItemBoxFrame(it) }) { c ->
             val first = tileBounds(ItemType.HEART)
             val last = tileBounds(ItemType.BOX)
             assertTrue("${c.label()}: 마지막 칸이 화면 밖 ${last.right}/${frameBounds().right}", last.right.value <= frameBounds().right.value + TOLERANCE_DP)
-            assertEquals("${c.label()}: 칸 폭", (first.right - first.left).value, (last.right - last.left).value, TOLERANCE_DP)
+            // 6등분 폭 = (아이템박스 폭 - 좌우 안쪽 여백 - 칸 사이 간격 5개) / 6. 칸 하나의 폭으로 비교한다 (px 내림 오차가 칸마다 쌓이지 않게)
+            val frame = frameBounds()
+            val fitWidth = ((frame.right - frame.left) - ITEM_BOX_HORIZONTAL_PADDING - ITEM_GAP * (ITEM_TYPES.size - 1)) / ITEM_TYPES.size
+            assertEquals("${c.label()}: 칸 폭", fitWidth.value, (first.right - first.left).value, TOLERANCE_DP)
         }
     }
 
@@ -286,7 +289,7 @@ class HomeLargeFontTextTest {
 
     /**
      * 모든 조합: 화분 이름은 한 줄
-     * 15자 이름이 넘치는 조합(320dp 기본 글꼴, 427dp 글꼴 2.0)에서는 말줄임된다
+     * 15자 이름이 넘치는 조합 중 320dp 기본 글꼴과 427dp 글꼴 2.0에서 말줄임을 확인한다
      */
     @Test
     fun potName_alwaysOneLine() {
@@ -354,6 +357,9 @@ class HomeLargeFontTextTest {
         const val GARDEN = " 정원"
         // 홈 본문 좌우 여백 16dp×2 (HomeScreen의 HomeBodyLayout padding)
         val BODY_PADDING = 32.dp
+        // 아이템박스 좌우 안쪽 여백 12dp×2, 칸 사이 간격 4dp (HomeScreen의 HomeItemBoxSection padding, ITEM_GAP)
+        val ITEM_BOX_HORIZONTAL_PADDING = 24.dp
+        val ITEM_GAP = 4.dp
         val SCREEN_WIDTHS = listOf(427.dp, 411.dp, 360.dp, 320.dp)
         val FONT_SCALES = listOf(1.0f, 1.3f, 1.5f, 2.0f)
         val ITEM_TYPES = listOf(ItemType.HEART, ItemType.SUN, ItemType.WATER, ItemType.FERTILIZER, ItemType.NUTRIENT, ItemType.BOX)

@@ -801,7 +801,7 @@ internal fun MainPlantCard(
                 }
                 Spacer(modifier = Modifier.height(6.dp.compactIf(compact)))
             }
-            // 화분 이름은 한 줄 + 말줄임 (#876): 줄 수 제한이 없으면 긴 이름(최대 15자)·큰 글꼴에서 마지막 글자만 다음 줄로 넘어갔다
+            // 화분 이름은 한 줄 + 말줄임 (#876)
             // 화분 없음 문구는 잘리면 안내가 끊기므로 예전처럼 줄바꿈한다
             // 카드가 intrinsic으로 재지므로 FitOneLineText(BoxWithConstraints)는 쓰지 않는다
             Text(
