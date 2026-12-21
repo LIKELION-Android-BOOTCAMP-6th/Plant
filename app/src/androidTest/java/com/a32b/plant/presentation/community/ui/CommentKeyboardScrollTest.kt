@@ -146,7 +146,7 @@ class CommentKeyboardScrollTest {
 
     /**
      * 입력란을 탭하자마자 드래그를 시작해, 키보드가 다 열린 뒤에도 손가락을 떼지 않고 계속 스크롤되는지 확인.
-     * 수정란은 키보드 뒤로 가려져 위치가 갱신되지 않을 수 있어, 화면에 남아 있는 댓글 작성란의 등록 버튼으로 잰다
+     * 수정란은 줄어든 리스트 영역 밖으로 밀려나면 위치가 갱신되지 않아, 화면에 남아 있는 댓글 작성란의 등록 버튼으로 잰다
      */
     private fun assertKeepsDrag(openBy: SemanticsNode.() -> Boolean) {
         scrollBy(150 * density)
