@@ -79,7 +79,7 @@ describe("onPostDeleted", () => {
     assert.strictEqual(await countActivities(triggerFreeDb, postRef.id), 6);
   });
 
-  it("두 번 실행해도, 그 사이 activity 일부가 먼저 지워져도 실패하지 않는다", async () => {
+  it("두 번 실행해도, 사용자가 activity 일부를 먼저 지웠어도 실패하지 않는다", async () => {
     const triggerFreeDb = getTriggerFreeDb();
     const {postRef, activityRefs} = await seedPostWithActivities(triggerFreeDb);
     await postRef.delete();
@@ -91,6 +91,27 @@ describe("onPostDeleted", () => {
 
     assert.deepStrictEqual(first, {deleted: 5, skipped: false});
     assert.deepStrictEqual(second, {deleted: 0, skipped: false});
+    assert.strictEqual(await countActivities(triggerFreeDb, postRef.id), 0);
+  });
+
+  it("조회한 뒤 지우기 전에 사용자가 activity를 지워도 실패하지 않는다", async () => {
+    const triggerFreeDb = getTriggerFreeDb();
+    const {postRef, activityRefs} = await seedPostWithActivities(triggerFreeDb);
+    await postRef.delete();
+    // 조회 결과를 받아 둔 뒤 하나를 지워, 조회와 삭제 사이에 지워진 상황을 만든다
+    const staleSnapshot = await triggerFreeDb.collection("activities")
+        .where("targetId", "==", postRef.id).get();
+    await activityRefs[3].delete();
+    const staleQueryDb = {
+      collection: (path) => (path === "activities" ?
+        {where: () => ({get: async () => staleSnapshot})} :
+        triggerFreeDb.collection(path)),
+      bulkWriter: () => triggerFreeDb.bulkWriter(),
+    };
+
+    const result = await deletePostActivities(staleQueryDb, postRef.id);
+
+    assert.deepStrictEqual(result, {deleted: 6, skipped: false});
     assert.strictEqual(await countActivities(triggerFreeDb, postRef.id), 0);
   });
 
