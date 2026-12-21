@@ -822,6 +822,50 @@ service cloud.firestore {
       allow read: if signedIn() && resource.data.get('uid', '') == request.auth.uid;
     }
 
+    // ---------------------------------------------------------------------
+    // 게시글·댓글·공부 중 표시의 표시용 필드 검증 (#624)
+    // ---------------------------------------------------------------------
+    // 작성자 표시용 닉네임·프로필 이미지는 쓰는 시점의 내 users 문서 값과 같아야 한다 (남의 닉네임으로 쓰기 방지)
+    // - 앱은 users 문서를 실시간 구독하는 currentUser 값을 보낸다 (CreatePostUseCase, AddCommentUseCase, SaveStudyingUserUseCase)
+    // - 생성(공부 중 표시는 갱신 포함) 시점만 검사한다. 나중에 프로필을 바꾸면 syncProfileOnUserUpdate 트리거(#670)가 새 값으로 맞춘다
+    // - users 문서에 필드가 없으면 앱(UserDto 기본값)처럼 ''로 본다
+    // - users 문서를 1번 읽는다 (쓰기마다 읽기 1회 추가)
+    function matchesMyProfile(nickname, profileImg) {
+      let me = get(userPath(request.auth.uid)).data;
+      return nickname == me.get('nickname', '') && profileImg == me.get('profileImg', '');
+    }
+
+    // 입력 길이 상한 — 앱 입력 제한과 같은 값. 앱 값을 바꾸면 여기도 함께 바꾼다
+    // size()는 앱의 String.length처럼 UTF-16 단위로 센다 (isValidPotName 주석, potName.test.js 참고)
+    // 게시글 제목: CommunityPostScreen 제목 PostInputField(maxLength = 50)
+    function maxPostTitleLength() {
+      return 50;
+    }
+
+    // 게시글 본문·공유 글 추가 내용: CommunityPostScreen 본문·추가 내용 PostInputField(maxLength = 1000)
+    function maxPostContentLength() {
+      return 1000;
+    }
+
+    // 댓글: CommunityDetailScreen 댓글 입력·수정(maxLength = 100)
+    function maxCommentLength() {
+      return 100;
+    }
+
+    // 게시글 제목·본문 (생성·수정 공통). 공유 글은 추가 내용이 없으면 content가 null이다 (Post.createShared)
+    // 공유 글의 학습 기록(studyLogs)은 검사하지 않는다: 앱은 화분의 기록을 개수 제한 없이 고를 수 있고(전체 선택),
+    // 규칙은 목록을 반복해 검사할 수 없다 (문서 크기 상한 1MiB까지만 막힘)
+    function isValidPostText(data) {
+      let content = data.get('content', null);
+      return data.get('title', null) is string &&
+        data.title.size() <= maxPostTitleLength() &&
+        (content == null || (content is string && content.size() <= maxPostContentLength()));
+    }
+
+    function isValidCommentContent(content) {
+      return content is string && content.size() <= maxCommentLength();
+    }
+
     match /posts/{postId} {
       function isPostAuthor() {
         return isUid(resource.data.author.id);
@@ -829,8 +873,13 @@ service cloud.firestore {
 
       allow read: if signedIn();
 
+      // 작성 시각은 서버 시각만 (#624): 앱은 createdAt을 비워 보내 SDK가 serverTimestamp로 채운다 (PostDto @ServerTimestamp)
+      // 기기 시각을 받으면 목록(createdAt 내림차순) 맨 위 고정이나 기기 시계가 틀린 사용자의 순서 어긋남이 생긴다
       allow create: if signedIn() &&
         request.resource.data.author.id == request.auth.uid &&
+        request.resource.data.get('createdAt', null) == request.time &&
+        isValidPostText(request.resource.data) &&
+        matchesMyProfile(request.resource.data.author.get('nickname', null), request.resource.data.author.get('profileImg', null)) &&
         hasInitialModeration() &&
         newValue('likeCount', 0) == 0 &&
         newValue('commentCount', 0) == 0 &&
@@ -839,8 +888,8 @@ service cloud.firestore {
         newValue('bookmarkedBy', []).size() == 0;
 
       allow update: if signedIn() && (
-        // 작성자 수정: 본문 관련 필드만 (공유 게시글은 tag 없이 title/content/updatedAt만 보냄)
-        (isPostAuthor() && changedKeys().hasOnly(['title', 'content', 'tag', 'updatedAt'])) ||
+        // 작성자 수정: 본문 관련 필드만 (공유 게시글은 tag 없이 title/content/updatedAt만 보냄). 길이 상한은 생성과 같다 (#624)
+        (isPostAuthor() && changedKeys().hasOnly(['title', 'content', 'tag', 'updatedAt']) && isValidPostText(request.resource.data)) ||
         // 좋아요: 본인 게시글에는 추가 불가, 해제는 허용 (예전 데이터 정리용)
         (selfToggled('likedBy', 'likeCount') && (!isPostAuthor() || selfRemoved('likedBy'))) ||
         selfToggled('bookmarkedBy', 'bookmarkCount') ||
@@ -860,14 +909,19 @@ service cloud.firestore {
 
         // 게시글이 있어야 한다 (#528): 예전에는 같은 batch의 commentCount +1이 없는 게시글에서 실패해
         // 삭제된 게시글에 댓글이 생기지 않았는데, 그 쓰기를 없애면서 규칙으로 막는다
+        // 작성 시각은 서버 시각만, 작성자 닉네임·프로필 이미지는 내 users 문서 값과 같아야 한다 (#624)
+        // (앱은 createdAt을 비워 보내 SDK가 serverTimestamp로 채운다, CommentDto @ServerTimestamp)
         allow create: if signedIn() &&
           request.resource.data.user.uid == request.auth.uid &&
+          request.resource.data.get('createdAt', null) == request.time &&
+          isValidCommentContent(request.resource.data.get('content', null)) &&
           hasInitialModeration() &&
-          exists(/databases/$(database)/documents/posts/$(postId));
+          exists(/databases/$(database)/documents/posts/$(postId)) &&
+          matchesMyProfile(request.resource.data.user.get('nickname', null), request.resource.data.user.get('profileImg', null));
 
         // 회원탈퇴 시 댓글 익명화(content·user 변경)는 deleteAccount 함수가 처리한다 (#457)
         allow update: if signedIn() && (
-          (isCommentAuthor() && changedKeys().hasOnly(['content'])) ||
+          (isCommentAuthor() && changedKeys().hasOnly(['content']) && isValidCommentContent(request.resource.data.content)) ||
           (!isCommentAuthor() && onlyCountChangedBy('reportCount', 1) && reportCreatedInSameWrite(commentId))
         );
 
@@ -918,6 +972,7 @@ service cloud.firestore {
 
     // "공부 중" 표시 (#525) — 앱은 문서 전체를 set으로 쓰고(StudyingRemoteDataSourceImpl.saveStudyingUser)
     // updatedAt = serverTimestamp()를 함께 보낸다. 예약 함수(cleanUpStaleStudying)가 updatedAt이 오래된 문서를 지운다
+    // 닉네임·프로필 이미지는 내 users 문서 값과 같아야 하고(matchesMyProfile), 학습 시간은 세션 최대 시간(24시간) 이하 (#624)
     function validStudyingUser() {
       let data = request.resource.data;
       let fields = ['nickname', 'profileImg', 'tag', 'studyingTime', 'updatedAt'];
@@ -928,12 +983,37 @@ service cloud.firestore {
         data.tag is string &&
         data.studyingTime is int &&
         data.studyingTime >= 0 &&
-        data.updatedAt == request.time;
+        data.studyingTime <= maxStudyingTimeMs() &&
+        data.updatedAt == request.time &&
+        matchesMyProfile(data.nickname, data.profileImg);
+    }
+
+    // 공부 중 표시를 다시 쓸 때 허용하는 지연: 이전 쓰기가 서버에 늦게 반영된 만큼 흐른 시간이 짧게 계산되는 것을 받아 준다
+    function studyingWriteDelayTolerance() {
+      return duration.value(1, 'm');
+    }
+
+    // 이미 있는 공부 중 표시를 다시 쓸 때(update): 학습 시간은 이전 쓰기(updatedAt) 뒤 실제로 흐른 시간(+ 여유)만큼만 늘어날 수 있다 (#624)
+    // - 갱신 주기(#615, 10분)와 상관없이 흐른 시간 기준이다. 일시정지 중에는 시간이 늘지 않으므로 통과한다
+    // - 줄어드는 쓰기(새 세션이 남은 문서를 덮어씀)는 허용한다
+    // - updatedAt이 없거나 타임스탬프가 아닌 예전 문서는 비교할 기준이 없어 24시간 상한만 적용한다
+    // 한계: 새로 만들 때(create)는 24시간 이하의 어떤 값도 넣을 수 있다. 지우고 다시 만들면 늘어난 양 검사도 피할 수 있다
+    //       오프라인 동안 쌓인 쓰기가 연결 뒤 한꺼번에 전송되면 첫 쓰기 다음 것들은 흐른 시간이 거의 0이라 거부된다
+    //       (다음 주기 쓰기는 다시 통과하므로 표시가 한 주기 늦을 뿐이다)
+    function studyingTimeGrewWithinElapsed() {
+      let lastUpdatedAt = resource.data.get('updatedAt', null);
+      let lastTime = resource.data.get('studyingTime', null);
+      let newTime = request.resource.data.studyingTime;
+      return !(lastUpdatedAt is timestamp) ||
+        !(lastTime is int) ||
+        newTime <= lastTime ||
+        lastUpdatedAt + duration.value(newTime - lastTime, 'ms') <= request.time + studyingWriteDelayTolerance();
     }
 
     match /studying/{studyingId} {
       allow read: if signedIn();
-      allow create, update: if isUid(studyingId) && validStudyingUser();
+      allow create: if isUid(studyingId) && validStudyingUser();
+      allow update: if isUid(studyingId) && validStudyingUser() && studyingTimeGrewWithinElapsed();
       allow delete: if isUid(studyingId);
     }
 

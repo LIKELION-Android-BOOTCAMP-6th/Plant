@@ -275,6 +275,8 @@ class CommunityRepositoryImpl @Inject constructor(
             )
     }
 
+    override fun newCommentId(postId: String): String = communityRemoteDataSource.newCommentId(postId)
+
     override suspend fun addComment(postId: String, comment: Comment, activity: CommunityActivity): Result<Unit> = safeRunCatching {
         communityRemoteDataSource.addComment(postId, comment, activity)
     }.fold(

@@ -120,7 +120,7 @@ class CommunityDetailViewModelBlockTest {
         assertNull(viewModel.uiState.value.blockTarget)
 
         viewModel.openCommentAuthorBlockDialog(
-            Comment.createPending(CommentUser("other", "다른", "1"), "등록 중", 0L)
+            Comment.createPending("pending1", CommentUser("other", "다른", "1"), "등록 중", 0L)
         )
         assertNull(viewModel.uiState.value.blockTarget)
         assertTrue(blockRepository.blockCalls.isEmpty())

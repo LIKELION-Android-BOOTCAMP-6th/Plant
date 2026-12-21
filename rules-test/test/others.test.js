@@ -327,6 +327,26 @@ describe("기타 컬렉션", () => {
       updatedAt: serverTimestamp(), ...overrides,
     });
     const aliceStudying = () => doc(asAlice(), "studying", ALICE);
+    const HOUR_MS = 60 * 60 * 1000;
+    const MINUTE_MS = 60 * 1000;
+    // 학습 기록 규칙(maxStudyingTimeMs)과 같은 세션 최대 시간
+    const MAX_STUDYING_TIME_MS = 24 * HOUR_MS;
+
+    // 닉네임·프로필 이미지는 users 문서 값과 같아야 한다 (#624)
+    beforeEach(async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "앨리스", profileImg: ""});
+      });
+    });
+
+    /** minutesAgo분 전에 studyingTime으로 갱신된 공부 중 표시를 미리 넣는다 */
+    async function seedStudying(studyingTime, minutesAgo) {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "studying", ALICE), {
+          ...studyingUser({studyingTime}), updatedAt: new Date(Date.now() - minutesAgo * MINUTE_MS),
+        });
+      });
+    }
 
     it("본인 문서만 쓸 수 있고, 로그인하면 누구나 읽을 수 있다", async () => {
       await assertSucceeds(setDoc(aliceStudying(), studyingUser()));
@@ -373,6 +393,70 @@ describe("기타 컬렉션", () => {
       });
       await assertFails(deleteDoc(doc(asBob(), "studying", ALICE)));
       await assertSucceeds(deleteDoc(aliceStudying()));
+    });
+
+    // ----- 표시용 필드 검증 (#624) -----
+
+    it("다른 사람 닉네임이나 내 것이 아닌 프로필 이미지로는 쓸 수 없다 (생성·갱신)", async () => {
+      await assertFails(setDoc(aliceStudying(), studyingUser({nickname: "밥"})));
+      await assertFails(setDoc(aliceStudying(), studyingUser({profileImg: "6"})));
+      await seedStudying(60000, 10);
+      await assertFails(setDoc(aliceStudying(), studyingUser({nickname: "밥"})));
+    });
+
+    it("닉네임을 바꾼 뒤에는 새 닉네임으로 쓸 수 있다", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "새앨리스", profileImg: "2"});
+      });
+      await assertFails(setDoc(aliceStudying(), studyingUser()));
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({nickname: "새앨리스", profileImg: "2"})));
+    });
+
+    it("새로 만들 때 학습 시간은 24시간까지 허용 (일시정지 후 재개는 누적값으로 다시 만든다)", async () => {
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: MAX_STUDYING_TIME_MS})));
+    });
+
+    it("학습 시간이 24시간을 넘으면 거부 (생성·갱신)", async () => {
+      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: MAX_STUDYING_TIME_MS + 1})));
+      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: 1000 * HOUR_MS})));
+      // 갱신은 흐른 시간이 충분해도 24시간을 넘을 수 없다
+      await seedStudying(MAX_STUDYING_TIME_MS - MINUTE_MS, 30);
+      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: MAX_STUDYING_TIME_MS + 1})));
+    });
+
+    it("갱신은 이전 쓰기 뒤 흐른 시간만큼 늘어나면 허용 (10분 주기 갱신)", async () => {
+      await seedStudying(HOUR_MS, 10);
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 10 * MINUTE_MS})));
+    });
+
+    it("연결이 끊겼다가 다시 연결된 뒤 갱신은 끊긴 동안 흐른 시간까지 허용", async () => {
+      await seedStudying(HOUR_MS, 40);
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 40 * MINUTE_MS})));
+    });
+
+    it("이전 쓰기가 늦게 반영된 만큼(1분 이내)은 흐른 시간보다 더 늘어나도 허용", async () => {
+      await seedStudying(HOUR_MS, 10);
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 10 * MINUTE_MS + 50 * 1000})));
+    });
+
+    it("흐른 시간 + 1분보다 많이 늘어나면 거부", async () => {
+      await seedStudying(HOUR_MS, 10);
+      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 12 * MINUTE_MS})));
+      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: 20 * HOUR_MS})));
+    });
+
+    it("시간이 그대로이거나 줄어드는 갱신은 허용 (일시정지 직후, 새 세션이 남은 문서를 덮어씀)", async () => {
+      await seedStudying(HOUR_MS, 0);
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS})));
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: 0})));
+    });
+
+    it("updatedAt이 없는 예전 문서를 덮어쓸 때는 24시간 상한만 적용", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "studying", ALICE), {nickname: "앨리스", profileImg: "", tag: "공부", studyingTime: 0});
+      });
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: 5 * HOUR_MS})));
+      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: MAX_STUDYING_TIME_MS + 1})));
     });
   });
 

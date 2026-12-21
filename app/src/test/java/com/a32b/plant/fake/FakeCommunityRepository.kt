@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.map
  * 커뮤니티 목록의 페이지·검색 전체 조회는 [postPageResult]·[allPostsResult]를 넣었을 때만 쓸 수 있다.
  * 페이지·검색 전체 조회를 부른 조건은 [postPageRequests]·[allPostsRequests]에 쌓인다.
  * [allPostsGate]·[postPageGate]를 넣으면 검색 전체 조회·페이지 조회는 게이트가 완료될 때까지 끝나지 않는다 (응답 대기 재현).
+ * 새 댓글 ID는 "comment1", "comment2"… 순서로 만든다. 댓글 등록은 [addCommentResult]를 넣었을 때만 쓸 수 있고,
+ * 보낸 댓글은 [addedComments]에 쌓인다. [addCommentGate]를 넣으면 등록은 게이트가 완료될 때까지 끝나지 않는다.
  */
 class FakeCommunityRepository(
     var isPostExistResult: Result<Boolean> = Result.Success(true),
@@ -124,7 +126,22 @@ class FakeCommunityRepository(
     }
     override suspend fun toggleLike(postId: String, uid: String, title: String): Result<Boolean> = unused()
     override suspend fun toggleBookmark(postId: String, uid: String, title: String): Result<Boolean> = unused()
-    override suspend fun addComment(postId: String, comment: Comment, activity: CommunityActivity): Result<Unit> = unused()
+    private var commentIdCount = 0
+    override fun newCommentId(postId: String): String = "comment${++commentIdCount}"
+
+    /** addComment 결과 — 넣지 않으면 호출 시 실패 */
+    var addCommentResult: Result<Unit>? = null
+    var addCommentGate: CompletableDeferred<Unit>? = null
+
+    /** addComment로 보낸 댓글 (보낸 순서대로) */
+    val addedComments = mutableListOf<Comment>()
+
+    override suspend fun addComment(postId: String, comment: Comment, activity: CommunityActivity): Result<Unit> {
+        val result = addCommentResult ?: unused()
+        addedComments += comment
+        addCommentGate?.await()
+        return result
+    }
     override suspend fun updateComment(postId: String, commentId: String, newContent: String, activityId: String): Result<SaveResult> = unused()
     override suspend fun deleteComment(postId: String, commentId: String): Result<Boolean> = unused()
     override fun observeActivity(selected: String): Flow<List<CommunityActivity>> =

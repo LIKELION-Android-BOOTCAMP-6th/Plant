@@ -94,7 +94,8 @@ fun Comment.toDto() : CommentDto = CommentDto(
     user = user.toDto(),
     content = content,
     activityId = activityId,
-    createdAt = createdAt.toTimestamp()
+    // null이면 서버 시각으로 저장된다 (CommentDto @ServerTimestamp, #624)
+    createdAt = createdAt?.toTimestamp()
 )
 
 fun Post.toDto() : PostDto = PostDto(
@@ -105,7 +106,8 @@ fun Post.toDto() : PostDto = PostDto(
     tag = tag.toDto(),
     commentCount = commentCount,
     likeCount = likeCount,
-    createdAt = createdAt.toTimestamp(),
+    // null이면 서버 시각으로 저장된다 (PostDto @ServerTimestamp, #624)
+    createdAt = createdAt?.toTimestamp(),
     activityId = activityId,
     studyLogs = studyLogs?.map { it.toEmbedDto() },
     isShared = isShared,
