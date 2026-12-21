@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -150,7 +151,7 @@ fun CommunityDetailScreen(
     //
     // 이전에는 WindowInsets.ime 높이를 화면 최상단에서 읽어 키보드 애니메이션 프레임마다
     // 화면 전체가 recompose되고 LaunchedEffect가 취소·재시작되며 scrollToItem을 반복 호출해
-    // 버벅였다(#412). 이제 ime 객체만 잡아두고 높이는 effect 안(snapshotFlow)에서만 읽으며,
+    // 버벅였다(#412). 이제 ime 객체만 잡아두고 높이는 effect 안에서만 읽으며,
     // "키보드가 열려 있는지(열리는 중 포함)"만 derivedStateOf로 뽑아 key로 써서 키보드가 열리고 닫힐 때만
     // recompose/재시작되게 한다. 이모지 키보드 전환처럼 열린 상태에서 높이만 바뀌는 경우는
     // key가 바뀌지 않아 사용자가 스크롤해둔 위치를 되돌리지 않는다.
@@ -159,7 +160,7 @@ fun CommunityDetailScreen(
     // (a) 열리는 동안 scrollWithImeOpening - 입력창을 키보드와 함께 최상단으로 올린다. 댓글이 적어 최상단까지
     //     못 올리면 등록 버튼·글자수까지 보이는 위치를 유지한다. 열리기 시작할 때 한 번, 다 열린 뒤 한 번으로
     //     나누면 그 사이 LazyColumn 내장 "포커스 입력란 유지" 스크롤이 TextField까지만 올려 화면이
-    //     두 번에 나눠 움직인다(#877).
+    //     두 번에 나눠 움직인다(#877). 이미 드래그 중이면 사용자의 드래그가 끊기지 않도록 건너뛴다.
     // (b) 다 열린 뒤 입력 카드 bringIntoView 1번 - (a)가 사용자의 스크롤로 취소된 경우 등의 마무리 보정.
     //     이미 보이면 아무 동작도 하지 않음.
     //
@@ -175,17 +176,21 @@ fun CommunityDetailScreen(
     val isImeVisible by remember(density, imeTargetInsets) {
         derivedStateOf { imeTargetInsets.getBottom(density) > 0 }
     }
+    // effect 안에서만 읽는다. key로 쓰면 드래그할 때마다 effect가 재시작된다
+    val isListDragged by listState.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(isCommentFieldFocused, isImeVisible) {
         if (!isCommentFieldFocused || !isImeVisible) return@LaunchedEffect
 
         // (a) 키보드와 함께 올리기
-        listState.scrollWithImeOpening(
-            itemIndex = COMMENT_INPUT_ITEM_INDEX,
-            bottomSpacingPx = with(density) { COMMENT_INPUT_BOTTOM_SPACING.roundToPx() },
-            alignToTop = true,
-            imePx = { imeInsets.getBottom(density) },
-            imeTargetPx = { imeTargetInsets.getBottom(density) }
-        )
+        if (!isListDragged) {
+            listState.scrollWithImeOpening(
+                itemIndex = COMMENT_INPUT_ITEM_INDEX,
+                bottomSpacingPx = with(density) { COMMENT_INPUT_BOTTOM_SPACING.roundToPx() },
+                alignToTop = true,
+                imePx = { imeInsets.getBottom(density) },
+                imeTargetPx = { imeTargetInsets.getBottom(density) }
+            )
+        }
 
         // 키보드 애니메이션 종료 대기 + 줄어든 viewport가 레이아웃에 반영될 한 프레임 대기
         snapshotFlow { imeInsets.getBottom(density) >= imeTargetInsets.getBottom(density) }.first { it }
@@ -634,6 +639,7 @@ fun CommentRow(
     // 버튼까지 다음 순서로 보이게 한다:
     // (a) 키보드가 열리는 동안 scrollWithImeOpening - 저장/취소 버튼이 가려지는 만큼만 키보드와 함께 올린다.
     //     내장 스크롤에 맡기고 다 열린 뒤에 버튼을 보정하면 화면이 두 번에 나눠 움직인다(#877).
+    //     이미 드래그 중이면 사용자의 드래그가 끊기지 않도록 건너뛴다.
     // (b) 다 열린 뒤 편집 영역(TextField+저장/취소 Row) bringIntoView 1번 - (a)가 사용자의 스크롤로 취소된 경우나
     //     키보드가 이미 열려 있던 경우의 마무리 보정. 이미 보이면 아무 동작도 하지 않음.
     // (c) 여러 줄 입력으로 편집 영역 높이가 커질 때마다 1번(#417) - 타이핑 중 내장 스크롤은
@@ -650,11 +656,14 @@ fun CommentRow(
         val imeInsets = WindowInsets.ime
         val imeTargetPx = WindowInsets.imeAnimationTarget.getBottom(density)
 
+        // effect 안에서만 읽는다. key로 쓰면 드래그할 때마다 effect가 재시작된다
+        val isListDragged by listState.interactionSource.collectIsDraggedAsState()
+
         LaunchedEffect(isEditFieldFocused, imeTargetPx) {
             if (!isEditFieldFocused || imeTargetPx <= 0) return@LaunchedEffect
 
             // (a) 키보드와 함께 올리기. 이미 다 열려 있으면 바로 옮겨 튀지 않게 (b)의 애니메이션에 맡긴다
-            if (imeInsets.getBottom(density) < imeTargetPx) {
+            if (!isListDragged && imeInsets.getBottom(density) < imeTargetPx) {
                 listState.scrollWithImeOpening(
                     itemIndex = itemIndex,
                     bottomSpacingPx = with(density) { COMMENT_BOTTOM_SPACING.roundToPx() },

@@ -14,7 +14,8 @@ import kotlin.math.roundToInt
  * 리스트가 줄어들 때 LazyColumn 내장 "포커스 입력란 유지" 스크롤은 TextField까지만 보이게 하므로, 맡겨 두면
  * 아래 버튼은 키보드가 다 열린 뒤 따로 올려야 해서 화면이 두 번에 나눠 움직인다. 그래서 열리는 동안은
  * 내장 스크롤(Default)보다 높은 우선순위로 스크롤을 잡고, 버튼까지 포함한 위치로 프레임마다 옮긴다.
- * 사용자가 직접 스크롤하면 같은 우선순위라 이 스크롤이 취소되고 사용자의 스크롤이 이어진다.
+ * 열리는 중에 사용자가 새로 스크롤을 시작하면 같은 우선순위라 이 스크롤이 취소되고 사용자의 스크롤이 이어진다.
+ * 반대로 이미 드래그 중일 때 호출하면 사용자의 드래그가 취소되므로, 드래그 중에는 호출하지 않아야 한다.
  *
  * 키보드가 이미 다 열려 있으면 최종 위치로 바로 옮긴다.
  *
@@ -44,7 +45,7 @@ internal suspend fun LazyListState.scrollWithImeOpening(
                 withFrameNanos { }
 
                 val item = findItem(itemIndex) ?: return@scroll
-                // 남은 공간보다 크면 전부 보이게 할 수 없으므로 커서 위치를 아는 내장 스크롤에 맡긴다
+                // 남은 공간보다 크면 전부 보이게 할 수 없으므로 입력란을 보이게 하는 내장 스크롤에 맡긴다
                 if (item.size - bottomSpacingPx > layoutInfo.viewportSize.height) return@scroll
 
                 val remaining = imeRemainingFraction(startIme, imePx(), imeTargetPx())
