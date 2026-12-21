@@ -950,8 +950,8 @@ service cloud.firestore {
         return /databases/$(database)/documents/posts/$(postId);
       }
 
-      // 게시글 작성 batch(savePost): 같은 batch로 만든 내 게시글이 이 activity를 가리키고 제목이 같다
-      // 게시글·댓글의 수정 규칙(작성자 수정·좋아요·북마크·신고)은 바꿀 수 있는 필드를 정해 두어 activityId를 바꿀 수 없다.
+      // 게시글 작성 batch(savePost): 쓰기가 끝난 뒤(getAfter) 내 게시글이 이 activity를 가리키고 제목이 같다 (앱은 같은 batch로 만든다)
+      // 게시글·댓글의 수정 규칙(작성자 수정·좋아요·북마크·신고)은 바꿀 수 있는 필드를 정해 두어 activityId를 바꿀 수 없고, 작성자도 확인한다.
       // 그래서 남의 게시글·댓글이나 다른 activity가 가리키는 문서에는 붙일 수 없다 (posts·comments 수정 규칙에 activityId 변경을 넣으면 이 검사가 무력해진다)
       function postCreatedWith(data) {
         let post = getAfter(postPath(data.targetId)).data;
@@ -962,7 +962,7 @@ service cloud.firestore {
           post.get('title', null) == data.title;
       }
 
-      // 댓글 작성 batch(addComment): 같은 batch로 만든 내 댓글이 이 activity를 가리키고 내용이 같다
+      // 댓글 작성 batch(addComment): 쓰기가 끝난 뒤(getAfter) 내 댓글이 이 activity를 가리키고 내용이 같다 (앱은 같은 batch로 만든다)
       // 제목은 화면에 있던 게시글 제목이라 비교하지 않는다 (그사이 작성자가 제목을 바꿨을 수 있다)
       function commentCreatedWith(data) {
         let comment = getAfter(/databases/$(database)/documents/posts/$(data.targetId)/comments/$(data.commentId)).data;
