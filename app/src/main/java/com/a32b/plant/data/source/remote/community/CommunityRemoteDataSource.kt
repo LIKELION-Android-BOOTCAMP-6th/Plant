@@ -54,6 +54,9 @@ interface CommunityRemoteDataSource {
     suspend fun removeLike(postId: String, uid: String): ReactionRemoval
     suspend fun removeBookmark(postId: String, uid: String): ReactionRemoval
 
+    /** 새 댓글 문서 ID — 서버에 묻지 않고 기기에서 만든다. 등록 중 표시(낙관적 UI)와 저장되는 댓글을 같은 ID로 맞추는 데 쓴다 (#624) */
+    fun newCommentId(postId: String): String
+    /** [comment]의 commentId로 댓글 문서를 만든다 (비어 있으면 새 ID) */
     suspend fun addComment(postId : String, comment: Comment, activity: CommunityActivity)
     /** activityId가 있으면 댓글 본문과 activity 문구를 batch 한 번으로 함께 수정, null이면 본문만 수정. 기다리지 않고 Task를 돌려준다 */
     fun updateComment(postId: String, commentId: String, newContent: String, activityId: String?): Task<Void>

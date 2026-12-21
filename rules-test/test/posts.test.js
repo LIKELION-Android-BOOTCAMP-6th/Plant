@@ -6,12 +6,20 @@ const {
 } = require("firebase/firestore");
 const {ALICE, BOB, createTestEnv, seed} = require("../helpers");
 
-// 앱이 새 게시글을 만들 때 보내는 초기값
+// 테스트 사용자의 users 문서 프로필 (#624) — 게시글·댓글의 작성자 닉네임·프로필 이미지는 이 값과 같아야 한다
+// 밥은 예전 형식 이미지("lv.2")로 둔다: 규칙은 형식이 아니라 users 문서 값과 같은지만 본다
+const PROFILES = {
+  [ALICE]: {nickname: "앨리스", profileImg: "1"},
+  [BOB]: {nickname: "밥", profileImg: "lv.2"},
+};
+
+// 앱이 새 게시글을 만들 때 보내는 초기값 (CreatePostUseCase → PostDto, createdAt은 @ServerTimestamp)
 function newPost(authorId, overrides = {}) {
   return {
-    author: {id: authorId},
+    author: {id: authorId, ...PROFILES[authorId]},
     title: "제목",
     content: "내용",
+    createdAt: serverTimestamp(),
     likeCount: 0,
     commentCount: 0,
     bookmarkCount: 0,
@@ -19,6 +27,19 @@ function newPost(authorId, overrides = {}) {
     isHidden: false,
     likedBy: [],
     bookmarkedBy: [],
+    ...overrides,
+  };
+}
+
+// 앱이 새 댓글을 만들 때 보내는 값 (AddCommentUseCase → CommentDto, createdAt은 @ServerTimestamp)
+function newComment(uid, overrides = {}) {
+  return {
+    user: {uid, ...PROFILES[uid]},
+    content: "안녕",
+    activityId: "",
+    createdAt: serverTimestamp(),
+    reportCount: 0,
+    isHidden: false,
     ...overrides,
   };
 }
@@ -35,6 +56,8 @@ describe("posts", () => {
     await testEnv.clearFirestore();
     // 앨리스가 쓴 게시글 + 밥이 그 게시글에 단 댓글
     await seed(testEnv, async (db) => {
+      await setDoc(doc(db, "users", ALICE), PROFILES[ALICE]);
+      await setDoc(doc(db, "users", BOB), PROFILES[BOB]);
       await setDoc(doc(db, "posts", "post1"), newPost(ALICE));
       await setDoc(doc(db, "posts", "post1", "comments", "c1"), {
         user: {uid: BOB}, content: "댓글", reportCount: 0, isHidden: false,
@@ -203,9 +226,8 @@ describe("posts", () => {
 
   describe("댓글", () => {
     it("본인 명의 댓글은 만들 수 있고, 다른 사람 명의는 거부", async () => {
-      const comment = (uid) => ({user: {uid}, content: "안녕", reportCount: 0, isHidden: false});
-      await assertSucceeds(setDoc(doc(asAlice(), "posts", "post1", "comments", "c2"), comment(ALICE)));
-      await assertFails(setDoc(doc(asAlice(), "posts", "post1", "comments", "c3"), comment(BOB)));
+      await assertSucceeds(setDoc(doc(asAlice(), "posts", "post1", "comments", "c2"), newComment(ALICE)));
+      await assertFails(setDoc(doc(asAlice(), "posts", "post1", "comments", "c3"), newComment(BOB)));
     });
 
     it("댓글 작성자는 내용만 수정할 수 있다", async () => {
@@ -250,10 +272,7 @@ describe("posts", () => {
     it("앱의 댓글 작성 batch(댓글 + activity, commentCount 없음)는 허용", async () => {
       const db = asBob();
       const batch = writeBatch(db);
-      batch.set(doc(db, "posts", "post1", "comments", "c2"), {
-        user: {uid: BOB}, content: "안녕", activityId: "a2", commentId: "c2",
-        createdAt: serverTimestamp(), reportCount: 0, isHidden: false,
-      });
+      batch.set(doc(db, "posts", "post1", "comments", "c2"), newComment(BOB, {activityId: "a2", commentId: "c2"}));
       batch.set(doc(db, "activities", "a2"), commentActivity(BOB, "c2"));
       await assertSucceeds(batch.commit());
     });
@@ -273,8 +292,7 @@ describe("posts", () => {
     });
 
     it("삭제된(없는) 게시글에는 댓글을 만들 수 없다", async () => {
-      const comment = {user: {uid: BOB}, content: "안녕", reportCount: 0, isHidden: false};
-      await assertFails(setDoc(doc(asBob(), "posts", "no-post", "comments", "c2"), comment));
+      await assertFails(setDoc(doc(asBob(), "posts", "no-post", "comments", "c2"), newComment(BOB)));
     });
 
     // commentCount는 댓글 생성·삭제 트리거(Admin SDK)만 쓴다 (#528)
@@ -287,11 +305,129 @@ describe("posts", () => {
     it("댓글 작성 batch에 commentCount +1을 함께 넣으면 거부 (예전 앱 방식)", async () => {
       const db = asBob();
       const batch = writeBatch(db);
-      batch.set(doc(db, "posts", "post1", "comments", "c2"), {
-        user: {uid: BOB}, content: "안녕", reportCount: 0, isHidden: false,
-      });
+      batch.set(doc(db, "posts", "post1", "comments", "c2"), newComment(BOB));
       batch.update(doc(db, "posts", "post1"), {commentCount: increment(1)});
       await assertFails(batch.commit());
+    });
+  });
+
+  // 표시용 필드 검증 (#624): 작성자 닉네임·프로필 이미지, 작성 시각, 길이
+  describe("게시글 표시용 필드 (#624)", () => {
+    const bobPost = () => doc(asBob(), "posts", "post2");
+    const anHourAgo = () => new Date(Date.now() - 60 * 60 * 1000);
+    const anHourLater = () => new Date(Date.now() + 60 * 60 * 1000);
+
+    it("다른 사람 닉네임이나 내 것이 아닌 프로필 이미지로는 만들 수 없다", async () => {
+      await assertFails(setDoc(bobPost(), newPost(BOB, {author: {id: BOB, nickname: "앨리스", profileImg: "lv.2"}})));
+      await assertFails(setDoc(bobPost(), newPost(BOB, {author: {id: BOB, nickname: "밥", profileImg: "6"}})));
+      await assertFails(setDoc(bobPost(), newPost(BOB, {author: {id: BOB, nickname: "운영자", profileImg: "lv.2"}})));
+    });
+
+    it("작성자 닉네임·프로필 이미지가 빠지면 거부", async () => {
+      await assertFails(setDoc(bobPost(), newPost(BOB, {author: {id: BOB, profileImg: "lv.2"}})));
+      await assertFails(setDoc(bobPost(), newPost(BOB, {author: {id: BOB, nickname: "밥"}})));
+    });
+
+    it("닉네임을 바꾼 뒤에는 새 닉네임으로만 쓸 수 있다", async () => {
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "users", BOB), {nickname: "새밥"});
+      });
+      await assertFails(setDoc(bobPost(), newPost(BOB)));
+      await assertSucceeds(setDoc(bobPost(), newPost(BOB, {author: {id: BOB, nickname: "새밥", profileImg: "lv.2"}})));
+    });
+
+    it("users 문서에 프로필 이미지 필드가 없으면 빈 값('')으로 본다 (앱 UserDto 기본값)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", BOB), {nickname: "밥"});
+      });
+      await assertSucceeds(setDoc(bobPost(), newPost(BOB, {author: {id: BOB, nickname: "밥", profileImg: ""}})));
+    });
+
+    it("users 문서가 없으면 거부", async () => {
+      const carol = testEnv.authenticatedContext("carol").firestore();
+      await assertFails(setDoc(doc(carol, "posts", "post3"), newPost("carol", {author: {id: "carol", nickname: "", profileImg: ""}})));
+    });
+
+    it("작성 시각은 서버 시각만 허용 (없음, 과거, 미래 거부)", async () => {
+      const {createdAt, ...withoutCreatedAt} = newPost(BOB);
+      await assertFails(setDoc(bobPost(), withoutCreatedAt));
+      await assertFails(setDoc(bobPost(), newPost(BOB, {createdAt: anHourAgo()})));
+      await assertFails(setDoc(bobPost(), newPost(BOB, {createdAt: anHourLater()})));
+      await assertFails(setDoc(bobPost(), newPost(BOB, {createdAt: new Date()})));
+    });
+
+    it("제목 50자·본문 1000자까지 허용 (UTF-16 단위)", async () => {
+      await assertSucceeds(setDoc(bobPost(), newPost(BOB, {title: "가".repeat(50), content: "가".repeat(1000)})));
+      await testEnv.clearFirestore();
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", BOB), PROFILES[BOB]);
+      });
+      // 🌱(U+1F331)는 UTF-16 2자: 25개 = 50, 500개 = 1000
+      await assertSucceeds(setDoc(bobPost(), newPost(BOB, {title: "🌱".repeat(25), content: "🌱".repeat(500)})));
+    });
+
+    it("제목 50자·본문 1000자를 넘거나 문자열이 아니면 거부", async () => {
+      await assertFails(setDoc(bobPost(), newPost(BOB, {title: "가".repeat(51)})));
+      await assertFails(setDoc(bobPost(), newPost(BOB, {title: "가".repeat(49) + "🌱"})));
+      await assertFails(setDoc(bobPost(), newPost(BOB, {content: "가".repeat(1001)})));
+      await assertFails(setDoc(bobPost(), newPost(BOB, {title: 1})));
+      await assertFails(setDoc(bobPost(), newPost(BOB, {content: ["내용"]})));
+      const {title, ...withoutTitle} = newPost(BOB);
+      await assertFails(setDoc(bobPost(), withoutTitle));
+    });
+
+    // 앱의 공유 글: 추가 내용이 없으면 content가 null (Post.createShared), 학습 기록은 검사하지 않는다
+    it("공유 글은 추가 내용 없이(null) 학습 기록과 함께 만들 수 있다", async () => {
+      await assertSucceeds(setDoc(bobPost(), newPost(BOB, {
+        content: null, isShared: true, studyLogs: [{title: "기록", contents: ["목표"], studyingTime: 60000}],
+      })));
+    });
+
+    it("수정에도 같은 길이 상한을 적용한다", async () => {
+      const ref = doc(asAlice(), "posts", "post1");
+      await assertSucceeds(updateDoc(ref, {title: "가".repeat(50), content: "가".repeat(1000), updatedAt: new Date()}));
+      await assertFails(updateDoc(ref, {title: "가".repeat(51), content: "내용", updatedAt: new Date()}));
+      await assertFails(updateDoc(ref, {title: "제목", content: "가".repeat(1001), updatedAt: new Date()}));
+    });
+
+    it("다른 사람이 좋아요·북마크하는 쓰기는 길이·프로필 검사와 상관없다", async () => {
+      // 예전에 만들어진 긴 글에도 좋아요를 누를 수 있어야 한다
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "posts", "post1"), {content: "가".repeat(2000)});
+      });
+      await assertSucceeds(updateDoc(doc(asBob(), "posts", "post1"), {
+        likedBy: arrayUnion(BOB), likeCount: increment(1),
+      }));
+    });
+  });
+
+  describe("댓글 표시용 필드 (#624)", () => {
+    const bobComment = () => doc(asBob(), "posts", "post1", "comments", "c2");
+
+    it("다른 사람 닉네임이나 내 것이 아닌 프로필 이미지로는 만들 수 없다", async () => {
+      await assertFails(setDoc(bobComment(), newComment(BOB, {user: {uid: BOB, nickname: "운영자", profileImg: "lv.2"}})));
+      await assertFails(setDoc(bobComment(), newComment(BOB, {user: {uid: BOB, nickname: "밥", profileImg: "6"}})));
+      await assertFails(setDoc(bobComment(), newComment(BOB, {user: {uid: BOB}})));
+    });
+
+    it("작성 시각은 서버 시각만 허용 (없음, 과거, 미래 거부)", async () => {
+      const {createdAt, ...withoutCreatedAt} = newComment(BOB);
+      await assertFails(setDoc(bobComment(), withoutCreatedAt));
+      await assertFails(setDoc(bobComment(), newComment(BOB, {createdAt: new Date(0)})));
+      await assertFails(setDoc(bobComment(), newComment(BOB, {createdAt: new Date(Date.now() + 60 * 60 * 1000)})));
+    });
+
+    it("내용은 100자까지 허용하고, 넘거나 문자열이 아니면 거부", async () => {
+      await assertSucceeds(setDoc(bobComment(), newComment(BOB, {content: "가".repeat(100)})));
+      await assertFails(setDoc(doc(asBob(), "posts", "post1", "comments", "c3"), newComment(BOB, {content: "가".repeat(101)})));
+      await assertFails(setDoc(doc(asBob(), "posts", "post1", "comments", "c3"), newComment(BOB, {content: "가".repeat(99) + "🌱"})));
+      await assertFails(setDoc(doc(asBob(), "posts", "post1", "comments", "c3"), newComment(BOB, {content: 1})));
+    });
+
+    it("수정에도 같은 길이 상한을 적용한다", async () => {
+      const ref = doc(asBob(), "posts", "post1", "comments", "c1");
+      await assertSucceeds(updateDoc(ref, {content: "가".repeat(100)}));
+      await assertFails(updateDoc(ref, {content: "가".repeat(101)}));
     });
   });
 

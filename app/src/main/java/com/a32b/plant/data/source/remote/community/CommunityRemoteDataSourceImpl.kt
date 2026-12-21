@@ -14,6 +14,7 @@ import com.a32b.plant.domain.type.ActivityType
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -57,7 +58,7 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
         if (snapshot.metadata.isFromCache && snapshot.isEmpty) throw AppError.Network()
 
         return snapshot.documents.mapNotNull { doc ->
-            safeRunCatching { doc.toObject(PostDto::class.java) }
+            safeRunCatching { doc.toObject(PostDto::class.java, SERVER_TIMESTAMP_BEHAVIOR) }
                 .onFailure { e -> Log.e("CommunityRemoteDS", "게시글 파싱 실패: ${doc.id}", e) }
                 .getOrNull()
         }
@@ -82,7 +83,7 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
         if (snapshot.metadata.isFromCache && snapshot.isEmpty) throw AppError.Network()
 
         return snapshot.documents.mapNotNull { doc ->
-            safeRunCatching { doc.toObject(PostDto::class.java) }
+            safeRunCatching { doc.toObject(PostDto::class.java, SERVER_TIMESTAMP_BEHAVIOR) }
                 .onFailure { e -> Log.e("CommunityRemoteDS", "게시글 파싱 실패: ${doc.id}", e) }
                 .getOrNull()
         }
@@ -92,7 +93,7 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
         return db.collection("posts").document(postId)
             .get()
             .await()
-            .toObject(PostDto::class.java)
+            .toObject(PostDto::class.java, SERVER_TIMESTAMP_BEHAVIOR)
     }
 
     override suspend fun getComments(postId: String): List<CommentDto> {
@@ -102,7 +103,7 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
             .orderBy("createdAt", Query.Direction.ASCENDING)
             .get()
             .await()
-            .documents.mapNotNull { doc -> doc.toObject(CommentDto::class.java) }
+            .documents.mapNotNull { doc -> doc.toObject(CommentDto::class.java, SERVER_TIMESTAMP_BEHAVIOR) }
     }
 
     override fun savePost(post: PostDto, activity: CommunityActivityDto): PostCreateWrite {
@@ -179,9 +180,14 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
         }.await()
     }
 
+    private fun commentsRef(postId: String) = db.collection("posts").document(postId).collection("comments")
+
+    // document()는 서버에 묻지 않고 기기에서 무작위 ID를 만든다
+    override fun newCommentId(postId: String): String = commentsRef(postId).document().id
+
     override suspend fun addComment(postId: String, comment: Comment, activity: CommunityActivity) {
-        val commentRef = db.collection("posts").document(postId)
-            .collection("comments").document()
+        // 등록 중 표시와 같은 ID로 만든다 — 화면이 서버 시각을 기기 시각과 비교하지 않고 ID로 같은 댓글을 찾는다 (#624)
+        val commentRef = if (comment.commentId.isBlank()) commentsRef(postId).document() else commentsRef(postId).document(comment.commentId)
         val activityRef = db.collection("activities").document()
 
         val commentWithAct = comment.copy(activityId = activityRef.id, commentId = commentRef.id)
@@ -381,4 +387,10 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
 
     override suspend fun isCommentExist(postId: String, commentId: String): Boolean =
         db.collection("posts").document(postId).collection("comments").document(commentId).get().await().exists()
+
+    private companion object {
+        // 작성 시각(createdAt)은 서버 시각이라 서버 반영 전에는 로컬 값이 null이다 (#624)
+        // 반영 전 글·댓글도 목록·상세에 시각이 보이도록 기기에서 추정한 값(쓰기를 만든 시각)으로 읽는다. 반영된 뒤에는 서버 값
+        val SERVER_TIMESTAMP_BEHAVIOR = DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+    }
 }

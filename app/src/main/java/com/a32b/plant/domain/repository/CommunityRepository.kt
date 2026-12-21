@@ -44,6 +44,9 @@ interface CommunityRepository {
     suspend fun removeLike(postId: String, uid: String): Result<Int?>
     suspend fun removeBookmark(postId: String, uid: String): Result<Int?>
 
+    /** 새 댓글 ID (기기에서 만듦, 네트워크 없음). 등록 중 댓글과 저장되는 댓글을 같은 ID로 맞추는 데 쓴다 (#624) */
+    fun newCommentId(postId: String): String
+    /** [comment]의 commentId로 댓글을 만든다 (비어 있으면 새 ID) */
     suspend fun addComment(postId: String, comment: Comment, activity: CommunityActivity): Result<Unit>
     suspend fun updateComment(postId: String, commentId: String, newContent: String, activityId: String): Result<SaveResult>
     /** 성공 시 이번 호출이 실제로 댓글을 지웠으면 true, 이미 없던 댓글(다른 곳에서 먼저 삭제)이면 false */

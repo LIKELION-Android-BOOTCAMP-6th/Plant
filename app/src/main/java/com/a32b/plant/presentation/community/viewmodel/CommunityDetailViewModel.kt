@@ -367,8 +367,10 @@ class CommunityDetailViewModel @Inject constructor(
         val user = ensureCurrentUserUseCase { it } ?: return
 
         // 낙관적 UI: 서버 응답을 기다리지 않고 입력창을 비우고 임시 댓글을 목록 맨 아래에 먼저 표시
+        // 임시 댓글은 저장할 댓글과 같은 ID를 쓴다 — 조회 결과에서 같은 댓글을 ID로 찾는다 (mergePendingComments, #624)
         val content = state.comment
         val pendingComment = Comment.createPending(
+            commentId = repository.newCommentId(postId),
             user = CommentUser(user.uid, user.nickname, user.profileImg),
             content = content,
             createdAt = System.currentTimeMillis()
@@ -387,7 +389,7 @@ class CommunityDetailViewModel @Inject constructor(
             withContext(NonCancellable) {
                 // 오프라인이면 쓰기는 로컬 큐에 남아 재연결 시 반영되므로 임시 댓글을 유지한 채 안내만 표시
                 withSlowNotice(onSlow = { sendSlowNoticeForPending() }) {
-                    addCommentUseCase(postId, _post.value?.title ?: "", content)
+                    addCommentUseCase(postId, pendingComment.commentId, _post.value?.title ?: "", content)
                 }
                     .onSuccess {
                         // 임시 댓글은 목록에 남겨 두고 병합 대상에서만 제외 → refresh() 결과(실제 댓글)로 자연스럽게 교체
@@ -402,8 +404,7 @@ class CommunityDetailViewModel @Inject constructor(
                             is AppError.UnknownUser -> Unit
                             else -> {
                                 sendToast(e.message)
-                                // 반영 전 refresh()로 임시 댓글이 로컬 쓰기 버전의 실제 댓글로 대체돼 있었다면
-                                // 임시 키로는 지워지지 않으므로, 거절된 쓰기가 빠진 서버 상태로 다시 맞춤
+                                // 거절된 쓰기가 빠진 서버 상태로 다시 맞춤 (목록의 같은 ID 댓글은 rollbackPendingComment가 이미 뺐다)
                                 refresh()
                             }
                         }
@@ -440,32 +441,18 @@ class CommunityDetailViewModel @Inject constructor(
 
     /**
      * 조회한 댓글 목록에 아직 등록 요청이 끝나지 않은 임시 댓글을 병합한다.
-     * Firestore 조회 결과에는 서버 반영 전 로컬 쓰기도 포함될 수 있어, 같은 작성자·내용이면서 임시 댓글 이후에
-     * 작성된 댓글이 이미 있으면 그 댓글을 실제 댓글로 보고 임시 댓글은 붙이지 않는다 (중복 표시 방지).
-     * 대신 그 댓글도 서버 반영 전이므로 isPending으로 표시해 수정/삭제/신고를 막는다.
-     * 실제 댓글 하나는 임시 댓글 하나에만 대응시켜 같은 내용을 연속 등록한 경우에도 개수가 맞게 한다.
+     * Firestore 조회 결과에는 서버 반영 전 로컬 쓰기도 포함될 수 있어, 임시 댓글과 같은 ID의 댓글이 이미 있으면
+     * 그 댓글을 실제 댓글로 보고 임시 댓글은 붙이지 않는다 (중복 표시 방지).
+     * 대신 요청이 끝나기 전이므로 isPending으로 표시해 수정/삭제/신고를 막는다.
+     * ID로 찾으므로 작성 시각(서버 시각)과 기기 시계가 달라도 맞고, 같은 내용을 연속 등록해도 하나씩 대응된다 (#624).
      * 짝이 없는 임시 댓글은 목록 맨 아래에 이어 붙인다.
      */
     private fun mergePendingComments(fetched: List<Comment>): List<Comment> {
         if (pendingComments.isEmpty()) return fetched
-        val merged = fetched.toMutableList()
-        val matchedIndices = mutableSetOf<Int>()
-        val unconfirmed = pendingComments.filter { pending ->
-            val pendingCreatedAt = pending.createdAt ?: 0L
-            val matchIndex = merged.indices.firstOrNull { index ->
-                val comment = merged[index]
-                index !in matchedIndices &&
-                    comment.user.uid == pending.user.uid &&
-                    comment.content == pending.content &&
-                    (comment.createdAt ?: 0L) >= pendingCreatedAt
-            }
-            if (matchIndex != null) {
-                matchedIndices += matchIndex
-                merged[matchIndex] = merged[matchIndex].copy(isPending = true)
-            }
-            matchIndex == null
-        }
-        return merged + unconfirmed
+        val pendingIds = pendingComments.map { it.commentId }.toSet()
+        val merged = fetched.map { comment -> if (comment.commentId in pendingIds) comment.copy(isPending = true) else comment }
+        val fetchedIds = fetched.map { it.commentId }.toSet()
+        return merged + pendingComments.filter { it.commentId !in fetchedIds }
     }
 
     fun deletePost() {
@@ -636,7 +623,7 @@ class CommunityDetailViewModel @Inject constructor(
 
     // 댓글 수정 관련 함수
     fun startEditComment(comment: Comment) {
-        // 서버 반영 전 임시 댓글은 실제 commentId가 없어 수정 불가 (화면에서도 아이콘을 숨김)
+        // 등록 요청이 끝나기 전 댓글(isPending)은 수정 불가 (화면에서도 아이콘을 숨김)
         if (comment.isPending) return
         // 블라인드 게시글의 댓글은 게시글 수정 차단과 같은 기준으로 수정 진입 차단 (삭제는 허용)
         if (_post.value?.isBlind == true) {

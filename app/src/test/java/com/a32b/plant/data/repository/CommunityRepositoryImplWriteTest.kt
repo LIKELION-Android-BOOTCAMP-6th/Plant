@@ -190,6 +190,7 @@ private class FakeCommunityRemoteDataSource : CommunityRemoteDataSource {
     override suspend fun toggleBookmark(postId: String, uid: String): Boolean = unused()
     override suspend fun removeLike(postId: String, uid: String): ReactionRemoval = unused()
     override suspend fun removeBookmark(postId: String, uid: String): ReactionRemoval = unused()
+    override fun newCommentId(postId: String): String = unused()
     override suspend fun addComment(postId: String, comment: Comment, activity: CommunityActivity) = unused()
     override suspend fun deleteComment(postId: String, commentId: String, deleteActivity: Boolean): Boolean = unused()
     override fun observeActivity(uid: String, selected: String): Flow<List<CommunityActivityDto>> = unused()
