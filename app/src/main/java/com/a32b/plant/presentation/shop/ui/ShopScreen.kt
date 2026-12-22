@@ -90,6 +90,8 @@ private val TILE_VERTICAL_PADDING = 10.dp
 private val PRICE_BUTTON_HEIGHT = 30.dp
 // 글자를 키워 가격이 칸에 안 들어갈 때 줄일 수 있는 가장 작은 크기 (sp라 글자 배율만큼 커지므로 작게 둔다, 출석 창 금액과 같은 값)
 private val PRICE_MIN_FONT_SIZE = 6.sp
+// 글자를 키워 화분 이름이 칸에 안 들어갈 때 줄일 수 있는 가장 작은 크기 ("크리스마스 트리"가 화면 폭 320dp·글꼴 2.0에서 들어가는 크기, #985)
+private val POT_NAME_MIN_FONT_SIZE = 6.sp
 // 글자를 키워 무료 골드 버튼 문구가 한 줄에 안 들어갈 때 줄일 수 있는 가장 작은 크기 (들어가는 가장 큰 크기를 고르므로 여유 있게 작게 둔다)
 private val DAILY_GOLD_MIN_FONT_SIZE = 10.sp
 // 가격 버튼·"보유 중" 표시의 칸 안쪽 좌우 여백
@@ -357,8 +359,17 @@ private fun MaterialCell(material: ShopMaterialUiState, onClick: () -> Unit) = S
     }
 }
 
+/**
+ * 화분 한 칸
+ * @param onNameTextLayout 이름을 실제로 그린 배치 결과(줄인 크기 포함). 테스트에서만 넘긴다 (#985)
+ */
 @Composable
-private fun PotCell(pot: ShopPotUiState, reserveSaleEndLine: Boolean, onClick: () -> Unit) {
+internal fun PotCell(
+    pot: ShopPotUiState,
+    reserveSaleEndLine: Boolean,
+    onClick: () -> Unit,
+    onNameTextLayout: ((TextLayoutResult) -> Unit)? = null
+) {
     // 한정판은 칸 왼쪽 위 모서리에 대각선 띠, 이름 아래에 판매 마지막 날
     ShopTile {
         Column(
@@ -369,11 +380,13 @@ private fun PotCell(pot: ShopPotUiState, reserveSaleEndLine: Boolean, onClick: (
         ) {
             PotGrowthImage(potType = pot.type, level = SHOP_POT_PREVIEW_LEVEL, size = 64)
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
+            // 글자를 키워 폭이 모자라면 줄여서 끝까지 보인다. 최소 크기에서도 넘치는 이름만 말줄임한다 (#985)
+            FitOneLineText(
                 text = pot.type.displayName,
                 style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                minFontSize = POT_NAME_MIN_FONT_SIZE,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = onNameTextLayout
             )
             LimitedSaleEndText(
                 saleEndsAtMillis = pot.type.saleEndsAtMillis.takeIf { pot.type.isLimited },
