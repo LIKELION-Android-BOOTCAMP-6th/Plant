@@ -11,6 +11,9 @@ import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.fake.FakeAuthRepository
 import com.a32b.plant.fake.FakeStudyingRepository
 import com.a32b.plant.fake.FakeUserRepository
+import com.a32b.plant.fake.createRunningStudySessionController
+import com.a32b.plant.fake.createStudySessionController
+import com.a32b.plant.presentation.studying.session.StudySessionController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -22,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -209,13 +213,42 @@ class DeleteAccountViewModelTest {
         }
     }
 
+    // 공부 중 탈퇴 (#883): 탈퇴를 시작하기 전에 시간을 백업하고 타이머를 멈추고 "공부 중" 표시를 지운다
+    @Test
+    fun deletionWhileStudyingStopsTimerBeforeReauthentication() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val auth = FakeAuthRepository()
+            val users = FakeUserRepository(User.create().copy(uid = "uid-1"))
+            val studying = FakeStudyingRepository()
+            val controller = createRunningStudySessionController(studying, users, auth)
+            assertTrue(controller.isRunning)
+            var isBackedUpBeforeReauthentication = false
+            auth.onReauthenticate = {
+                isBackedUpBeforeReauthentication = studying.savedLocalSessions.last().isPaused && controller.state.value == null
+            }
+            val viewModel = createViewModel(auth, users = users, studySessionController = controller)
+
+            viewModel.reauthenticateWithGoogleAndDelete("token")
+            runCurrent()
+
+            assertTrue(isBackedUpBeforeReauthentication)
+            assertEquals(1, studying.deleteStudyingUserCalls)
+            assertEquals(1, auth.deleteAccountCalls)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun createViewModel(
         auth: FakeAuthRepository,
         notifier: SessionExpiredNotifier = CountingSessionExpiredNotifier(),
         // 서버 함수 호출 실패 뒤 확인하는 서버의 유저 문서. 기본값은 문서가 남아 있음(users/{uid}를 지우기 전에 멈춤)
-        userDocumentOnServer: User? = User.create().copy(uid = "uid-1")
+        userDocumentOnServer: User? = User.create().copy(uid = "uid-1"),
+        users: FakeUserRepository = FakeUserRepository(User.create().copy(uid = "uid-1")),
+        studySessionController: StudySessionController = createStudySessionController(users = users, auth = auth)
     ): DeleteAccountViewModel {
-        val users = FakeUserRepository(User.create().copy(uid = "uid-1"))
         users.getUserPreferringServerResult = { Result.Success(UserSnapshot(userDocumentOnServer, isFromServer = true)) }
         return DeleteAccountViewModel(
             deleteAccountUseCase = DeleteAccountUseCase(
@@ -223,7 +256,8 @@ class DeleteAccountViewModelTest {
                 userRepository = users,
                 studyingRepository = FakeStudyingRepository(),
                 ensureCurrentUserUseCase = EnsureCurrentUserUseCase(users, notifier)
-            )
+            ),
+            studySessionController = studySessionController
         )
     }
 

@@ -123,12 +123,26 @@ class FakeStudyingRepository(
         return studySessionSavedResult ?: error("Unused")
     }
 
-    override suspend fun saveStudyingUser(user: StudyingUser): Result<Unit> = error("Unused")
+    /** saveStudyingUser로 등록한 "공부 중" 표시 (보낸 순서대로) */
+    val savedStudyingUsers = mutableListOf<StudyingUser>()
+
+    override suspend fun saveStudyingUser(user: StudyingUser): Result<Unit> {
+        savedStudyingUsers += user
+        return Result.Success(Unit)
+    }
+
     override fun observeStudyReward(uid: String, potId: String, sessionId: String): Flow<StudyRewardStatus?> = error("Unused")
     override fun observeUnseenStudyRewards(uid: String): Flow<List<UnseenStudyReward>> =
         unseenStudyRewards ?: error("Unused")
     override suspend fun markStudyRewardsSeen(uid: String, refs: List<StudyLogRef>): Result<Unit> = error("Unused")
-    override suspend fun deleteStudyingUserInfo(): Result<Unit> = error("Unused")
+
+    var deleteStudyingUserCalls = 0
+
+    override suspend fun deleteStudyingUserInfo(): Result<Unit> {
+        deleteStudyingUserCalls++
+        return Result.Success(Unit)
+    }
+
     override suspend fun saveLocalGoalDraft(draft: StudyingGoalDraft): Result<Unit> = error("Unused")
     override suspend fun readLocalGoalDraft(): Result<StudyingGoalDraft?> = error("Unused")
     override suspend fun clearLocalGoalDraft(): Result<Unit> = error("Unused")

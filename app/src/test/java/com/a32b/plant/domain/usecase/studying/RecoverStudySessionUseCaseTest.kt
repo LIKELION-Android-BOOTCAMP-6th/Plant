@@ -6,6 +6,7 @@ import com.a32b.plant.domain.model.StudySaveResult
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.type.StudySaveRejection
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.type.StudyingSessionStatus
 import com.a32b.plant.fake.FakeStudyingRepository
 import kotlinx.coroutines.runBlocking
@@ -32,7 +33,8 @@ class RecoverStudySessionUseCaseTest {
     private fun backup(startedAt: Long, sessionId: String = "session-1") = StudyingSession(
         userId = "uid-1", tag = "태그", title = "화분", potId = "pot-1", time = hour,
         log = listOf("목표"), startedAt = startedAt, isPaused = false,
-        status = StudyingSessionStatus.FINISHED, sessionId = sessionId, completed = listOf(true)
+        status = StudyingSessionStatus.FINISHED, sessionId = sessionId, completed = listOf(true),
+        tagId = "tag-1", level = "Lv.1", potType = PotType.DEFAULT_ID
     )
 
     private fun recentBackup() = backup(startedAt = System.currentTimeMillis() - 2 * day)

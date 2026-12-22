@@ -11,8 +11,12 @@ import com.a32b.plant.domain.usecase.mypage.ObserveDarkModeUseCase
 import com.a32b.plant.domain.usecase.mypage.UpdateProfileUseCase
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.domain.util.NicknameRule
+import com.a32b.plant.presentation.studying.session.StudySessionController
 import com.a32b.plant.fake.FakeAuthRepository
+import com.a32b.plant.fake.FakeStudyingRepository
 import com.a32b.plant.fake.FakeUserRepository
+import com.a32b.plant.fake.createRunningStudySessionController
+import com.a32b.plant.fake.createStudySessionController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -281,6 +285,37 @@ class MyPageViewModelTest {
         }
     }
 
+    // 공부 중 로그아웃 (#883): 로그아웃하면 서버에 쓸 수 없으므로 그 전에 시간을 백업하고 "공부 중" 표시를 지운다
+    @Test
+    fun `logout while studying backs up and stops the timer before signing out`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        try {
+            Dispatchers.setMain(dispatcher)
+            val tokenGate = CompletableDeferred<Unit>()
+            val users = FakeUserRepository(testUser(), updateSessionTokenGate = tokenGate)
+            val auth = FakeAuthRepository()
+            val studying = FakeStudyingRepository()
+            val controller = createRunningStudySessionController(studying, users, auth)
+            assertTrue(controller.isRunning)
+            val viewModel = createViewModel(users, auth, controller)
+
+            viewModel.logout()
+            runCurrent()
+
+            // 토큰 쓰기 대기 중 = 아직 로그아웃 전
+            assertEquals(0, auth.signOutCalls)
+            assertNull(controller.state.value)
+            assertTrue(studying.savedLocalSessions.last().isPaused)
+            assertEquals(1, studying.deleteStudyingUserCalls)
+
+            tokenGate.complete(Unit)
+            runCurrent()
+            assertEquals(1, auth.signOutCalls)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     // 로그아웃 대기 중 화면 이탈 방지 (#791): 화면은 isLoggingOut 동안 확인 다이얼로그를 로딩 상태로 유지한다.
     // 토큰 쓰기를 기다리는 동안 켜져 있어야 하고, 끝난 뒤에도 로그인 화면으로 이동할 때까지 꺼지지 않아야 한다
     @Test
@@ -311,7 +346,8 @@ class MyPageViewModelTest {
 
     private fun createViewModel(
         users: FakeUserRepository,
-        auth: FakeAuthRepository = FakeAuthRepository()
+        auth: FakeAuthRepository = FakeAuthRepository(),
+        studySessionController: StudySessionController = createStudySessionController(users = users, auth = auth)
     ): MyPageViewModel {
         val notifier = NoopSessionExpiredNotifier
         // 끝나는 Flow면 ObserveDarkModeUseCase가 5초 뒤 재구독을 예약해, 테스트 종료 후 Main이 복원된 뒤 남은 지연이 실행된다.
@@ -322,7 +358,8 @@ class MyPageViewModelTest {
             signOutUseCase = SignOutUseCase(auth, users),
             userRepository = users,
             updateProfileUseCase = UpdateProfileUseCase(users, EnsureCurrentUserUseCase(users, notifier)),
-            observeDarkModeUseCase = ObserveDarkModeUseCase(users)
+            observeDarkModeUseCase = ObserveDarkModeUseCase(users),
+            studySessionController = studySessionController
         )
     }
 

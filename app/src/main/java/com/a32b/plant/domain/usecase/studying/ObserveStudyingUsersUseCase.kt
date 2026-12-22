@@ -13,13 +13,13 @@ import javax.inject.Inject
  * 같은 분류로 공부 중인 사용자 구독 — 유령(강제 종료로 남은 문서)을 빼고 상위 limit명만 보낸다 (#618)
  * 분류는 화분 태그의 대분류 이름이다 (TagCategory, #893)
  *
- * 공부 중인 앱은 10분마다 studying/{uid}의 updatedAt을 서버 시각으로 갱신한다 (StudyingViewModel.observeTimer, #615).
+ * 공부 중인 앱은 10분마다 studying/{uid}의 updatedAt을 서버 시각으로 갱신한다 (StudySessionController.tick, #615).
  * 단, 화면을 끈 채 공부하면 갱신이 멈출 수 있다 (#618에서 실기기로 멈춤 확인, 원인은 CPU 절전으로 추정).
  * 강제 종료된 사용자의 문서는 서버 예약 함수(functions/index.js cleanUpStaleStudying)가 지우지만
  * 지우기 전까지 최대 약 35분(기준 25분 + 실행 간격 10분) 남으므로, 그 사이 화면에서 숨긴다.
  * - updatedAt이 [STALE_THRESHOLD_MS]보다 오래됐거나 없으면 뺀다 (없으면 오래된 것으로 보는 건 서버 isStaleStudying과 같음)
  * - 유령은 문서를 바꾸지 않아 리스너가 다시 불리지 않으므로, [REFILTER_INTERVAL_MS]마다 마지막 목록을 다시 거른다
- *   (일시정지 중에도 목록이 보이므로 공부 중일 때만 도는 observeTimer가 아니라 여기서 돈다)
+ *   (일시정지 중에도 목록이 보이므로 공부 중일 때만 도는 tick이 아니라 여기서 돈다)
  * - updatedAt은 서버 시각, 비교하는 현재 시각은 기기 시각이라 기기 시계가 빠른 만큼 일찍 숨겨진다.
  *   (기준 시간 − 갱신 간격)보다 빠르면 공부 중인 사람도 갱신 사이에 잠깐씩 숨겨질 수 있고, 기준 시간 이상 빠르면 계속 숨겨질 수 있다
  *

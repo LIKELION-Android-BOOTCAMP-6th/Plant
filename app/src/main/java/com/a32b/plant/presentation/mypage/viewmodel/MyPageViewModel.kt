@@ -12,6 +12,7 @@ import com.a32b.plant.domain.usecase.mypage.GetProfileImageLevelListUseCase
 import com.a32b.plant.domain.usecase.mypage.ObserveDarkModeUseCase
 import com.a32b.plant.domain.usecase.mypage.UpdateProfileUseCase
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
+import com.a32b.plant.presentation.studying.session.StudySessionController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +56,8 @@ class MyPageViewModel @Inject constructor(
     private val signOutUseCase: SignOutUseCase,
     private val userRepository: UserRepository,
     private val updateProfileUseCase: UpdateProfileUseCase,
-    private val observeDarkModeUseCase: ObserveDarkModeUseCase
+    private val observeDarkModeUseCase: ObserveDarkModeUseCase,
+    private val studySessionController: StudySessionController
 ) : BaseViewModel() {
 
     private val _uiState = MutableStateFlow(MyPageUiState())
@@ -188,6 +190,8 @@ class MyPageViewModel @Inject constructor(
         if (uiState.value.isLoggingOut) return
         _uiState.update { it.copy(isLoggingOut = true) }
         viewModelScope.launch {
+            // 공부 중이면 시간을 백업하고 정리한다. "공부 중" 표시 삭제는 로그아웃하면 보낼 수 없어 먼저 한다 (#883)
+            studySessionController.closeKeepingBackup()
             signOutUseCase.invokeWithTokenClear()
             _eventChannel.send(MyPageEvent.NavigateToSignIn)
         }

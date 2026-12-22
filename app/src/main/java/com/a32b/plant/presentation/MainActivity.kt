@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Color
@@ -23,6 +24,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -51,7 +53,8 @@ import com.a32b.plant.presentation.home.viewmodel.HomeViewModel
 import com.a32b.plant.presentation.splash.SplashEvent
 import com.a32b.plant.presentation.splash.SplashViewModel
 import com.a32b.plant.presentation.splash.UpdateRequiredDialog
-import com.a32b.plant.presentation.studying.service.StudyingTimerServiceController
+import com.a32b.plant.presentation.studying.session.StudySessionController
+import com.a32b.plant.presentation.studying.session.toStudyingRoute
 import com.a32b.plant.presentation.theme.PlantTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
@@ -70,12 +73,17 @@ class MainActivity : ComponentActivity() {
     lateinit var signOutUseCase: SignOutUseCase
 
     @Inject
-    lateinit var studyingTimerServiceController: StudyingTimerServiceController
+    lateinit var studySessionController: StudySessionController
 
     // 시스템 바에 적용할 앱 다크모드 설정. null이면 아직 값을 읽기 전
     private var appDarkMode: Boolean? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (isOpenedOverRunningApp()) {
+            super.onCreate(savedInstanceState)
+            finish()
+            return
+        }
         // applySystemBarStyle(내부의 enableEdgeToEdge)이 decorView를 만들기 때문에 먼저 호출하면 스플래시 테마(ActionBar 있음)로 창이 구성됨
         val compatSplashScreen = installSplashScreen()
         applySystemBarStyle()
@@ -109,6 +117,9 @@ class MainActivity : ComponentActivity() {
         }
 
         super.onCreate(savedInstanceState)
+        // 화면이 다시 만들어질 때나 최근 앱에서 다시 열 때는 처음 받은 intent가 그대로 오므로 새로 누른 것으로 보지 않는다
+        val isRelaunch = savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (!isRelaunch) requestOpenStudyingIfNeeded(intent)
 
         // Android 12 이하는 스플래시 제거 시점을 알 수 없어 첫 화면 준비 신호만 사용한다
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) viewModel.onSplashExitFinished()
@@ -131,8 +142,8 @@ class MainActivity : ComponentActivity() {
                     // 최소 지원 버전보다 낮으면 안내만 보여주고 화면(내비게이션)은 만들지 않는다 (#662)
                     // 뒤로가기는 앱 종료 — 다이얼로그만 닫히고 앱을 쓸 수 있으면 안 된다
                     if (uiState.isUpdateRequired) {
-                        // 홈을 거치지 않으므로 홈의 남은 타이머 정리(HomeViewModel.onHomeResumed, #514)를 여기서 한다
-                        LaunchedEffect(Unit) { studyingTimerServiceController.stop() }
+                        // 앱을 쓸 수 없어 공부를 이어갈 수 없으므로 지금까지의 시간을 백업하고 타이머와 알림을 정리한다 (#514)
+                        LaunchedEffect(Unit) { studySessionController.closeKeepingBackup() }
                         // 다이얼로그가 뜨기 전(스플래시 종료 대기 중)에도 뒤로가기는 앱 종료
                         BackHandler { finish() }
                         // 다이얼로그는 별도 창이라 스플래시 로고 위에 뜨지 않도록 스플래시가 끝난 뒤에 띄운다 (홈 다이얼로그와 같은 기준, #507)
@@ -170,10 +181,8 @@ class MainActivity : ComponentActivity() {
                                 if (alreadyAtSignIn) return@collect
 
                                 // 아래 이동으로 학습 화면이 백스택에서 지워지면 타이머를 멈출 곳이 없으므로 이동 전에 정리 (#545)
-                                // 서비스가 없으면 멈출 것이 없고 남은 24시간 도달 안내 알림만 지우므로(#623) 공부 중이 아닐 때 호출해도 무해하다
-                                // 백그라운드에서 만료되면 이벤트가 STARTED까지 대기하므로 앱으로 돌아왔을 때 멈춘다.
-                                // 더 빨리 멈추려고 이 이벤트의 수집자를 추가하면 Channel이 이벤트를 나눠 가져가 이 처리가 누락될 수 있음
-                                studyingTimerServiceController.stop()
+                                // 보통은 현재 유저가 사라질 때 관리자가 먼저 정리하고, 현재 유저가 없던 상태에서 온 만료만 여기서 정리된다 (#883)
+                                studySessionController.close()
 
                                 signOutUseCase()
 
@@ -194,7 +203,7 @@ class MainActivity : ComponentActivity() {
                         viewModel.event.collect { event ->
                             when (event) {
                                 is SplashEvent.ShowSessionExpired -> {
-                                    studyingTimerServiceController.stop()
+                                    studySessionController.close()
                                     sessionExpiredReasonOrdinal = event.reason.ordinal
                                 }
                             }
@@ -246,6 +255,28 @@ class MainActivity : ComponentActivity() {
                         viewModel.onFirstScreenReady()
                     }
 
+                    // 알림을 눌러 열렸으면 진행 중인 학습 화면으로 보낸다 (#883)
+                    // 앱을 새로 켠 경우 자동 로그인이 끝나 첫 화면이 정해진 뒤에 이동한다
+                    val currentHomeViewModel by rememberUpdatedState(homeViewModel)
+                    LaunchedEffect(Unit) {
+                        navController.currentBackStackEntryFlow.first()
+                        // 화면이 겹쳐 떠 있을 때(MainActivity가 두 개) 가려진 쪽이 요청을 먼저 처리하지 않도록 보이는 동안만 받는다
+                        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            studySessionController.isOpenRequested.collect { requested ->
+                                if (!requested) return@collect
+                                val isSignedOut = navController.currentBackStackEntry?.destination?.hasRoute<Routes.SignIn>() == true
+                                val session = if (isSignedOut) null else studySessionController.findSessionToOpen()
+                                // 세션을 찾는 동안 화면이 바뀌었을 수 있으므로 지금 화면을 다시 본다
+                                val destination = navController.currentBackStackEntry?.destination
+                                val isAtStudying = destination?.hasRoute<Routes.Studying>() == true
+                                if (session != null && !isAtStudying) navController.navigate(session.toStudyingRoute())
+                                studySessionController.onOpenRequestHandled()
+                                // 갈 세션이 없으면 홈이 미뤄 둔 복구 확인·출석 판단을 이어서 한다
+                                if (session == null && destination?.hasRoute<Routes.HomeMain>() == true) currentHomeViewModel?.onHomeResumed()
+                            }
+                        }
+                    }
+
                     val showBottomBar = navBackStackEntry?.destination?.isBottomTab() ?: false
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -273,6 +304,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        requestOpenStudyingIfNeeded(intent)
+    }
+
+    /**
+     * 이미 떠 있는 앱 위에 아이콘으로 하나 더 열린 것인지 — 새로 열린 쪽을 닫으면 보던 화면이 그대로 보인다 (#883)
+     * 알림으로 연 앱에서 설정 같은 외부 화면을 띄운 채 나갔다가 아이콘을 누르면 매니페스트의 singleTop이 막지 못하고 하나 더 열린다.
+     * 두 개가 되면 뒤에 남은 학습 화면의 "종료"가 앞에서 새로 시작한 다른 공부를 끝낼 수 있다
+     */
+    private fun isOpenedOverRunningApp(): Boolean =
+        !isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+
+    private fun requestOpenStudyingIfNeeded(intent: Intent) {
+        if (intent.action == ACTION_OPEN_STUDYING) studySessionController.requestOpen()
+    }
+
     /**
      * 앱 다크모드 설정을 기준으로 시스템 바 스타일을 적용 (값을 읽기 전에는 시스템 기준)
      *
@@ -289,9 +337,12 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private companion object {
+    companion object {
+        /** 학습 알림을 눌러 앱을 열 때의 intent action (#883) */
+        const val ACTION_OPEN_STUDYING = "com.a32b.plant.action.OPEN_STUDYING"
+
         // enableEdgeToEdge 기본 내비게이션 바 스타일과 같은 값 (라이브러리에서 공개하지 않음)
-        val NAVIGATION_BAR_LIGHT_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
-        val NAVIGATION_BAR_DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+        private val NAVIGATION_BAR_LIGHT_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+        private val NAVIGATION_BAR_DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }

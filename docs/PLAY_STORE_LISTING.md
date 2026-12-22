@@ -13,7 +13,7 @@ Play Console > 스토어 등록정보 > **기본 스토어 등록정보**(한국
 | 상점 구현(지금은 "준비 중인 기능이에요" 토스트), 골드 사용처·잔액 표시 추가 | 2절 자세한 설명 (지금은 상점·골드를 쓰지 않음) |
 | 화분 레벨업 조건, 아이템 종류·이름(`ItemType.kor`), 학습 보상·보너스 박스 | 2절 "화분 키우기" |
 | 리포트 기간(일간·월간), 실시간 학습 현황, 결과 화면의 이미지 저장 | 2절 "공부 시간 기록"·"리포트" |
-| 알림(지금은 공부 중 알림 하나뿐, 푸시·리마인더 없음), 로그인 방식, 가입 나이 | 2절 "이용 안내" |
+| 알림(지금은 공부 타이머 알림뿐, 푸시·리마인더 없음), 로그인 방식, 가입 나이 | 2절 "이용 안내" |
 | 앱 아이콘(`ic_launcher-playstore.png`), 화분 성장 이미지(`ic_pot_growth_lv*.png`), 앱 글꼴(`res/font`), 스플래시 색(`colors.xml`의 `splash_*`) | 3절 그래픽 이미지 다시 생성. 아이콘이나 그래픽 이미지(화분 그림이 바뀐 경우 포함)를 콘솔에 다시 올리면 AI 애셋 선언도 다시 (5절) |
 | 스크린샷에 나온 화면의 모양·문구 | 4절 스크린샷 다시 찍기. 새로 올리면 AI 애셋 선언에서 스크린샷 라벨 여부도 다시 고름 (5절) |
 
@@ -27,7 +27,7 @@ Play Console > 스토어 등록정보 > **기본 스토어 등록정보**(한국
 | 화분 만들기 (태그 고르기 + 이름) | "새 화분 만들기", "태그 선택", "화분 이름" | `presentation/pot/ui/NewBornTreeScreen.kt` |
 | 스톱워치 (일시정지·재개·종료) | "일시정지", "학습하기", "학습종료" | `presentation/studying/ui/StudyingScreen.kt` |
 | 오늘의 학습 목표 (선택, 공부 중 체크) | "오늘의 학습 목표" | `StudyingGoalInputDialog.kt`, `StudyingGoalCheckDialog.kt` |
-| 공부 중 알림 (경과 시간 표시) | "Plant 학습 중" | `presentation/studying/service/StudyingTimerService.kt` |
+| 공부 타이머 알림 (경과 시간 표시, 알림에서 일시정지·다시 시작) | "Plant 학습 중", "학습 일시정지" | `presentation/studying/service/StudyingNotifications.kt` |
 | 실시간 학습 현황 (학습 화면 아래 카드: 같은 대분류로 지금 공부 중인 사람(나도 포함) 중 공부 시간이 긴 순서로 5명, 전체 인원 수, "더 보기" 창에서 최대 20명. #893) | "{분류}", "지금 N명이 함께 공부 중", "더 보기" | `StudyingScreen.kt`의 `StudyingUserCard`, `StudyingUsersMoreDialog.kt`, `ObserveStudyingUsersUseCase.kt`, `ObserveStudyingUserCountUseCase.kt` |
 | 결과 화면, 이미지로 저장 | "학습 시간이 식물에게 전해졌어요!", "이미지 저장하기" | `presentation/studying/ui/StudyResultScreen.kt` |
 | 학습 보상 (1시간 이상 공부하면 아이템·보너스 박스, 서버 지급) | "학습 보상이 도착했어요!" | `functions/calculations.js`, `HomeScreen.kt` |
@@ -51,7 +51,7 @@ Play Console > 스토어 등록정보 > **기본 스토어 등록정보**(한국
 | 상점, 골드로 아이템 사기 | 홈의 상점 아이콘은 "준비 중인 기능이에요" 토스트만 띄움 (`HomeViewModel.kt`) |
 | 골드 | 출석·보너스 박스로 쌓이지만 화면에 잔액이 없고 쓸 곳이 없음. 그래서 출석·박스 보상도 "보상", "성장 아이템"으로만 적음 |
 | 사용 가이드 | 마이페이지 메뉴가 "준비 중이에요." 토스트만 띄움 |
-| 공부 알림·리마인더·푸시 | 없음 (FCM 의존성 없음). 알림은 공부 중 알림 하나 |
+| 공부 알림·리마인더·푸시 | 없음 (FCM 의존성 없음). 알림은 공부 타이머 알림(공부 중·일시정지·24시간 도달)뿐 |
 | 주간 통계, 뱃지·업적, 식물 종류 여러 개, 시드는 화분 | 없음 (PRD에만 있음) |
 | 광고 없음·무료·인앱 결제 없음 같은 문구 | 사실이지만 Play가 등록정보에 따로 표시하고, 메타데이터 정책이 "무료" 같은 가격 표현을 피하라고 해서 넣지 않음 (정책) |
 

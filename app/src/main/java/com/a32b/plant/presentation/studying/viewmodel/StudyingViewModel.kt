@@ -1,11 +1,8 @@
 package com.a32b.plant.presentation.studying.viewmodel
 
 import com.a32b.plant.domain.type.PotType
-import android.content.Context
-import android.content.Intent
 import android.os.SystemClock
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.BuildConfig
@@ -34,20 +31,15 @@ import com.a32b.plant.domain.usecase.studying.GetStudyingUsersUseCase
 import com.a32b.plant.domain.usecase.studying.ObserveStudyingUserCountUseCase
 import com.a32b.plant.domain.usecase.studying.ObserveStudyingUsersUseCase
 import com.a32b.plant.domain.usecase.studying.SaveStudyingGoalDraftUseCase
-import com.a32b.plant.domain.usecase.studying.SaveStudyingUserUseCase
-import com.a32b.plant.domain.usecase.studying.StartStudyingSessionUseCase
-import com.a32b.plant.domain.usecase.studying.UpdateLocalStudyingSessionUseCase
 import com.a32b.plant.presentation.core.type.StudyingGoalCheckMode
 import com.a32b.plant.presentation.goalPresets.viewmodel.GOAL_PRESET_POT_MISSING_MESSAGE
 import com.a32b.plant.presentation.studying.NotificationAccess
-import com.a32b.plant.presentation.studying.StudyingConstants.LOCAL_BACKUP_INTERVAL_MS
 import com.a32b.plant.presentation.studying.StudyingConstants.MAX_STUDY_LOG_SIZE
 import com.a32b.plant.presentation.studying.StudyingConstants.STUDY_LOG_LIMIT_MESSAGE
 import com.a32b.plant.presentation.studying.StudyingConstants.STUDY_LOG_LIMIT_TOAST_INTERVAL_MS
-import com.a32b.plant.presentation.studying.StudyingConstants.STUDYING_USER_UPDATE_INTERVAL_MS
-import com.a32b.plant.presentation.studying.service.StudyingTimerService
+import com.a32b.plant.presentation.studying.session.StudySessionController
+import com.a32b.plant.presentation.studying.session.StudySessionState
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,7 +52,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class StudyLogUi(
@@ -131,11 +122,8 @@ sealed class StudyingEvent{
 }
 @HiltViewModel
 class StudyingViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val repository: StudyingRepository,
-    private val startStudyingSessionUseCase: StartStudyingSessionUseCase,
-    private val saveStudyingUserUseCase: SaveStudyingUserUseCase,
-    private val updateLocalStudyingSessionUseCase: UpdateLocalStudyingSessionUseCase,
+    private val studySessionController: StudySessionController,
     private val finishStudyingUseCase: FinishStudyingUseCase,
     private val getRecoverySessionUseCase: GetRecoverySessionUseCase,
     private val userRepository: UserRepository,
@@ -153,11 +141,12 @@ class StudyingViewModel @Inject constructor(
     val event = _eventChannel.receiveAsFlow()
 
     private val potId: String = savedStateHandle["potId"] ?: ""
+    private val tagId: String = savedStateHandle["tagId"] ?: ""
 
     private val _uiState = MutableStateFlow(StudyingUiState(
         tag = savedStateHandle["tagName"] ?: "",
         // 대분류가 아닌 태그(이전되지 않은 예전 태그 등)면 "기타" (#893)
-        studyingCategory = TagCategory.of(savedStateHandle["tagId"] ?: "").name,
+        studyingCategory = TagCategory.of(tagId).name,
         title = savedStateHandle["title"] ?: "",
         level = savedStateHandle["level"] ?: "",
         potType = savedStateHandle["potType"] ?: PotType.DEFAULT_ID
@@ -166,22 +155,14 @@ class StudyingViewModel @Inject constructor(
     val uiState = _uiState.asStateFlow()
 
 
-    // 7일 경과 확인(stopIfSessionTooOld)을 마지막으로 한 학습 시간 — 주기 저장은 타이머 서비스가 한다 (#668)
-    private var lastTooOldCheckMs = 0L
-    private var lastUpdateMs = 0L
     private var savedGoalCheckMode: StudyingGoalCheckMode? = null
     // 최대 개수 안내 토스트를 마지막으로 띄운 시각 (elapsedRealtime 기준, 아직 안 띄웠으면 null)
     private var lastStudyLogLimitToastMs: Long? = null
     // 목표 임시 글 저장 작업 — 입력마다 쓰지 않도록 마지막 입력 후 일정 시간 뒤에 저장
     private var goalDraftSaveJob: Job? = null
     // 이 학습 세션의 ID — 학습 기록 문서 ID로 쓰여 같은 세션이 여러 번 저장 요청돼도 한 번만 반영된다 (#453)
-    // 이어서 공부하는 세션이면 백업의 값으로 바꾸고, 백업마다 함께 저장한다
+    // 이어서 공부하는 세션이면 그 세션의 값으로 바꾼다
     private var sessionId: String = StudyingSession.newSessionId()
-    // 일시정지 후 "공부 중" 표시 삭제 예약 (#667)
-    // 메인 스레드에서만 읽고 쓴다 — 예약은 viewModelScope, 취소는 메인에서 불리는 startStopwatch와
-    // deleteStudyingUserInfo의 viewModelScope 안에서 한다 (IO에서 부르는 종료 저장 경로 포함)
-    // 대기 중인지 확인은 메인에서 불리는 onScreenStopped(화면 ON_STOP)에서 한다
-    private var studyingUserDeleteJob: Job? = null
     // "더 보기" 목록 불러오기 (#893) — 창을 닫거나 다시 시도하면 이전 요청을 그만둔다
     private var moreStudyingUsersJob: Job? = null
     // 자주 쓰는 목표 불러오기 (#895) — 창을 닫으면 그만둔다
@@ -191,27 +172,40 @@ class StudyingViewModel @Inject constructor(
         viewModelScope.launch {
             // 종료 세션 차단과 이어서 공부 복원이 같은 백업을 보도록 한 번만 읽음 — 읽기 실패는 백업 없음과 같이 새 세션으로 시작
             val backup = repository.readLocalSession().getOrNull()
+            // 알림으로 돌아왔거나 홈의 진행 중인 학습에서 들어옴 — 메모리에 있는 세션을 그대로 이어서 보여준다 (#883)
+            // 백업을 읽는 동안 알림에서 재개했을 수 있으므로 읽은 뒤에 확인한다
+            val ongoing = studySessionController.activeSession?.takeIf { it.time > 0L || !it.isPaused }
+            if (ongoing != null) {
+                // 다른 화분에서 진행 중인 학습을 새 세션이 덮어쓰지 않게 한다 (홈은 진행 중인 학습으로 보내므로 보통은 오지 않음)
+                if (ongoing.potId != potId) {
+                    sendToast("진행 중인 학습이 있어 홈으로 이동해요.")
+                    _eventChannel.send(StudyingEvent.NavigateToHome)
+                    return@launch
+                }
+                showSession(ongoing)
+                noticeIfTimeLimitReached()
+                observeSession()
+                loaded()
+                return@launch
+            }
             // 종료했지만 저장되지 않은 세션을 새 공부가 덮어쓰지 않도록, 시작하지 않고 홈 복구 창으로 보냄
             if (isUnsavedFinishedSession(backup)) {
                 sendToast("저장되지 않은 학습 기록이 있어 홈으로 이동해요.")
                 _eventChannel.send(StudyingEvent.NavigateToHome)
                 return@launch
             }
-            restoreFromLocalBackup(backup)
-            // 로컬 복구 결과(타이머·목표 다이얼로그 표시 여부)가 확정된 뒤 화면 노출
+            openSession(backup)
+            observeSession()
+            // 세션(타이머·목표 다이얼로그 표시 여부)이 확정된 뒤 화면 노출
             loaded()
-            // 복원한 세션이 저장할 수 없는 세션이라 멈췄으면(stopIfSessionTooOld) 지운 백업을 다시 쓰지 않는다
-            saveInitialSession()
         }
         observeStudyingUsers()
-        observeTimer()
-        observeServiceSaveResult()
     }
 
     /**
      * 홈 복구 창이 처리할 종료 세션인지 — 복구 대상 기준은 홈 복구 창과 같은 StudyingSession.isRecoverableBy 사용
-     * 유저 정보가 없으면 막지 않고 진행 (기존과 동일). 세션 만료 알림은 이어지는 saveInitialSession이 보내므로
-     * 알림이 두 번 가지 않도록 여기서는 ensureCurrentUserUseCase 대신 현재 값을 직접 읽음
+     * 유저 정보가 없으면 막지 않고 진행 (기존과 동일). 세션 만료 알림은 이어지는 세션 저장(StudySessionController.open)이 보내므로
+     * 여기와 openSession에서는 ensureCurrentUserUseCase 대신 현재 값을 직접 읽음
      *
      * 종료 세션이면 홈 복구 창과 같은 판단(GetRecoverySessionUseCase)으로 한 번 더 확인한다 (#453)
      * - 저장 요청이 대기열에 남은 세션(오프라인 종료)은 연결되면 자동 저장되므로 막지 않는다
@@ -225,24 +219,68 @@ class StudyingViewModel @Inject constructor(
         return getRecoverySessionUseCase().getOrNull()?.status == StudyingSessionStatus.FINISHED
     }
 
-    private suspend fun restoreFromLocalBackup(session: StudyingSession?) {
+    /** 같은 화분에서 공부하던 백업이 있으면 이어서, 없으면 새 세션으로 연다 */
+    private suspend fun openSession(backup: StudyingSession?) {
         // 종료한 세션은 이어서 공부하지 않으므로 공부 중이던 세션만 복원
-        if (session == null || session.potId != potId || session.status != StudyingSessionStatus.STUDYING) return
+        val session = backup?.takeIf { it.potId == potId && it.status == StudyingSessionStatus.STUDYING }
         // 이어서 공부하는 세션은 같은 세션 ID를 쓴다 (이전 버전 백업은 값이 없어 새 ID 유지)
-        if (session.sessionId.isNotBlank()) sessionId = session.sessionId
+        if (session != null && session.sessionId.isNotBlank()) sessionId = session.sessionId
+        val userId = userRepository.currentUser.value?.uid.orEmpty()
+        val state = _uiState.value
+        val startedAt = state.startedAt.takeIf { it != 0L } ?: System.currentTimeMillis()
+
         // 목표 입력 단계(0초, 목표 없음)에서 앱이 종료된 세션 — 처음 시작할 때처럼 타이머를 멈춘 채
-        // 목표 입력 창을 다시 띄우고 작성 중이던 글을 복원 (시간이 쌓인 세션은 아래에서 기존대로 복원, #253)
-        if (session.time == 0L && session.log.orEmpty().none { it.isNotBlank() }) {
-            restoreGoalDraft()
+        // 목표 입력 창을 다시 띄우고 작성 중이던 글을 복원 (시간이 쌓인 세션은 아래에서 이어서 복원, #253)
+        if (session == null || (session.time == 0L && session.log.orEmpty().none { it.isNotBlank() })) {
+            if (session != null) restoreGoalDraft()
+            studySessionController.open(
+                StudyingSession(
+                    userId = userId,
+                    tag = state.tag,
+                    title = state.title,
+                    potId = potId,
+                    time = 0L,
+                    log = emptyList(),
+                    startedAt = startedAt,
+                    isPaused = true,
+                    status = StudyingSessionStatus.STUDYING,
+                    sessionId = sessionId,
+                    completed = emptyList(),
+                    tagId = tagId,
+                    level = state.level,
+                    potType = state.potType
+                )
+            )
             return
         }
-        // 24시간을 넘긴 백업(타이머가 24시간에서 멈추기 전 버전)은 24시간으로 맞춘다 (#623)
-        val time = StudyLog.capStudyingTime(session.time)
-        lastTooOldCheckMs = time
-        lastUpdateMs = time
+
+        val restored = session.copy(
+            userId = userId,
+            // 24시간을 넘긴 백업(타이머가 24시간에서 멈추기 전 버전)은 24시간으로 맞춘다 (#623)
+            time = StudyLog.capStudyingTime(session.time),
+            startedAt = session.startedAt.takeIf { it != 0L } ?: startedAt,
+            sessionId = sessionId,
+            // 이전 버전 백업에는 화분 정보가 없으므로 화면이 받은 값으로 채운다 (#883)
+            tagId = tagId,
+            level = state.level,
+            potType = state.potType
+        )
+        showSession(restored)
+        studySessionController.open(restored)
+        // 일시정지 중이던 세션도 재개를 누르기 전에 저장할 수 있는 세션인지 먼저 확인한다 (#633)
+        if (studySessionController.stopIfTooOld()) return
+        // 24시간에 도달한 세션은 공부 중이던 백업이어도 일시정지 상태로 두고 안내한다 (#623)
+        if (noticeIfTimeLimitReached()) return
+        // 일시정지 중이었으면 사용자가 재개할 때까지 타이머를 시작하지 않는다
+        if (!session.isPaused) startStopwatch()
+    }
+
+    /** 진행 중이던 세션을 화면에 보여준다 — 목표 입력 창은 띄우지 않는다 */
+    private fun showSession(session: StudyingSession) {
+        sessionId = session.sessionId
         _uiState.update {
             it.copy(
-                timer = time,
+                timer = session.time,
                 startedAt = session.startedAt,
                 // 완료 체크도 함께 복원 (이전 버전 백업은 완료 상태가 없어 미완료)
                 studyLog = session.log
@@ -253,13 +291,45 @@ class StudyingViewModel @Inject constructor(
                 isStudying = !session.isPaused
             )
         }
-        // 일시정지 중이던 세션도 재개를 누르기 전에 저장할 수 있는 세션인지 먼저 확인한다 (#633)
-        if (stopIfSessionTooOld()) return
-        // 24시간에 도달한 세션은 공부 중이던 백업이어도 일시정지 상태로 복원하고 안내한다 (#623)
-        // (24시간 도달 직후 화면이 일시정지 백업을 쓰기 전에 프로세스가 끝난 경우 등)
-        if (blockIfTimeLimitReached()) return
-        // 일시정지 중이었으면 사용자가 재개할 때까지 타이머를 시작하지 않는다
-        if (!session.isPaused) startStopwatch()
+    }
+
+    /**
+     * 공통 관리자의 세션 상태를 화면에 반영한다 (#883)
+     * 화면 버튼, 알림 버튼, 타이머 서비스 중 어디에서 바뀌어도 여기로 들어온다
+     */
+    private fun observeSession() {
+        viewModelScope.launch {
+            studySessionController.state.collect(::applySession)
+        }
+    }
+
+    private fun applySession(state: StudySessionState?) {
+        // 종료가 확정된 뒤에는 결과 화면으로 넘길 값을 바꾸지 않는다
+        if (_uiState.value.isFinished) return
+        if (state == null || state.session.sessionId != sessionId) {
+            // 로그아웃·세션 만료 등으로 세션이 정리됨
+            _uiState.update { it.copy(isStudying = false) }
+            return
+        }
+        if (state.isTooOld) {
+            onSessionTooOld()
+            return
+        }
+        val session = state.session
+        val wasStudying = _uiState.value.isStudying
+        _uiState.update {
+            it.copy(
+                timer = session.time,
+                startedAt = session.startedAt,
+                isStudying = state.isRunning,
+                isLocalSaved = state.isLocalSaved,
+                // 종료 확인 창이 열린 사이 알림에서 재개했으면, 그 뒤 다시 일시정지해도 창을 닫을 때 재개하지 않는다
+                // 멈춰 있다가 도는 중으로 바뀔 때만 지운다 — 창을 열며 일시정지할 때도 도는 중 상태(시간 반영)가 한 번 먼저 온다
+                wasStudyingBeforeGoalCheckDialog = it.wasStudyingBeforeGoalCheckDialog && !(state.isRunning && !it.isStudying)
+            )
+        }
+        // 공부 중에 24시간에 도달해 스스로 멈췄으면 안내한다 (#623)
+        if (wasStudying && !state.isRunning) noticeIfTimeLimitReached()
     }
 
     /** 같은 계정·같은 화분에서 작성 중이던 목표 임시 글을 입력 창에 복원 — 읽기 실패나 글이 없으면 빈 입력 창 그대로 */
@@ -363,43 +433,6 @@ class StudyingViewModel @Inject constructor(
     private fun updateGoalPresetPicker(transform: (StudyingGoalPresetPicker) -> StudyingGoalPresetPicker) =
         _uiState.update { it.copy(goalPresetPicker = it.goalPresetPicker?.let(transform)) }
 
-    private fun observeTimer() {
-        viewModelScope.launch {
-            StudyingTimerService.elapsed.collect { elapsed ->
-                if (_uiState.value.isStudying) {
-                    _uiState.update { it.copy(timer = elapsed) }
-                    // 서비스가 24시간에서 멈췄으면 화면도 일시정지 상태로 바꾼다 (#623)
-                    if (elapsed >= StudyLog.MAX_STUDYING_TIME_MS) {
-                        pauseAtTimeLimit()
-                        return@collect
-                    }
-                    // 주기 저장은 타이머 서비스가 하고(#668), 여기서는 같은 주기로 7일 경과만 확인한다
-                    if (elapsed - lastTooOldCheckMs >= LOCAL_BACKUP_INTERVAL_MS) {
-                        lastTooOldCheckMs = elapsed
-                        // 공부하는 동안 시작한 지 7일을 넘기면 더 쌓지 않고 멈춘다 (#633)
-                        if (stopIfSessionTooOld()) return@collect
-                    }
-                    // "공부 중" 표시 주기 갱신 (#615). 서비스가 값을 보낼 때만 불리므로 화면을 끄면 갱신이 멈출 수 있다
-                    // (#618에서 실기기로 멈춤 확인, 원인은 CPU 절전으로 추정). 멈춘 동안에도 공부 시간은 elapsedRealtime 기준으로
-                    // 이어지므로, 화면을 켠 뒤 주기가 지나 있으면 다음 값에서 바로 다시 쓴다
-                    if (elapsed - lastUpdateMs >= STUDYING_USER_UPDATE_INTERVAL_MS) {
-                        lastUpdateMs = elapsed
-                        updateUser()
-                    }
-                }
-            }
-        }
-    }
-
-    /** 타이머 서비스의 주기 저장 결과를 저장 실패 안내에 반영 — 화면 저장(saveSession)과 같은 기준 */
-    private fun observeServiceSaveResult() {
-        viewModelScope.launch {
-            StudyingTimerService.localSaveResult.collect { saved ->
-                _uiState.update { it.copy(isLocalSaved = saved) }
-            }
-        }
-    }
-
     /**
      * 학습 시작 시각 기록 — 아직 값이 없을 때만 넣는다
      * 화면이 다시 그려질 때마다 호출되므로, 이어서 공부하는 세션이 백업에서 복원한 시작 시각을
@@ -407,58 +440,16 @@ class StudyingViewModel @Inject constructor(
      */
     fun onStartedAtChange(value : Long) = _uiState.update { if (it.startedAt == 0L) it.copy(startedAt = value) else it }
 
-    /**
-     * 비정상 종료 대비 로컬 디비에 데이터 저장
-     * 종료가 확정된 뒤(isFinished)에는 공부 중(STUDYING) 백업을 쓰지 않는다 — 종료 저장의 FINISHED 백업을 덮거나,
-     * 저장할 수 없는 세션이라 지운 백업(stopIfSessionTooOld)을 되살리지 않게 한다
-     */
-    private suspend fun saveSession(status: StudyingSessionStatus = StudyingSessionStatus.STUDYING){
-        val state = _uiState.value
-        if (status == StudyingSessionStatus.STUDYING && state.isFinished) return
-        updateLocalStudyingSessionUseCase(
-            tag = state.tag,
-            title = state.title,
-            potId = potId,
-            time = state.timer,
-            log = state.studyLog.map { it.log },
-            completed = state.studyLog.map { it.isCompleted },
-            startedAt = state.startedAt,
-            isPaused = !state.isStudying,
-            sessionId = sessionId,
-            status = status
-        )
-            .onSuccess { _uiState.update { it.copy(isLocalSaved = true) } }
-            .onFailure { e ->
-                if (e is AppError.Custom) _uiState.update { it.copy(isLocalSaved = false) }
-            }
-    }
-
-    /**
-     * 최초 진입 시 로컬 백업 저장 — "공부 중" 표시는 타이머가 시작될 때 등록한다 (startStopwatch, #525)
-     * 실패해도 공부는 계속하므로 별도 처리 없음 (UnknownUser는 유즈케이스에서 처리)
-     */
-    private suspend fun saveInitialSession(){
-        if (_uiState.value.isFinished) return
-        withContext(Dispatchers.IO){
-            val state = _uiState.value
-            startStudyingSessionUseCase(
-                tag = state.tag,
-                title = state.title,
-                potId = potId,
-                time = state.timer,
-                log = state.studyLog.map { it.log },
-                completed = state.studyLog.map { it.isCompleted },
-                startedAt = state.startedAt,
-                isPaused = !state.isStudying,
-                sessionId = sessionId
-            )
-        }
+    /** 화면의 학습 목표를 세션에 반영하고 로컬에 저장한다 */
+    private fun saveGoals() {
+        val goals = _uiState.value.studyLog
+        studySessionController.updateGoals(log = goals.map { it.log }, completed = goals.map { it.isCompleted })
     }
 
     /**
      * db에서 같은 분류로 공부중인 사용자 데이터 가져오기 — 유령(강제 종료로 남은 문서)은 유즈케이스가 뺀다 (#618)
      * 부를 때마다 새 수집을 시작하므로 init에서만 부른다 (#730)
-     * 분류는 savedStateHandle의 화분 태그로 init 시점에 정해지고, 이어서 공부하기 복원(restoreFromLocalBackup)도 바꾸지 않는다
+     * 분류는 savedStateHandle의 화분 태그로 init 시점에 정해지고, 이어서 공부하기 복원(openSession)도 바꾸지 않는다
      * 목록과 전체 인원은 따로 모은다 — 인원 세기(서버 요청)가 늦거나 실패해도 목록 갱신은 막히지 않는다 (#893)
      */
     private fun observeStudyingUsers(){
@@ -524,62 +515,20 @@ class StudyingViewModel @Inject constructor(
      */
     fun addDebugTime() {
         if (!BuildConfig.DEBUG) return
-        // 24시간을 넘기지 않게 더한다 — 24시간이 되면 서비스가 바로 멈추고 observeTimer가 일시정지 상태로 바꾼다 (#623)
-        val newTimer = StudyLog.capStudyingTime(_uiState.value.timer + 3_600_000L)
-        val added = newTimer - _uiState.value.timer
-        lastTooOldCheckMs = newTimer
-        lastUpdateMs = newTimer
-        if (_uiState.value.isStudying) {
-            _uiState.update { it.copy(startedAt = it.startedAt - added, timer = newTimer) }
-            // 서비스의 주기 저장은 시간만 쓰므로 앞당긴 시작 시각을 바로 백업한다 (#668)
-            viewModelScope.launch { saveSession() }
-            sendServiceIntent(StudyingTimerService.ACTION_START) {
-                putExtra(StudyingTimerService.EXTRA_ACCUMULATED, newTimer)
-            }
-        }
+        studySessionController.addDebugTime(3_600_000L)
     }
 
     private fun startStopwatch() {
-        // 멈춘 타이머를 시작·재개하는 경로(복원, 재개 버튼, 목표·종료 확인 창 닫기)는 모두 여기를 지나므로,
-        // 저장할 수 없는 세션이면 시작하지 않는다 (#633)
-        // addDebugTime은 공부 중일 때만 서비스를 다시 시작하므로 여기를 거치지 않고, 주기 확인(observeTimer)에서 걸린다
-        if (stopIfSessionTooOld()) return
-        // 24시간에 도달한 세션은 더 쌓아도 저장할 수 없으므로 재개하지 않는다 — 종료는 할 수 있다 (#623)
-        if (blockIfTimeLimitReached()) return
-        // 재개 직후 앱이 종료돼도 일시정지 상태로 복원되지 않도록 바로 저장한다
-        viewModelScope.launch { saveSession() }
-        // 일시정지 때 걸어 둔 삭제 예약을 쓰기보다 먼저 취소한다 — 같은 메인 스레드에서 취소 → 쓰기 순서 (#667)
-        cancelScheduledStudyingUserDelete()
-        // "공부 중" 표시를 바로 등록하고(일시정지로 지웠거나 처음 시작) 10분 갱신 주기도 지금부터 센다 (#525, #615)
-        lastUpdateMs = _uiState.value.timer
-        updateUser()
-        sendServiceIntent(StudyingTimerService.ACTION_START) {
-            putExtra(StudyingTimerService.EXTRA_ACCUMULATED, _uiState.value.timer)
-        }
-    }
-
-    private fun stopStopwatch() {
-        viewModelScope.launch { saveSession() }
-        sendServiceIntent(StudyingTimerService.ACTION_PAUSE)
+        // 저장할 수 없는 세션(#633)이면 시작하지 않고 applySession이 안내한다
+        if (!studySessionController.start()) noticeIfTimeLimitReached()
     }
 
     /**
-     * 시작한 지 오프라인 동기화 허용 기간(StudyLog.MAX_OFFLINE_SYNC_DAYS)이 지나 더 공부해도 저장할 수 없는 세션이면
-     * 멈추고 안내한다 — 멈췄으면 true (#633)
-     * 일시정지 시간에는 상한이 없어서, 종료를 눌러서야 거부되면 이어서 공부한 시간까지 함께 잃는다.
-     * 그래서 타이머 시작·재개(startStopwatch), 복원(restoreFromLocalBackup), 공부 중 주기 확인(observeTimer)에서 미리 확인한다
-     * - isStudying·isFinished를 먼저 바꿔 주기 저장·"공부 중" 갱신(updateUser)·재개가 멈춘 뒤에 백업을 지운다
-     *   (stopStopwatch는 saveSession을 불러 백업을 다시 쓰므로 쓰지 않고 서비스만 멈춤)
-     *   (멈추기 직전 출발한 서비스 저장이 늦게 도착해도 백업이 없으면 새로 만들지 않는다 — updateLocalSessionTime)
-     * - 시작 시각이 아직 없으면(0) 판단하지 않는다 — 종료 시 FinishStudyingUseCase가 다시 확인한다
-     * - 기준은 FinishStudyingUseCase의 사전 검사와 같은 StudyLog.isTooOldToSave (기기 시계 기준)
+     * 시작한 지 오프라인 동기화 허용 기간(StudyLog.MAX_OFFLINE_SYNC_DAYS)이 지나 저장할 수 없는 세션이라 멈춤 — 안내하고 백업을 지운다 (#633)
+     * 확인은 StudySessionController가 타이머 시작·재개와 공부 중 주기마다 한다
+     * isFinished를 먼저 바꿔 재개와 목표 저장을 막은 뒤에 백업을 지운다
      */
-    private fun stopIfSessionTooOld(): Boolean {
-        val state = _uiState.value
-        if (state.isFinished || state.startedAt == 0L) return false
-        if (!StudyLog.isTooOldToSave(state.startedAt, System.currentTimeMillis())) return false
-
-        sendServiceIntent(StudyingTimerService.ACTION_STOP)
+    private fun onSessionTooOld() {
         closeGoalPresetPicker()
         _uiState.update {
             it.copy(
@@ -591,94 +540,35 @@ class StudyingViewModel @Inject constructor(
                 isTimeLimitNoticeShown = false
             )
         }
-        deleteStudyingUserInfo()
         viewModelScope.launch {
             // 다시 보내도 저장되지 않으므로 종료 시 거부(Rejected)와 같이 백업을 지워 복구 창이 반복되지 않게 함
             clearLocalBackup()
             _uiState.update { it.copy(error = StudySaveRejection.TOO_OLD.message) }
         }
-        return true
     }
 
     /**
-     * 최대 학습 시간(24시간)에 도달한 세션이면 일시정지 상태로 두고 안내한다 — 막았으면 true (#623)
-     * 타이머 시작·재개(startStopwatch)와 복원(restoreFromLocalBackup)에서 확인한다
-     * 7일 경과(stopIfSessionTooOld)는 이어서 종료해도 저장할 수 없으므로 그쪽을 먼저 확인한다
+     * 최대 학습 시간(24시간)에 도달해 멈춘 세션이면 안내한다 — 안내했으면 true (#623)
      * 종료 확정(isFinished)과 달리 일반 일시정지처럼 두어, 이어서 목표를 고치고 종료하면 24시간으로 저장된다
      */
-    private fun blockIfTimeLimitReached(): Boolean {
-        if (_uiState.value.timer < StudyLog.MAX_STUDYING_TIME_MS) return false
+    private fun noticeIfTimeLimitReached(): Boolean {
+        val session = studySessionController.activeSession ?: return false
+        if (session.time < StudyLog.MAX_STUDYING_TIME_MS) return false
         _uiState.update { it.copy(isStudying = false, isTimeLimitNoticeShown = true) }
         return true
     }
 
-    /**
-     * 공부 중에 서비스가 24시간에 도달해 스스로 일시정지함 (#623, StudyingTimerService.pauseAtTimeLimit)
-     * - 서비스에 일시정지 요청(stopStopwatch의 ACTION_PAUSE)은 보내지 않는다 — 서비스가 스스로 멈추는 중이라,
-     *   이 요청이 서비스의 백업 저장 중에 도착하면 그 처리가 취소되어 도달 안내 알림이 뜨지 않을 수 있다
-     * - 일시정지 상태로 백업해, 프로세스가 끝나도 일시정지된 24시간 세션으로 복원·복구된다
-     * - "공부 중" 표시는 예약하지 않고 바로 지운다 — 앱 밖이면 이미 ON_STOP이 지나 예약 삭제를 앞당겨 줄 곳이 없다
-     */
-    private fun pauseAtTimeLimit() {
-        _uiState.update { it.copy(isStudying = false, isTimeLimitNoticeShown = true) }
-        viewModelScope.launch { saveSession() }
-        deleteStudyingUserInfo()
-    }
-
-    /**
-     * 24시간 도달 안내 닫기(확인·뒤로가기·바깥 터치) — 같은 내용을 화면에서 확인했으므로 도달 안내 알림도 지운다 (#623)
-     * 도달 직후 서비스의 백업 저장이 끝나기 전에 닫으면 알림이 그 뒤에 떠서 남을 수 있다 (드묾, 남아도 탭하거나 종료하면 지워짐)
-     */
+    /** 24시간 도달 안내 닫기(확인·뒤로가기·바깥 터치) — 같은 내용을 화면에서 확인했으므로 도달 안내 알림도 지운다 (#623) */
     fun onTimeLimitNoticeDismiss() {
         _uiState.update { it.copy(isTimeLimitNoticeShown = false) }
-        StudyingTimerService.cancelTimeLimitNotification(context)
-    }
-
-    private fun sendServiceIntent(action: String, extras: (Intent.() -> Unit)? = null) {
-        val intent = Intent(context, StudyingTimerService::class.java).apply {
-            this.action = action
-            // 서비스가 주기 저장할 때 이 세션의 백업인지 확인하는 기준 (#668)
-            if (action == StudyingTimerService.ACTION_START) putExtra(StudyingTimerService.EXTRA_SESSION_ID, sessionId)
-            extras?.invoke(this)
-        }
-        if (action == StudyingTimerService.ACTION_START) {
-            ContextCompat.startForegroundService(context, intent)
-        } else {
-            context.startService(intent)
-        }
+        studySessionController.dismissTimeLimitNotification()
     }
 
     /** 공부중 상태 변경 t: studying f:!studying */
     fun onStudyingStatusChange(studying: Boolean = !_uiState.value.isStudying) {
         // 종료가 확정된 뒤(종료 저장 중, 저장할 수 없는 세션이라 멈춤)에는 목표 창 닫기 등으로 타이머가 다시 켜지지 않게 무시
         if (_uiState.value.isFinished) return
-        val wasStudying = _uiState.value.isStudying
-         _uiState.update { it.copy(isStudying = studying) }
-
-        if(studying) startStopwatch()
-        else stopStopwatch()
-        // 일시정지 중에는 "공부 중" 목록에 표시하지 않는다 → 공부 중이다가 멈출 때만 삭제 (#525)
-        // (이미 멈춘 상태에서 다이얼로그를 열고 닫을 때도 false로 호출되므로 상태가 바뀔 때만)
-        // 바로 지우면 일시정지·학습하기를 연타할 때 상대 화면 목록이 깜빡이므로 일정 시간 뒤에 지운다 (#667)
-        if (wasStudying && !studying) scheduleStudyingUserDelete()
-    }
-
-    /**
-     * "공부 중" 표시 등록·갱신 — 공부 중일 때만 (일시정지·종료 후 늦게 실행돼 지운 문서를 되살리지 않게)
-     * Dispatchers.IO로 옮기지 않는다: 메인 스레드에서 상태 확인과 쓰기 요청이 끊김 없이 이어져야
-     * 일시정지 삭제(scheduleStudyingUserDelete의 예약 삭제·deleteStudyingUserInfo)와 순서가 뒤바뀌지 않는다 (쓰기 요청 자체는 메인을 막지 않음)
-     * 이 보장은 set() 호출 전에 코루틴이 멈추는 지점이 없다는 전제 위에 있다 — SaveStudyingUserUseCase의
-     * ensureCurrentUserUseCase()는 suspend가 아니고 Repository의 safeRunCatching은 inline이다.
-     * 이 경로(UseCase·Repository·RemoteDataSource)에 withContext·delay 등을 넣으면 순서가 깨질 수 있다
-     * 실패해도 다음 주기에 다시 쓰므로 별도 처리 없음 (유저 정보가 없으면 유즈케이스가 세션 만료 처리)
-     */
-    private fun updateUser(){
-        viewModelScope.launch {
-            val state = _uiState.value
-            if (!state.isStudying || state.isFinished) return@launch
-            // 같은 분류끼리 보이도록 화분 태그가 아니라 대분류 이름으로 저장한다 (#893)
-            saveStudyingUserUseCase(state.studyingCategory, state.timer)
-        }
+        if (studying) startStopwatch() else studySessionController.pause()
     }
 
     /**  학습 목표 설정 */
@@ -695,7 +585,7 @@ class StudyingViewModel @Inject constructor(
                 .filter { studyLog -> studyLog.log.isNotBlank() }
             )
         }
-        viewModelScope.launch { saveSession() }
+        saveGoals()
     }
 
     fun onStartEditing(index: Int) {
@@ -753,8 +643,7 @@ class StudyingViewModel @Inject constructor(
                 )}
                 savedGoalCheckMode = null
                 finishEditing()
-                // 일시정지 중에는 주기 저장이 돌지 않으므로 수정한 목표를 바로 백업한다
-                viewModelScope.launch { saveSession() }
+                saveGoals()
             }
         }
     }
@@ -812,12 +701,12 @@ class StudyingViewModel @Inject constructor(
 
     /**
      * 목표 수정 함수
-     * 완료 체크(log = null)는 바로 백업한다 — 서비스의 주기 저장은 시간만 쓰기 때문 (#668)
+     * 완료 체크(log = null)는 바로 백업한다 — 주기 저장은 시간만 쓰기 때문 (#668)
      * 내용 수정(log != null)은 이어서 부르는 onGoalInputDialogChange(false)가 저장하므로 여기서는 저장하지 않는다
      */
     fun onStudyLogChanged(index: Int, completed: Boolean? = null, log: String? = null) {
         updateStudyLog(index, completed, log)
-        if (log == null) viewModelScope.launch { saveSession() }
+        if (log == null) saveGoals()
     }
 
     private fun updateStudyLog(index: Int, completed: Boolean?, log: String?) = _uiState.update {
@@ -845,25 +734,27 @@ class StudyingViewModel @Inject constructor(
         // 종료 버튼 연타 시 학습 기록·학습 시간이 두 번 저장되지 않도록 한 번만 실행
         // isLoading은 저장이 끝나면 풀리므로(결과 화면 이동 전) 별도 플래그로 막음
         if (_uiState.value.isFinished) return
-        sendServiceIntent(StudyingTimerService.ACTION_STOP)
+        saveGoals()
         _uiState.update { it.copy(isLoading = true, isFinished = true, goalCheckMode = null) }
         onFinishStudyingClick()
     }
 
     /** 학습 내역 저장 및 결과창으로 이동 */
     private fun onFinishStudyingClick() {
-        val startedAt = _uiState.value.startedAt
         val endedAt = System.currentTimeMillis()
-        // 개별 학습 기록의 제목 — 날짜는 시작일 기준이라 자정을 넘겨도 시작 시각과 맞음 (#874, 복구 저장과 같은 기준)
-        val timestamp = TimeFormatter.formatStudyPeriod(startedAt, endedAt)
-        val resultTimestamp = TimeFormatter.formatStudyPeriod(startedAt, endedAt, withDayOfWeek = true)
-
-        viewModelScope.launch(Dispatchers.IO){
-            // 저장 요청 전에 종료 상태로 백업 — 저장이 끝나지 않은 채 화면을 떠나도 이어서 공부하지 않고 홈 복구 창에서 처리
-            // (저장 요청이 대기열에 남아 있으면 홈 복구 창이 서버 반영을 확인한 뒤 처리한다)
-            saveSession(StudyingSessionStatus.FINISHED)
-            // "공부 중" 표시는 저장 결과와 상관없이 삭제 요청 (오프라인이면 연결 후 반영)
-            deleteStudyingUserInfo()
+        viewModelScope.launch {
+            // 저장 요청 전에 종료 상태로 백업한다. 저장 요청이 대기열에 남아 있으면 홈 복구 창이 서버 반영을 확인한 뒤 처리한다
+            val session = studySessionController.finish()
+            if (session == null) {
+                // 세션이 이미 정리됨 — 로그아웃·세션 만료면 안내와 화면 이동은 MainActivity가 한다
+                // 유저가 있으면 겹쳐 뜬 다른 화면에서 끝낸 세션이다. 이 화면에 갇히지 않게 홈으로 보낸다 (#883)
+                _uiState.update { it.copy(isLoading = false) }
+                if (userRepository.currentUser.value != null) _eventChannel.send(StudyingEvent.NavigateToHome)
+                return@launch
+            }
+            // 개별 학습 기록의 제목 — 날짜는 시작일 기준이라 자정을 넘겨도 시작 시각과 맞음 (#874, 복구 저장과 같은 기준)
+            val timestamp = TimeFormatter.formatStudyPeriod(session.startedAt, endedAt)
+            val resultTimestamp = TimeFormatter.formatStudyPeriod(session.startedAt, endedAt, withDayOfWeek = true)
 
             val state = _uiState.value
             var isSavePending = false
@@ -874,8 +765,8 @@ class StudyingViewModel @Inject constructor(
                 timestamp = timestamp,
                 log = state.studyLog.map { it.log },
                 completed = state.studyLog.map { it.isCompleted },
-                time = state.timer,
-                startedAt = state.startedAt
+                time = session.time,
+                startedAt = session.startedAt
             )
                 .onSuccess { result ->
                     when (result) {
@@ -912,7 +803,7 @@ class StudyingViewModel @Inject constructor(
                     title = state.title,
                     log = state.studyLog.map { it.log },
                     completed = state.studyLog.map { it.isCompleted },
-                    time = state.timer,
+                    time = session.time,
                     level = state.level,
                     sessionId = sessionId,
                     isSavePending = isSavePending
@@ -927,62 +818,11 @@ class StudyingViewModel @Inject constructor(
             .onFailure { sendToast("자동 저장된 학습 기록이 지워지지 않았어요.") }
     }
 
-    /**
-     * "공부 중" 표시(studying/{uid}) 즉시 삭제 — 오프라인이면 연결 후 반영되므로 완료를 기다리지 않음 (HomeViewModel과 같은 방식)
-     * 삭제 요청은 대기열에 들어간 뒤에는 화면을 떠나 코루틴이 취소돼도 전송된다
-     * 일시정지로 걸어 둔 예약이 있으면 취소한다 — 종료·에러 확인·저장할 수 없는 세션은 기다리지 않고 바로 지움 (#667)
-     * 종료 저장(onFinishStudyingClick)은 IO 스레드에서 부르므로, 예약 취소도 삭제 요청과 함께 viewModelScope(메인) 안에서 한다
-     * — 메인에서 부르면 Main.immediate라 바로 실행되고, IO에서 부르면 메인으로 넘어간 뒤 실행된다
-     * 실패해도 저장 결과에는 영향이 없어 별도 처리 없음 (에러 로그는 레포지토리에서 찍고 있음)
-     */
-    private fun deleteStudyingUserInfo() {
-        viewModelScope.launch {
-            cancelScheduledStudyingUserDelete()
-            repository.deleteStudyingUserInfo()
-        }
-    }
+    /** 학습 화면이 보임(ON_START) */
+    fun onScreenStarted() = studySessionController.onScreenVisibilityChanged(visible = true)
 
-    /**
-     * 일시정지 후 STUDYING_USER_DELETE_DELAY_MS 뒤에 "공부 중" 표시 삭제 (#667)
-     * 그 안에 재개하면 startStopwatch가 취소해 문서를 지우지 않고 갱신만 한다
-     * 연타로 다시 예약되면 이전 예약을 취소해 예약이 하나만 남게 한다
-     * 대기 중에 학습 화면이 안 보이게 되면(홈 버튼·화면 끄기·최근 앱 목록에서 닫기) onScreenStopped가 바로 지운다
-     * 대기 중에 ON_STOP 없이 학습 화면이 사라지거나(화면이 보이는 채로 프로세스가 끝남(충돌 등)),
-     * 세션 만료로 로그인 화면으로 이동하면(로그아웃 뒤라 ON_STOP의 삭제가 uid가 없어 실패) 예약도 함께 취소되어
-     * 서버의 오래된 문서 정리(cleanUpStaleStudying)가 지운다
-     * - onCleared에서 따로 지우지 않는다: 앱 종료는 onCleared 직후 프로세스가 끝나 요청이 서버에 닿지 못하고
-     *   (에뮬레이터에서 0.05~0.12초 뒤 종료, 2회 모두 상대 화면에 남음), 세션 만료는 로그아웃(MainActivity) 뒤에
-     *   화면이 정리돼 uid가 없어 요청이 실패한다
-     */
-    private fun scheduleStudyingUserDelete() {
-        studyingUserDeleteJob?.cancel()
-        studyingUserDeleteJob = viewModelScope.launch {
-            delay(STUDYING_USER_DELETE_DELAY_MS)
-            repository.deleteStudyingUserInfo()
-        }
-    }
-
-    private fun cancelScheduledStudyingUserDelete() {
-        studyingUserDeleteJob?.cancel()
-        studyingUserDeleteJob = null
-    }
-
-    /**
-     * 학습 화면이 안 보이게 됨(ON_STOP) — 일시정지 삭제 예약이 대기 중이면 기다리지 않고 바로 지운다 (#667)
-     * 백그라운드로 가면 몇 초 뒤 앱 네트워크가 막혀(Android 16 에뮬레이터에서 onStop 약 5초 뒤 차단 확인)
-     * 10초 뒤 삭제가 대기열에만 남고 상대 화면에 계속 보이기 때문
-     * - 예약한 삭제가 이미 실행된 Job도 변수에 남아 있으므로 null이 아닌 isActive로 확인 (끝난 뒤 매번 다시 지우지 않게)
-     * - 공부 중(예약 없음)·종료 후 결과 화면 이동(종료 때 이미 취소)은 삭제하지 않음
-     *
-     * 로컬 백업도 바로 저장한다 — 시스템이 앱을 끄는 건 대부분 백그라운드에서라, 주기(LOCAL_BACKUP_INTERVAL_MS)를 기다리지 않게 (#668)
-     * - 다른 화면으로 이동할 때도 ON_STOP이 오므로 저장하면 안 되는 경우를 거른다
-     *   - 초기 로딩 전(isLoading): 백업 복원 전이라 새 세션 값으로 덮게 됨. 종료 세션이라 홈으로 보낼 때도 loaded()를 부르지 않아 여기서 걸림
-     *   - 종료 확정 후(isFinished): saveSession이 STUDYING 저장을 건너뜀 (결과 화면 이동·에러 확인·저장할 수 없는 세션)
-     */
-    fun onScreenStopped() {
-        if (studyingUserDeleteJob?.isActive == true) deleteStudyingUserInfo()
-        if (!isLoading.value) viewModelScope.launch { saveSession() }
-    }
+    /** 학습 화면이 안 보이게 됨(ON_STOP) — 관리자가 "공부 중" 표시 삭제를 앞당기고(#667) 로컬에 저장한다(#668) */
+    fun onScreenStopped() = studySessionController.onScreenVisibilityChanged(visible = false)
 
     /**
      * 에러 다이얼로그 확인 — 기다리지 않고 바로 홈으로 이동
@@ -990,8 +830,7 @@ class StudyingViewModel @Inject constructor(
      * 로컬 백업은 저장 실패면 복구용으로 남아 있고, 다시 보내도 안 되는 거부면 이미 지워졌다
      */
     fun onErrorConfirmClicked(){
-        sendServiceIntent(StudyingTimerService.ACTION_STOP)
-        deleteStudyingUserInfo()
+        studySessionController.closeAndDeleteStudyingUser()
         _uiState.update { it.copy(error = null) }
         viewModelScope.launch { _eventChannel.send(StudyingEvent.NavigateToHome) }
     }
@@ -1030,8 +869,6 @@ class StudyingViewModel @Inject constructor(
     companion object {
         // 마지막 입력 후 임시 저장까지 기다리는 시간
         private const val GOAL_DRAFT_SAVE_DELAY_MS = 500L
-        // 일시정지 후 "공부 중" 표시를 지우기까지 기다리는 시간 (#667)
-        private const val STUDYING_USER_DELETE_DELAY_MS = 10_000L
         private const val SAVE_PENDING_MESSAGE = "네트워크에 연결되면 학습 기록이 자동으로 저장돼요."
         private const val NOTIFICATION_DENIED_MESSAGE = "알림을 허용하면 다른 앱을 쓰는 중에도 학습 시간을 볼 수 있어요."
     }
