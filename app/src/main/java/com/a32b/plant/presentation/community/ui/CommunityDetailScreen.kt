@@ -445,7 +445,7 @@ fun CommunityDetailScreen(
                                         Text(
                                             CommunityConstants.MY_BLIND_NOTICE_MESSAGE,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error
+                                            color = MaterialTheme.colorScheme.onSecondary
                                         )
                                         Spacer(modifier = Modifier.height(12.dp))
                                     }
@@ -759,7 +759,7 @@ fun CommentRow(
                     Text(
                         CommunityConstants.MY_BLIND_NOTICE_MESSAGE,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.onSecondary
                     )
                 } else if (isCommentBlind) {
                     Text(
