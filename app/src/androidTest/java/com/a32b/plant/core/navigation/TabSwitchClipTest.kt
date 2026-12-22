@@ -1,0 +1,183 @@
+package com.a32b.plant.core.navigation
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * 탭을 빠르게 오갈 때 새 화면이 왼쪽 위부터 펼쳐지지 않는지 확인 (#879)
+ *
+ * 앱과 같은 전환 설정([PlantNavHost])을 MainActivity처럼 Scaffold 안의 Box에 두고,
+ * 시간을 한 프레임씩 진행하며 도착 화면의 보이는 영역(boundsInRoot, 부모에서 잘린 뒤의 영역)과 위치를 잰다.
+ */
+@RunWith(AndroidJUnit4::class)
+class TabSwitchClipTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var navController: NavHostController
+    private var onPotListComposed: (() -> Unit)? = null
+    private val coordinates = mutableMapOf<Routes, LayoutCoordinates>()
+
+    private fun setNavHost() {
+        composeRule.setContent {
+            navController = rememberNavController()
+            Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                Box(modifier = Modifier.padding(innerPadding)) {
+                    PlantNavHost(navController = navController, startDestination = Routes.HomeMain) {
+                        composable<Routes.HomeMain> { Screen(Routes.HomeMain) }
+                        composable<Routes.PotList> {
+                            Screen(Routes.PotList)
+                            SideEffect { onPotListComposed?.invoke() }
+                        }
+                        composable<Routes.CommunityList> { Screen(Routes.CommunityList) }
+                        composable<Routes.Report> { Screen(Routes.Report) }
+                        composable<Routes.Mypage> { Screen(Routes.Mypage) }
+                        composable<Routes.Shop> { Screen(Routes.Shop) }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+    }
+
+    @Composable
+    private fun Screen(route: Routes) {
+        Box(Modifier.fillMaxSize().background(Color.Green).onGloballyPositioned { coordinates[route] = it })
+    }
+
+    /** 하단바와 같은 방식의 탭 이동 (BottomBar) */
+    private fun navigateTab(route: Routes) {
+        navController.navigate(route) {
+            popUpTo(Routes.HomeMain) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
+
+    private fun switchTab(route: Routes) = composeRule.runOnUiThread { navigateTab(route) }
+
+    /** [route] 화면의 "보이는 영역 / 위치"를 문자열로. 배치 전이면 null */
+    private fun visible(route: Routes): String? {
+        var result: String? = null
+        composeRule.runOnUiThread {
+            coordinates[route]?.takeIf { it.isAttached }?.let { result = "${it.boundsInRoot()} @ ${it.positionInRoot()}" }
+        }
+        return result
+    }
+
+    /** 전환이 끝날 때까지 프레임마다 도착 화면이 [full]과 다르게 보인 순간을 모은다 */
+    private fun collectBrokenFrames(route: Routes, full: String): List<String> {
+        val broken = mutableListOf<String>()
+        var seen = 0
+        repeat(FRAMES) { frame ->
+            composeRule.mainClock.advanceTimeByFrame()
+            visible(route)?.let {
+                seen++
+                if (it != full) broken += "frame $frame: $it"
+            }
+        }
+        assertTrue("도착 화면이 배치되지 않음: $route", seen > 0)
+        return broken
+    }
+
+    /**
+     * 증상이 생기던 시점: 내 화분으로 가는 전환이 끝나 내 화분이 다시 구성된 직후, NavHost가 전환 완료를 처리하기 전에 홈으로 이동.
+     * 이때 내 화분이 visibleEntries에서 먼저 빠지면 NavHost가 크기 변화 효과(기본 SizeTransform)를 붙여 빈 화면(크기 0)에서 커진다
+     * (navigation-compose 2.9.8, animation 1.11.2). 몇 번째 구성인지는 라이브러리 내부 동작이라 앞의 몇 번을 모두 시도한다.
+     */
+    @Test
+    fun returnToHome_justAsTransitionEnds_isNotClipped() {
+        setNavHost()
+        val full = visible(Routes.HomeMain)!!
+        val failures = mutableListOf<String>()
+        var returnedAfterRecomposition = false
+
+        for (nth in 1..3) {
+            var count = 0
+            var returned = false
+            onPotListComposed = {
+                if (++count == nth) {
+                    returned = true
+                    navigateTab(Routes.HomeMain)
+                }
+            }
+            switchTab(Routes.PotList)
+            val broken = collectBrokenFrames(Routes.HomeMain, full)
+            if (broken.isNotEmpty()) failures += "return at composition $nth: ${broken.size} broken, first 5 ${broken.take(5)}"
+            if (nth > 1 && returned) returnedAfterRecomposition = true
+            onPotListComposed = null
+            switchTab(Routes.HomeMain)
+            composeRule.mainClock.advanceTimeBy(1_000)
+        }
+
+        assertTrue("전환이 끝나는 시점의 이동이 한 번도 일어나지 않음", returnedAfterRecomposition)
+        assertEquals("", failures.joinToString("\n"))
+    }
+
+    @Test
+    fun quickReturnToHome_isNotClipped() {
+        setNavHost()
+        val full = visible(Routes.HomeMain)!!
+        val failures = mutableListOf<String>()
+
+        // 첫 전환이 진행 중인 여러 시점에서 홈으로 돌아온다
+        for (framesBeforeReturn in 0..14) {
+            switchTab(Routes.PotList)
+            repeat(framesBeforeReturn) { composeRule.mainClock.advanceTimeByFrame() }
+            switchTab(Routes.HomeMain)
+            val broken = collectBrokenFrames(Routes.HomeMain, full)
+            if (broken.isNotEmpty()) failures += "return after $framesBeforeReturn frames: ${broken.size} broken, first 5 ${broken.take(5)}"
+        }
+
+        assertEquals("", failures.joinToString("\n"))
+    }
+
+    @Test
+    fun quickSwitchAcrossTabs_isNotClipped() {
+        setNavHost()
+        val full = visible(Routes.HomeMain)!!
+        val tabs = listOf(Routes.PotList, Routes.CommunityList, Routes.Report, Routes.Mypage, Routes.HomeMain)
+        val failures = mutableListOf<String>()
+
+        for (framesBetween in 0..14) {
+            tabs.forEach { tab ->
+                switchTab(tab)
+                repeat(framesBetween) {
+                    composeRule.mainClock.advanceTimeByFrame()
+                    visible(tab)?.let { if (it != full) failures += "between $framesBetween, $tab: $it" }
+                }
+            }
+            val broken = collectBrokenFrames(Routes.HomeMain, full)
+            if (broken.isNotEmpty()) failures += "between $framesBetween, end: ${broken.size} broken, first 5 ${broken.take(5)}"
+        }
+
+        assertEquals("", failures.joinToString("\n"))
+    }
+
+    private companion object {
+        const val FRAMES = 60
+    }
+}
