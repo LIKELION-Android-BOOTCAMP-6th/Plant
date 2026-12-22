@@ -93,9 +93,9 @@ class ConfirmDialogButtonTextTest {
         assertCenteredAndNotClipped("취소")
     }
 
-    /** 여백을 줄여도 두 줄이 되는 긴 문구 — 줄마다 가운데 정렬 */
+    /** 여백을 줄여도 폭 360dp에서 여러 줄이 되는 긴 문구 — 줄마다 가운데 정렬 */
     @Test
-    fun twoLineConfirmText_isCenteredAndNotClipped() {
+    fun multiLineConfirmText_isCenteredAndNotClipped() {
         val text = "알림 설정 화면으로 이동하기"
         showDialog(text)
         assertCenteredAndNotClipped(text)
