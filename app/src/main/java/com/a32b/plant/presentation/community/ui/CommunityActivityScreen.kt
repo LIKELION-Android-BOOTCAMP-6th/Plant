@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -50,6 +49,7 @@ import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.core.component.TagGroup
 import com.a32b.plant.presentation.core.extension.showToast
@@ -116,8 +116,8 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        // 아래 덮개는 터치만 막으므로, 삭제 중에는 TalkBack이 덮개 아래 버튼·태그·목록을 실행하지 못하게 비운다 (#753)
-                        .then(if (uiState.isDeleting) Modifier.clearAndSetSemantics { } else Modifier)
+                        // 삭제 중에는 TalkBack이 덮개 아래 버튼·태그·목록을 실행하지 못하게 비운다 (#753)
+                        .hideFromAccessibilityWhileLoading(uiState.isDeleting)
                 ) {
                     BackTopBar(
                         title = "내 활동",

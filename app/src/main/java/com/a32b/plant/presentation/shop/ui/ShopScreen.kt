@@ -67,6 +67,7 @@ import com.a32b.plant.presentation.core.component.LimitedEditionRibbon
 import com.a32b.plant.presentation.core.component.FitOneLineText
 import com.a32b.plant.presentation.core.component.LimitedSaleEndText
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.component.rememberOneLineTextHeight
 import com.a32b.plant.presentation.core.component.PotGrowthImage
 import com.a32b.plant.presentation.core.extension.resId
@@ -136,6 +137,7 @@ fun ShopScreen(navController: NavController, viewModel: ShopViewModel = hiltView
                     // 태블릿처럼 넓은 화면에서 칸이 과하게 늘어나지 않게 (홈과 같은 480dp)
                     .widthIn(max = 480.dp)
                     .fillMaxWidth()
+                    .hideFromAccessibilityWhileLoading(uiState.isClaimingGold)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {

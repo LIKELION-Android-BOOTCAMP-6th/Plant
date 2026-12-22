@@ -6,6 +6,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -51,7 +54,10 @@ class AttendanceDismissButtonTextTest {
 
         // 요청 중
         composeRule.runOnIdle { uiState = uiState.copy(isChecking = true) }
-        composeRule.onNodeWithText("취소").assertIsNotEnabled().performClick()
+        // 요청 중에는 버튼이 접근성 트리에서 빠지므로(#767) 병합 전 트리에서 찾는다
+        composeRule.onNode(hasClickAction() and hasAnyDescendant(hasText("취소")), useUnmergedTree = true)
+            .assertIsNotEnabled()
+            .performClick()
         composeRule.runOnIdle { assertEquals(listOf("창 닫기"), calls) }
 
         // 출석 완료

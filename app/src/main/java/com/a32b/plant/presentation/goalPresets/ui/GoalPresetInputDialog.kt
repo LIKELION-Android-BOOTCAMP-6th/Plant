@@ -31,6 +31,7 @@ import com.a32b.plant.domain.util.GoalPresetRule
 import com.a32b.plant.presentation.core.component.GoalDialogButton
 import com.a32b.plant.presentation.core.component.GoalTextField
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.theme.PlantTheme
 
 private val DialogShape = RoundedCornerShape(21.dp)
@@ -61,6 +62,7 @@ fun GoalPresetInputDialog(
                 colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .hideFromAccessibilityWhileLoading(isSaving)
                     .pointerInput(Unit) { detectTapGestures(onTap = { focusManager.clearFocus() }) }
             ) {
                 Column(

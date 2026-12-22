@@ -49,6 +49,7 @@ import com.a32b.plant.presentation.auth.viewmodel.SignInViewModel
 import com.a32b.plant.presentation.auth.viewmodel.SignUpConsent
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.core.extension.openUrl
 import com.a32b.plant.presentation.core.extension.showToast
@@ -410,7 +411,9 @@ private fun SignInCard(
             ) {
                 GoogleSignInButton(
                     onClick = onGoogleSignInClick,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .hideFromAccessibilityWhileLoading(isLoading)
                 )
 
                 // 로그인 진행 중: 버튼 위 로딩 + 터치 차단 (중복 탭은 tryStartGoogleSignIn 가드로도 방지)

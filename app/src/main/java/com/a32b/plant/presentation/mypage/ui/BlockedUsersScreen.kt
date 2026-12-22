@@ -32,6 +32,7 @@ import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.mypage.viewmodel.BlockedUsersEvent
@@ -85,7 +86,12 @@ fun BlockedUsersScreen(
         ) {
             LoadableScreen(viewModel) {
                 if (uiState.users.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hideFromAccessibilityWhileLoading(uiState.isLoading),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
                             text = "차단한 사용자가 없어요",
                             style = MaterialTheme.typography.bodyMedium,
@@ -94,7 +100,9 @@ fun BlockedUsersScreen(
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hideFromAccessibilityWhileLoading(uiState.isLoading),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
