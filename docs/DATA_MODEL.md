@@ -99,6 +99,7 @@ activities
     └── createAt: Timestamp
 ```
 - 게시글이 지워지면 그 글을 가리키는(`targetId`) activity는 다른 사용자의 댓글·좋아요·북마크까지 트리거(functions `onPostDeleted`)가 모두 지운다 (#980). 앱은 작성자 본인의 게시물·댓글 activity만 바로 지운다 (남의 activity는 보안 규칙상 게시글이 지워진 뒤 지울 수 없음)
+- 게시글·댓글이 숨겨지면 함수가 `title`·`comment`를 숨김 문구로 바꾸고, 숨김을 풀면 원래 내용으로 되돌린다 (#635)
  
 ### posts
 ```
@@ -137,6 +138,21 @@ posts
 ```
 - `author`·`user`의 `nickname`·`profileImg`는 쓸 때의 `users` 값을 복사한 것이다. 프로필을 바꾸면 트리거(functions `syncProfileOnUserUpdate`)가 예전 글·댓글과 `studying/{uid}`의 사본을 지금 `users` 값으로 맞춘다 (#670). 글·댓글은 앱이 다시 불러올 때 바뀐 값이 보인다. 공부 화면의 공부 중 카드는 실시간 구독이라 다시 불러오지 않아도 바뀐다
 - 차단 목록(`users/{uid}/blocks`)의 `nickname`·`profileImg`는 차단 시점 값이라 바뀌지 않는다
+- 게시글·댓글에는 `reportCount: Int`(기각하지 않은 신고 수)와 `isHidden: Boolean`이 있다. 숨긴 글은 공개 문서의 내용이 비어 있고 원래 내용은 `moderation`에 있다 (#635)
+
+### moderation
+```
+moderation
+└── {postId}                       ← 숨긴 게시글의 원래 내용. 숨긴 댓글만 있으면 이 문서는 없다
+    ├── original: Map              ← title, content, studyLogs
+    ├── authorId: String           ← 작성자 uid. 이 사용자만 읽을 수 있다
+    ├── hiddenBy: String           ← "reports"(신고 누적) | "operator"(운영진)
+    ├── hiddenAt: Timestamp
+    │
+    └── hiddenComments
+        └── {commentId}            ← 숨긴 댓글. 필드는 같고 original에는 content만 있다
+```
+- 함수만 쓴다. 처리 방법과 운영 방법은 `docs/MODERATION.md` (#635)
  
 ### studying
 ```

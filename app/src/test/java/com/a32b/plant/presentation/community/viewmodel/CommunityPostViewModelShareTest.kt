@@ -29,6 +29,7 @@ import com.a32b.plant.fake.RecordingPostUpdateNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -447,6 +448,30 @@ class CommunityPostViewModelShareTest {
         viewModel.savePost()
         advanceUntilIdle()
         assertEquals(listOf("고친 제목"), communityRepository.updatedPostTitles)
+    }
+
+    @Test
+    fun `숨겨진 글은 수정 화면을 열지 않고 안내 뒤 돌아간다`() = runShareTest {
+        val post = Post.createOriginal(
+            author = PostAuthor("me", "나", "1"), title = "", content = "",
+            tag = TagCategory.of("category_language")
+        ).copy(postId = "p1")
+        // 운영진 숨김 / 신고 5건이지만 함수가 아직 처리하기 전
+        listOf(post.copy(isHidden = true), post.copy(reportCount = 5)).forEach { hidden ->
+            events.clear()
+            communityRepository.postDetailResult = Result.Success(hidden)
+            val viewModel = create("postId" to "p1")
+            // 기존 글은 Dispatchers.IO에서 읽으므로 실제 시간으로 기다린다
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { while (CommunityPostEvent.NavigateBack !in events.toList()) delay(10) }
+            }
+
+            assertEquals(
+                listOf(CommunityPostEvent.ShowToast("숨김 처리된 게시글은 수정할 수 없어요"), CommunityPostEvent.NavigateBack),
+                events.toList()
+            )
+            assertTrue("빈 폼이 보이지 않게 로딩을 유지", viewModel.isLoading.value)
+        }
     }
 
     // ---- 준비 ----

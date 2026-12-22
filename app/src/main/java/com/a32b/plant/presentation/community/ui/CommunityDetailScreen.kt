@@ -525,7 +525,7 @@ fun CommunityDetailScreen(
                                     Spacer(modifier = Modifier.weight(1f))
 
                                     if (currentPost.author.id == uiState.currentUid) {
-                                        // 블라인드된 게시글은 수정 화면에서 원래 제목/본문이 다시 보이므로 수정 진입 차단 (삭제는 허용)
+                                        // 블라인드된 게시글은 수정할 수 없다 (규칙도 거부, #635). 삭제는 허용
                                         if (!isPostBlind) {
                                             IconButton(onClick = dropUnlessStarted {
                                                 navController.navigate(Routes.CommunityPost(postId = currentPost.postId))

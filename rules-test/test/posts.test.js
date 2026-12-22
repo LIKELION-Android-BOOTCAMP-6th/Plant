@@ -324,6 +324,31 @@ describe("posts", () => {
       await assertSucceeds(deleteDoc(doc(asBob(), "posts", "post1", "comments", "c1")));
       await assertSucceeds(deleteDoc(doc(asAlice(), "posts", "post1")));
     });
+
+    it("숨긴 글·댓글을 지운 뒤 보관 문서가 남아 있는 동안은 같은 ID로 다시 만들 수 없다", async () => {
+      const post = doc(asAlice(), "posts", "post1");
+      const comment = doc(asBob(), "posts", "post1", "comments", "c1");
+      await assertSucceeds(deleteDoc(comment));
+      await assertFails(setDoc(comment, newComment(BOB)));
+      await seed(testEnv, (db) => deleteDoc(doc(hiddenComments(db), "c1")));
+      await assertSucceeds(setDoc(comment, newComment(BOB)));
+
+      await assertSucceeds(deleteDoc(post));
+      await assertFails(setDoc(post, newPost(ALICE)));
+      await seed(testEnv, (db) => deleteDoc(doc(db, "moderation", "post1")));
+      await assertSucceeds(setDoc(post, newPost(ALICE)));
+    });
+  });
+
+  it("문서 ID가 128자를 넘는 게시글·댓글은 만들 수 없다 (#635)", async () => {
+    // 너무 긴 ID는 함수가 신고를 조회하지 못해 숨길 수 없다
+    for (const [path, data] of [
+      [["posts"], newPost(ALICE)],
+      [["posts", "post1", "comments"], newComment(ALICE)],
+    ]) {
+      await assertSucceeds(setDoc(doc(asAlice(), ...path, "가".repeat(128)), data));
+      await assertFails(setDoc(doc(asAlice(), ...path, "a".repeat(129)), data));
+    }
   });
 
   describe("댓글", () => {

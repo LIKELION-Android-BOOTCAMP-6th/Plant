@@ -351,10 +351,11 @@ class CommunityDetailViewModel @Inject constructor(
                 }
                 .onFailure { e -> sendToast(e.message) }
 
-            loadMyHiddenContents()
-
             // 댓글 작성/삭제/수정, 신고, 좋아요·북마크 보정 등 상호작용 결과를 목록 화면에 즉시 반영
+            // (아래 조회를 기다리는 동안 화면을 나가도 빠지지 않게 먼저 알린다)
             if (shouldNotifyPost) _post.value?.let { notifyPostChanged(it) }
+
+            loadMyHiddenContents()
 
             _uiState.update { it.copy(isRefreshing = false) }
         }
@@ -378,7 +379,7 @@ class CommunityDetailViewModel @Inject constructor(
     }
 
     fun addComment() {
-        // 블라인드 게시글에 댓글이 달리면 원래 제목이 activity에 복사돼 '내 활동'에서 다시 보이므로 차단
+        // 블라인드 게시글에는 새 댓글을 받지 않는다
         // 입력 중에 블라인드로 바뀐 경우에도 입력한 텍스트는 지우지 않음
         if (_post.value?.isBlind == true) {
             onBlockedCommentInputClick()
@@ -573,7 +574,6 @@ class CommunityDetailViewModel @Inject constructor(
     }
 
     // 내 활동에 남길 제목 — 숨긴 글은 서버가 제목을 비우므로(#635) 빈 줄로 보이지 않게 숨김 문구를 넣는다
-    // (숨김이 풀리면 서버가 원래 제목으로 바꾼다)
     private fun Post.activityTitle(): String = if (isBlind) CommunityConstants.BLIND_TITLE_MESSAGE else title
 
     private suspend fun commitBookmark() {

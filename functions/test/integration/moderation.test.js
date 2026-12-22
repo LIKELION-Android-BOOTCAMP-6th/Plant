@@ -22,12 +22,13 @@ const STUDY_LOGS = [{title: "학습", contents: ["목표"], studyingTime: 1000}]
  * 공유 글 하나와 댓글 하나, 그 글·댓글을 가리키는 activity를 만든다.
  * @param {FirebaseFirestore.Firestore} firestore
  * @param {Object} [postFields] 게시글에 덮어쓸 값
+ * @param {string} [postId]
  * @return {Promise<Object>} 확인에 쓸 문서 참조와 ID
  */
-async function seedPost(firestore, postFields = {}) {
+async function seedPost(firestore, postFields = {}, postId = uniqueId("post")) {
   const author = uniqueId("author");
   const commenter = uniqueId("commenter");
-  const postRef = firestore.collection("posts").doc(uniqueId("post"));
+  const postRef = firestore.collection("posts").doc(postId);
   const commentRef = postRef.collection("comments").doc(uniqueId("comment"));
   const activities = firestore.collection("activities");
   const likeActivityRef = activities.doc(uniqueId("activity"));
@@ -320,13 +321,34 @@ describe("syncModeration", () => {
     const report = {targetType: "comment", targetId: "c1", status: "pending"};
     // 맨 앞 "none"은 형식은 맞지만 없는 게시글
     for (const parentPostId of [
-      "none", null, undefined, 1, "", "a/b", "__a__", "..",
+      "none", null, undefined, 1, "", "a/b", "__a__", ".", "..",
+      // 글자 수는 한도 안이지만 UTF-8로 1500바이트를 넘는다
+      "가".repeat(501),
     ]) {
       await handleReportWritten(firestore, "r", {...report, parentPostId});
     }
     await handleReportWritten(
         firestore, "r", {...report, targetType: "user", parentPostId: "p"},
     );
+    // 문서 ID로는 쓸 수 있어도 조회 값으로는 너무 길다 (1500바이트)
+    await handleReportWritten(
+        firestore, "r",
+        {...report, targetType: "post", targetId: "가".repeat(500)},
+    );
+  });
+
+  it("자동 ID와 다른 형식의 문서 ID도 신고 5건이면 숨긴다", async () => {
+    // 규칙은 게시글 ID 형식을 길이(128자)만 검사한다
+    for (const postId of ["my.post", "한글 글", "가".repeat(128)]) {
+      const seeded = await seedPost(firestore, {}, postId);
+      const report = {targetType: "post", targetId: postId, status: "pending"};
+      for (let i = 0; i < 5; i++) {
+        await firestore.collection("reports").doc(uniqueId("report"))
+            .set(report);
+      }
+      await handleReportWritten(firestore, "r", report);
+      await assertPostHidden(seeded, 5, "reports");
+    }
   });
 
   it("게시글이 있으면 보관 문서를 지우지 않는다", async () => {

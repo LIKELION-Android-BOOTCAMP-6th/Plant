@@ -148,6 +148,12 @@ class CommunityPostViewModel @Inject constructor(
                         _eventChannel.send(CommunityPostEvent.NavigateBack)
                         return@onSuccess
                     }
+                    // 상세 화면을 연 뒤에 숨겨진 글 — 서버가 내용을 비워 빈 폼이 열리고 저장도 규칙이 거부한다 (#635)
+                    if (post.isBlind) {
+                        _eventChannel.send(CommunityPostEvent.ShowToast("숨김 처리된 게시글은 수정할 수 없어요"))
+                        _eventChannel.send(CommunityPostEvent.NavigateBack)
+                        return@onSuccess
+                    }
                     if (post.isShared?:false){
                         _uiState.update { it.copy(isShared = true, postId = post.postId, title = post.title, studyLogs = post.studyLogs, selected = TagCategory.of(post.tag.id), extraContent = post.content).withDraft() }
                     }

@@ -30,9 +30,13 @@ const HIDDEN_COMMENT = "신고가 접수되어 숨김 처리된 콘텐츠예요.
 const POST_CONTENT_FIELDS = ["title", "content", "studyLogs"];
 const COMMENT_CONTENT_FIELDS = ["content"];
 
-// 문서 경로로 쓸 수 있는 ID. 규칙은 신고의 parentPostId 형식을 검사하지 않아,
-// "/"나 "__x__" 같은 값이면 조회가 오류로 끝나 24시간 재시도된다 → 미리 거른다
-const DOCUMENT_ID_PATTERN = /^(?!__.*__$)[A-Za-z0-9_-]{1,128}$/;
+// Firestore가 문서 ID로 받지 않는 값. 규칙은 신고의 parentPostId 형식을 검사하지 않아,
+// 이런 값이면 조회가 오류로 끝나 24시간 재시도된다 → 미리 거른다
+// 받을 수 있는 ID까지 거르면 그런 ID로 만든 글은 신고가 쌓여도 숨겨지지 않는다
+const INVALID_DOCUMENT_ID_PATTERN = /^$|\/|^\.\.?$|^__.*__$/s;
+// 문서 ID 한도는 1500바이트지만, 그만큼 긴 값은 targetId 조회가 오류로 끝난다
+// 규칙이 128자(UTF-8로 최대 384바이트)를 넘는 ID로는 글·댓글을 만들지 못하게 한다
+const MAX_DOCUMENT_ID_BYTES = 1000;
 
 /**
  * 신고 문서가 가리키는 대상을 돌려준다. 경로를 만들 수 없는 신고면 null.
@@ -41,7 +45,8 @@ const DOCUMENT_ID_PATTERN = /^(?!__.*__$)[A-Za-z0-9_-]{1,128}$/;
  */
 function parseReportTarget(report) {
   const isId = (value) =>
-    typeof value === "string" && DOCUMENT_ID_PATTERN.test(value);
+    typeof value === "string" && !INVALID_DOCUMENT_ID_PATTERN.test(value) &&
+    Buffer.byteLength(value) <= MAX_DOCUMENT_ID_BYTES;
   if (!isId(report.targetId)) return null;
   if (report.targetType === "post") {
     return {postId: report.targetId, commentId: null};
