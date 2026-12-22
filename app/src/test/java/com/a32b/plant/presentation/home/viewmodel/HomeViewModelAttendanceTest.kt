@@ -1,6 +1,5 @@
 package com.a32b.plant.presentation.home.viewmodel
 
-import android.content.ContextWrapper
 import com.a32b.plant.core.util.KST_ZONE_ID
 import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.domain.error.AppError
@@ -27,7 +26,7 @@ import com.a32b.plant.fake.FakeDeviceClock
 import com.a32b.plant.fake.FakePotRepository
 import com.a32b.plant.fake.FakeStudyingRepository
 import com.a32b.plant.fake.FakeUserRepository
-import com.a32b.plant.presentation.studying.service.StudyingTimerServiceController
+import com.a32b.plant.fake.createStudySessionController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -113,8 +112,7 @@ class HomeViewModelAttendanceTest {
             }, ensureUser),
             checkLevelUpConditionUseCase = CheckLevelUpConditionUseCase(),
             levelUpPotUseCase = LevelUpPotUseCase(pots, ensureUser),
-            // 이 테스트에서는 onHomeResumed를 부르지 않으므로 Context는 쓰이지 않는다
-            studyingTimerServiceController = StudyingTimerServiceController(ContextWrapper(null)),
+            studySessionController = createStudySessionController(scope = backgroundScope),
             networkMonitor = object : NetworkMonitor {
                 override fun isOnline() = isOnline
                 override fun observeIsOnline() = flowOf(isOnline)

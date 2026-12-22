@@ -100,7 +100,9 @@ import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.home.viewmodel.HomeEvent
 import com.a32b.plant.presentation.home.viewmodel.HomeViewModel
+import com.a32b.plant.presentation.home.viewmodel.OngoingStudyUiState
 import com.a32b.plant.presentation.home.viewmodel.ZERO_STUDY_TIME
+import com.a32b.plant.presentation.studying.session.toStudyingRoute
 import com.a32b.plant.presentation.theme.PlantTheme
 
 import com.a32b.plant.core.util.TimeFormatter
@@ -144,6 +146,7 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsState()
     val todayStudyTime by viewModel.todayStudyTime.collectAsState()
     val unseenStudyReward by viewModel.unseenStudyReward.collectAsState()
+    val ongoingStudy by viewModel.ongoingStudy.collectAsState()
 
     val hasNoPot = displayPot.id.isEmpty() || displayPot == Pot.EMPTY
     val potCarouselState = rememberPotCarouselState(displayPot.id)
@@ -211,13 +214,23 @@ fun HomeScreen(
     LoadableScreen(viewModel) {
         Scaffold(
             topBar = {
-                HomeTopBar(
-                    userName = userName,
-                    isAttendanceCompleted = attendanceUiState.isAttendanceCompleted,
-                    // 상점 (#890): 화면 이동 버튼이라 연타·나가는 전환 중 클릭을 무시한다 (#672)
-                    onShopClick = dropUnlessStarted { navController.navigate(Routes.Shop) },
-                    onAttendanceClick = viewModel::openAttendanceDialog
-                )
+                Column {
+                    HomeTopBar(
+                        userName = userName,
+                        isAttendanceCompleted = attendanceUiState.isAttendanceCompleted,
+                        // 상점 (#890): 화면 이동 버튼이라 연타·나가는 전환 중 클릭을 무시한다 (#672)
+                        onShopClick = dropUnlessStarted { navController.navigate(Routes.Shop) },
+                        onAttendanceClick = viewModel::openAttendanceDialog
+                    )
+                    ongoingStudy?.let { study ->
+                        OngoingStudyBanner(
+                            study = study,
+                            onClick = dropUnlessStarted {
+                                viewModel.findOngoingSession()?.let { navController.navigate(it.toStudyingRoute()) }
+                            }
+                        )
+                    }
+                }
             },
             containerColor = MaterialTheme.colorScheme.background
         ) { paddingValues ->
@@ -259,7 +272,12 @@ fun HomeScreen(
                         onSelectPot = viewModel::confirmPotChange,
                         // 화면 이동은 이 화면이 STARTED 이상일 때만 — 이동하면 이 화면은 바로 CREATED가 되어, 연타·나가는 전환 중 클릭으로 화면이 두 번 쌓이지 않는다 (#672)
                         onStartClick = dropUnlessStarted {
-                            if (!hasNoPot) {
+                            val ongoing = viewModel.findOngoingSession()
+                            if (ongoing != null) {
+                                // 학습은 한 번에 하나만 — 다른 화분을 골라 두었어도 진행 중인 학습으로 보낸다 (#883)
+                                if (ongoing.potId != displayPot.id) context.showToast("진행 중인 학습으로 이동해요.")
+                                navController.navigate(ongoing.toStudyingRoute())
+                            } else if (!hasNoPot) {
                                 navController.navigate(
                                     Routes.Studying(
                                         potId = displayPot.id.ifEmpty { "default_pot" },
@@ -377,6 +395,41 @@ private fun AttendanceReward.announceText(): String = when (this) {
 private fun AttendanceReward.iconRes(): Int = when (this) {
     is AttendanceReward.Coin -> R.drawable.ic_coin
     is AttendanceReward.ItemReward -> type.resId
+}
+
+/** 진행 중인 학습 안내 — 누르면 학습 화면으로 돌아간다 (#883) */
+@Composable
+internal fun OngoingStudyBanner(study: OngoingStudyUiState, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondary,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = if (study.isPaused) "${study.title} 일시정지 중" else "${study.title} 공부 중",
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(text = study.timeText, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            Text(
+                text = "돌아가기",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                maxLines = 1
+            )
+        }
+    }
 }
 
 @Composable

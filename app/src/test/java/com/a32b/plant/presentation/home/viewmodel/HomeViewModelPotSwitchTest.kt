@@ -1,6 +1,5 @@
 package com.a32b.plant.presentation.home.viewmodel
 
-import android.content.ContextWrapper
 import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.Pot
@@ -24,7 +23,7 @@ import com.a32b.plant.fake.FakeDeviceClock
 import com.a32b.plant.fake.FakePotRepository
 import com.a32b.plant.fake.FakeStudyingRepository
 import com.a32b.plant.fake.FakeUserRepository
-import com.a32b.plant.presentation.studying.service.StudyingTimerServiceController
+import com.a32b.plant.fake.createStudySessionController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,7 +97,7 @@ class HomeViewModelPotSwitchTest {
             }, ensureUser),
             checkLevelUpConditionUseCase = CheckLevelUpConditionUseCase(),
             levelUpPotUseCase = LevelUpPotUseCase(potRepo, ensureUser),
-            studyingTimerServiceController = StudyingTimerServiceController(ContextWrapper(null)),
+            studySessionController = createStudySessionController(scope = backgroundScope),
             networkMonitor = object : NetworkMonitor {
                 override fun isOnline() = true
                 override fun observeIsOnline() = flowOf(true)

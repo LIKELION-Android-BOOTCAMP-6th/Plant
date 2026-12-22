@@ -11,6 +11,7 @@ import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.fake.FakeAuthRepository
 import com.a32b.plant.fake.FakeStudyingRepository
 import com.a32b.plant.fake.FakeUserRepository
+import com.a32b.plant.fake.createStudySessionController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -223,7 +224,8 @@ class DeleteAccountViewModelTest {
                 userRepository = users,
                 studyingRepository = FakeStudyingRepository(),
                 ensureCurrentUserUseCase = EnsureCurrentUserUseCase(users, notifier)
-            )
+            ),
+            studySessionController = createStudySessionController(users = users, auth = auth)
         )
     }
 

@@ -13,6 +13,7 @@ import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.domain.util.NicknameRule
 import com.a32b.plant.fake.FakeAuthRepository
 import com.a32b.plant.fake.FakeUserRepository
+import com.a32b.plant.fake.createStudySessionController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -322,7 +323,8 @@ class MyPageViewModelTest {
             signOutUseCase = SignOutUseCase(auth, users),
             userRepository = users,
             updateProfileUseCase = UpdateProfileUseCase(users, EnsureCurrentUserUseCase(users, notifier)),
-            observeDarkModeUseCase = ObserveDarkModeUseCase(users)
+            observeDarkModeUseCase = ObserveDarkModeUseCase(users),
+            studySessionController = createStudySessionController(users = users, auth = auth)
         )
     }
 

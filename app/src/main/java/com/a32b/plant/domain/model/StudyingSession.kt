@@ -1,5 +1,6 @@
 package com.a32b.plant.domain.model
 
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.type.StudyingSessionStatus
 import java.util.UUID
 
@@ -17,8 +18,15 @@ data class StudyingSession(
     // 이전 버전 백업에는 값이 없어 빈 문자열 (복구 시 새로 만들어 백업에 먼저 저장)
     val sessionId: String,
     // 학습 목표별 완료 체크 상태 (log와 같은 순서). 이전 버전 백업에는 값이 없어 빈 목록
-    val completed: List<Boolean>
+    val completed: List<Boolean>,
+    // 알림에서 학습 화면을 다시 열고 "공부 중" 표시를 등록할 때 쓰는 화분 정보 (#883). 이전 버전 백업에는 값이 없어 빈 문자열
+    val tagId: String = "",
+    val level: String = "",
+    val potType: String = PotType.DEFAULT_ID
 ) {
+    /** 학습 화면을 열 때 필요한 화분 정보가 있는지 — 이전 버전 백업이면 false */
+    fun canOpen(): Boolean = potId.isNotBlank() && level.isNotBlank()
+
     /**
      * 홈 복구 창에서 처리해야 할 백업인지 — 해당 유저의 백업이고 쌓인 시간이 있을 때만 복구 대상 (0초는 남길 기록이 없음)
      * 홈 복구 창(GetRecoverySessionUseCase)과 학습 화면 진입 시 종료 세션 차단이 같은 기준을 쓰도록 모델에 둠

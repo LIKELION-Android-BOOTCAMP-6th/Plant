@@ -17,7 +17,7 @@
 | 의존성 추가·버전 변경 (네이티브 라이브러리 `.so`가 새로 들어오거나 바뀔 수 있음), AGP 버전 변경 (번들 설정이 바뀔 수 있음) | 5절 "16KB 페이지 크기 지원"의 "다시 확인할 때" 절차대로 다시 확인 (#611) |
 | 탈퇴 처리(`functions/accountDeletion.js`의 `deleteUserData`), 계정 삭제 안내 1절이 인용하는 탈퇴 경로 문구(`BottomBar.kt` "마이페이지", `MypageScreen.kt` "계정 관리", `AccountManageScreen.kt` 회원탈퇴·확인 창 문구·버튼, `DeleteAccountViewModel.kt` 완료 안내) | 계정 삭제 안내(`docs/legal/account-deletion.md`), 처리방침 3절, 이 문서 3절 |
 | `StudyingTimerService`의 서비스 유형·서브타입, 서비스 동작(`onStartCommand`, `START_NOT_STICKY`, 알림 갱신·주기 저장 간격) | `AndroidManifest.xml`, 이 문서 1절 (1절 "녹화 기록"의 영상을 다시 찍을지 포함) |
-| 학습 타이머 서비스를 시작·중지하는 곳(`StudyingViewModel`의 `sendServiceIntent` 호출, `StudyingTimerServiceController.stop()` 호출, 알림을 눌렀을 때 여는 화면) | 이 문서 1절 실제 동작 표와 영어 설명, 1절 "녹화 기록"의 영상을 다시 찍을지 |
+| 학습 타이머 서비스를 시작·중지하는 곳(`StudySessionController`가 부르는 `StudyingTimerLauncher`, 알림의 일시정지·재생 버튼, 알림을 눌렀을 때 여는 화면) | 이 문서 1절 실제 동작 표와 영어 설명, 1절 "녹화 기록"의 영상을 다시 찍을지 |
 
 ## 1. 포그라운드 서비스 권한
 
@@ -27,20 +27,21 @@
 - 서비스: `StudyingTimerService`, `foregroundServiceType="specialUse"`
 - 서브타입(`PROPERTY_SPECIAL_USE_FGS_SUBTYPE`): "User-initiated study stopwatch that keeps counting elapsed time and shows it in an ongoing notification while the timer is running"
 
-### 실제 동작 (코드, `StudyingTimerService.kt`·`StudyingViewModel.kt`)
+### 실제 동작 (코드, `StudySessionController.kt`·`StudyingTimerService.kt`·`StudyingNotifications.kt`)
 
-서비스를 시작·중지하는 곳을 앱 전체에서 검색해 나열했다 (`ACTION_START`·`ACTION_PAUSE`·`ACTION_STOP`·`stopService`·`StudyingTimerServiceController.stop()`). 디버그 빌드 전용 경로는 따로 표시했다.
+서비스를 시작·중지하는 곳을 앱 전체에서 검색해 나열했다 (`ACTION_START`·`ACTION_PAUSE`·`ACTION_RESUME`·`ACTION_SYNC`·`stopService`). 화면 버튼과 알림 버튼은 모두 `StudySessionController`를 거친다 (#883). 디버그 빌드 전용 경로는 따로 표시했다.
 
 | 동작 | 코드 |
 |------|------|
-| 시작: 세션을 시작할 때 목표 입력 창을 닫으면("완료", 또는 "닫기" — 작성한 글이 있으면 "버리기"까지), 일시정지 뒤 "학습하기"를 누를 때, 공부 중에 연 종료 확인 창을 종료하지 않고 닫을 때, 학습 화면에 들어갈 때 같은 화분의 공부 중 백업이 남아 있을 때(일시정지 상태가 아니던 세션). 마지막 경우는 주로 시스템이 백그라운드에서 앱 프로세스를 끝낸 뒤 앱으로 돌아와 학습 화면이 복원될 때다. 앱을 새로 시작하면 보통은 홈의 복구 창이 먼저 떠서 이어서 공부하지 않지만, 쌓인 시간이 0인 백업은 복구 창 대상이 아니라(`isRecoverableBy`: `time > 0L`, 밀리초) 학습 화면에 들어가면 바로 이어짐(목표도 없는 0 백업은 목표 입력 창만 다시 띄움) | `startStopwatch()` → `ACTION_START` → `startForeground(...)` (목표 입력 창 닫기: `onStudyingStatusChange(restore)`, 종료 확인 창 닫기: `onStudyingStatusChange(true)`, 복원: `restoreFromLocalBackup`) |
-| 디버그 빌드 전용: 공부 중 "+1h" 버튼은 서비스에 늘어난 시간을 다시 보냄 | `addDebugTime()` → `ACTION_START` (develop 기준 `BuildConfig.DEBUG`일 때만 버튼 표시, #590) |
-| 실행 중 알림의 경과 시간을 1초마다 갱신 | `ms - lastNotificationMs >= 1_000L`일 때 `updateNotification(ms)` |
-| 실행 중 30초마다 기기에 학습 시간 백업 (강제 종료 뒤 복원용) | `ms - lastSaveMs >= LOCAL_BACKUP_INTERVAL_MS`(`30_000L`)일 때 `saveTime(ms)` |
-| 알림을 누르면 앱이 열림. 학습 화면이 남아 있으면 학습 화면으로 돌아오고, 최근 앱에서 밀어서 닫은 뒤라면 로그인 상태일 때 홈이 열려 아래 "홈 화면이 보일 때마다" 줄처럼 서비스가 정리되고 복구 창이 뜸 (세션 만료면 로그인 화면, 업데이트가 필요하면 업데이트 안내가 열리고 같은 줄의 다른 경로로 서비스가 정리됨. 자동 로그인 결과가 로그인 안 됨·실패면 로그인 화면이 열리지만 `SplashViewModel`이 `startSignIn()`만 불러 서비스·알림이 남고, 로그인해 홈이 보일 때 정리됨. 로그인하지 않고 나가면 계속 남음) | `setContentIntent(contentIntent)` (`MainActivity`를 `FLAG_ACTIVITY_SINGLE_TOP or FLAG_ACTIVITY_NEW_TASK`로 엶) |
-| 일시정지(일시정지 버튼, 공부 중에 종료 확인 창 열기: "학습종료" 버튼·뒤로 가기) → 서비스와 알림 종료 | `stopStopwatch()` → `ACTION_PAUSE` → `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(startId)` |
-| 학습 종료, 시작한 지 7일이 지난 세션(`stopIfSessionTooOld`), 오류 창 확인(`onErrorConfirmClicked`) → 서비스와 알림 종료 | `ACTION_STOP` → `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf()` |
-| 세션 만료, 업데이트 필요 화면, 홈 화면이 보일 때마다(처음 들어올 때 포함) → 남아 있는 서비스 정리. 예: 공부 중 최근 앱에서 밀어서 닫으면 프로세스·서비스·알림은 남고 화면만 사라지며, 그 뒤 알림을 누르면 홈이 열려 서비스·알림이 정리되고 복구 창("이전 학습 기록 발견")이 뜸. 복구 창의 시간은 마지막으로 백업한 시간이라 직전 알림 시간보다 짧을 수 있음 (이 경우 마지막 백업은 학습 화면이 가려질 때 `onScreenStopped`가 쓴 값이거나 그 뒤 서비스의 주기 저장 값) (2026-11-25 SM-N986N Android 13, develop `4d24fa5c` debug 빌드로 확인. 다른 기기·OS는 미확인) | `StudyingTimerServiceController.stop()` → `stopService(...)` (`MainActivity`, `HomeViewModel.onHomeResumed`) |
+| 시작: 세션을 시작할 때 목표 입력 창을 닫으면("완료", 또는 "닫기" — 작성한 글이 있으면 "버리기"까지), 일시정지 뒤 "학습하기"를 누를 때, 공부 중에 연 종료 확인 창을 종료하지 않고 닫을 때, 학습 화면에 들어갈 때 같은 화분의 공부 중 백업이 남아 있을 때(일시정지 상태가 아니던 세션). 마지막 경우는 주로 시스템이 백그라운드에서 앱 프로세스를 끝낸 뒤 앱으로 돌아와 학습 화면이 복원될 때다. 앱을 새로 시작하면 보통은 홈의 복구 창이 먼저 떠서 이어서 공부하지 않지만, 쌓인 시간이 0인 백업은 복구 창 대상이 아니라(`isRecoverableBy`: `time > 0L`, 밀리초) 학습 화면에 들어가면 바로 이어짐(목표도 없는 0 백업은 목표 입력 창만 다시 띄움) | `StudyingViewModel.startStopwatch()` → `StudySessionController.start()` → `ACTION_START` → `startForeground(...)` (목표 입력 창 닫기: `onStudyingStatusChange(restore)`, 종료 확인 창 닫기: `onStudyingStatusChange(true)`, 복원: `openSession`) |
+| 시작: 일시정지 알림의 재생 버튼을 누를 때. 앱 프로세스가 정리된 뒤 눌러도 기기 백업으로 이어짐. 이어갈 세션이 없으면(백업 없음, 다른 계정, 종료한 세션, 7일·24시간 초과) 서비스가 바로 멈추고 알림도 사라짐 | `PendingIntent.getForegroundService` → `ACTION_RESUME` → `startForeground(...)` → `resumeFromNotification()` |
+| 디버그 빌드 전용: 공부 중 "+1h" 버튼은 세션 시간만 늘리고 서비스에 요청을 보내지 않음 | `addDebugTime()` (`BuildConfig.DEBUG`일 때만 버튼 표시, #590) |
+| 실행 중 알림의 경과 시간을 초가 바뀔 때마다 갱신 | `StudyingTimerService.startTimer()` → `updateRunning(time)` |
+| 실행 중 30초마다, 그리고 최근 앱에서 밀어서 닫을 때 기기에 학습 시간 백업 (강제 종료 뒤 복원용) | `StudySessionController.tick()` → `LOCAL_BACKUP_INTERVAL_MS`(`30_000L`)마다 `saveTime()`, `onTaskRemoved` → `saveBackup()` |
+| 알림을 누르면 앱이 열리고 진행 중인 학습 화면으로 감. 최근 앱에서 밀어서 닫은 뒤라면 자동 로그인을 거쳐 학습 화면이 열림 (로그인이 안 되어 있거나 세션 만료면 로그인 화면, 업데이트가 필요하면 업데이트 안내) | `setContentIntent(...)` (`MainActivity`를 `ACTION_OPEN_STUDYING`, `FLAG_ACTIVITY_SINGLE_TOP or FLAG_ACTIVITY_NEW_TASK`로 엶) → `requestOpen()` |
+| 일시정지(화면의 일시정지 버튼, 도는 중 알림의 일시정지 버튼, 공부 중에 종료 확인 창 열기: "학습종료" 버튼·뒤로 가기) → 서비스와 도는 중 알림 종료. 대신 재생 버튼이 있는 일반 알림("학습 일시정지")을 남김: 밀어서 지울 수 있고 30분 뒤 사라짐 | `pause()` → `showPaused(...)`(`setTimeoutAfter`) + `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(startId)` |
+| 학습 종료, 시작한 지 7일이 지난 세션(`stopIfTooOld`), 24시간 도달(버튼 없는 안내 알림을 띄움), 오류 창 확인(`onErrorConfirmClicked`) → 서비스와 알림 종료 | `ACTION_SYNC` → `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(startId)` |
+| 로그아웃, 탈퇴, 세션 만료, 업데이트 필요 화면 → 서비스와 알림 종료. 홈 화면이 보일 때는 도는 타이머를 끄지 않고, 복구 창 대신 진행 중인 학습으로 돌아가는 배너를 보여 줌 (#883) | `StudySessionController.close()`·`closeKeepingBackup()` (`MainActivity`, `MyPageViewModel`, `DeleteAccountViewModel`, 현재 유저 관찰), 홈은 `onHomeShown()` |
 | 시스템이 서비스를 끝내도 다시 시작하지 않음 | `START_NOT_STICKY` |
 
 ### 콘솔 설명 초안 (영어)
@@ -55,12 +56,13 @@ Plant is a study app where users grow a virtual plant with the time they spend s
 ### 영상
 
 - 준비: Android 13 이상은 학습 화면에 처음 들어갈 때 알림 권한을 묻는다(`StudyingScreen`의 `POST_NOTIFICATIONS` 요청). 허용해야 알림이 보이므로, 녹화 전에 허용해 두거나 영상에서 허용하는 장면을 넣는다
-- 순서: 학습 화면에 들어가 목표 입력 창에서 "완료" → 타이머 시작 → 홈 버튼으로 앱 나가기 → 알림창에서 시간이 올라가는 것 보여 주기 → 알림 눌러 복귀 → "일시정지"를 누르면 알림이 사라지는 것 보여 주기 → "학습하기"로 다시 시작 → 종료. 녹화 중 최근 앱에서 Plant를 밀어서 닫지 않는다 (밀어서 닫은 뒤 알림을 누르면 학습 화면이 아니라 홈이 열림, 1절 실제 동작 표)
+- 순서: 학습 화면에 들어가 목표 입력 창에서 "완료" → 타이머 시작 → 홈 버튼으로 앱 나가기 → 알림창에서 시간이 올라가는 것 보여 주기 → 알림 눌러 복귀 → "일시정지"를 누르면 시간이 멈추고 알림이 "학습 일시정지"로 바뀌는 것 보여 주기 → 알림의 재생 버튼이나 "학습하기"로 다시 시작 → 종료
 - 링크: YouTube "일부 공개" 등 로그인 없이 볼 수 있는 링크 (2026-11-27 YouTube `watch?v=` 형식 주소로 콘솔에 저장됨. 심사에서 받아들여지는지는 심사 결과로 확인. 2026-12-01 이 링크가 들어간 제출이 거절 없이 "출시됨"으로 게시됨, 5절 "검토 결과")
 - 녹화 빌드: release 빌드로 찍는다 (debug 빌드는 학습 화면에 "+1h [DEBUG]" 버튼이 보임). 영상은 앱 동작이 선언과 같은지 보여 주는 용도라, 영상에 나온 동작과 화면 문구가 심사에 올릴 버전과 같으면 된다 (다시 찍는 기준과 비교할 경로는 아래 "녹화 기록"). 가장 확실한 건 올릴 AAB와 같은 커밋으로 만든 빌드. 단 운영 App Check 강제(함수 2026-12-14, Firestore 2026-12-18) 뒤로는 Play에서 설치하지 않은 로컬 release 설치본의 함수·Firestore 요청이 거부될 것으로 보인다 (확인하지 않음, [APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 이런 설치본으로 찍을 때는 먼저 화면에 운영 데이터가 뜨는지 본다
 
 #### 녹화 기록 (2026-11-27)
 
+- **다시 찍어야 함**: #883으로 알림에 일시정지·재생 버튼이 생기고 일시정지 뒤에도 일반 알림이 남아, 아래 영상과 동작이 다르다. #883이 들어간 버전을 올리기 전에 다시 찍는다. 서비스 유형·서브타입 선언과 위 영어 설명은 그대로 맞다 (서비스는 여전히 타이머가 도는 동안만 떠 있음. "the study screen if it is still open"은 이제 닫혀 있어도 열리므로, 설명을 다시 낼 때 괄호를 빼도 된다)
 - 빌드: develop `4f3d5f28`의 `assembleRelease` (업로드 키 서명, versionName 1.0.0). 이 커밋 이후 영상에 나온 동작이나 화면 문구(아래 "장면 순서"의 버튼·창·알림, 서비스 시작·중지, 알림을 눌렀을 때 여는 화면, 서비스 유형 선언)가 바뀌면 다시 찍는다. 올릴 커밋과 비교할 때 주로 볼 경로: `git log --oneline 4f3d5f28..<올릴 커밋> -- app/src/main/java/com/a32b/plant/presentation/studying app/src/main/java/com/a32b/plant/presentation/home app/src/main/java/com/a32b/plant/presentation/MainActivity.kt app/src/main/java/com/a32b/plant/core/util/TimeFormatter.kt app/src/main/java/com/a32b/plant/core/navigation app/src/main/AndroidManifest.xml app/src/main/res/values/strings.xml app/src/main/res/drawable/ic_notification.xml` (목표 입력 창의 "삭제"·"닫기"와 종료 확인 창의 "취소"는 `strings.xml`의 `common_delete`·`common_close`·`common_cancel`이라, `strings.xml`·`core/navigation`이 결과에 나오면 이 값과 화면 연결이 바뀌었는지 본다. 목록 밖 파일도 화면을 바꿀 수 있어, 결과가 비어도 영상에 보이는 버튼·창·알림 문구는 한 번 대조한다)
 - 기기: SM-N986N (Android 13), `adb shell screenrecord`로 녹화, 터치 표시(`show_touches`) 켬, 기기 홈 화면은 아이콘 없이 비움, 목표 입력 자판은 영어. 길이 약 66초, 1080x2316, 소리 없음
 - 장면 순서: 홈 "공부 시작" → 알림 권한 창 "허용" → 목표 입력("Mock interview practice") 후 "완료" → 타이머 진행 → 홈 버튼으로 앱 나가기 → 알림창에서 "Plant 학습 중" 알림의 시간 증가 → 알림 눌러 학습 화면 복귀 → "일시정지" → 알림창에 알림 없음 → "학습하기"로 재개 → "학습종료" → 확인 창 "종료" → 결과 화면

@@ -6,6 +6,7 @@ import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.usecase.auth.DeleteAccountUseCase
+import com.a32b.plant.presentation.studying.session.StudySessionController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,8 @@ sealed class DeleteAccountEvent {
 
 @HiltViewModel
 class DeleteAccountViewModel @Inject constructor(
-    private val deleteAccountUseCase: DeleteAccountUseCase
+    private val deleteAccountUseCase: DeleteAccountUseCase,
+    private val studySessionController: StudySessionController
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DeleteAccountUiState())
@@ -67,6 +69,8 @@ class DeleteAccountViewModel @Inject constructor(
     fun reauthenticateWithGoogleAndDelete(idToken: String) {
         _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
+            // 탈퇴하는 동안 타이머가 "공부 중" 표시를 다시 쓰지 않게 먼저 정리한다. 탈퇴에 실패하면 홈 복구 창에서 이어서 처리한다 (#883)
+            studySessionController.closeKeepingBackup()
             deleteAccountUseCase(idToken, resumingIncomplete = isDeletionIncomplete)
                 .onSuccess {
                     _uiState.update { it.copy(isLoading = false) }

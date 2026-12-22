@@ -88,7 +88,7 @@ import com.a32b.plant.presentation.studying.NotificationAccess
 import com.a32b.plant.presentation.studying.StudyingConstants.TIME_LIMIT_MESSAGE
 import com.a32b.plant.presentation.studying.StudyingConstants.TIME_LIMIT_TITLE
 import com.a32b.plant.presentation.studying.classifyNotificationAccess
-import com.a32b.plant.presentation.studying.service.StudyingTimerService
+import com.a32b.plant.presentation.studying.service.StudyingNotifications
 import com.a32b.plant.presentation.studying.viewmodel.StudyingEvent
 import com.a32b.plant.presentation.studying.viewmodel.StudyingViewModel
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
@@ -123,7 +123,6 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
     // 종료 저장 중에도 비활성화하지 않음 — 비활성화하면 기본 뒤로 가기로 화면을 떠나 백업 삭제·결과 화면 이동이 취소됨
     // (서버 쓰기는 이미 반영됐는데 백업이 남아 홈 복구 창이 뜸. 다시 저장해도 같은 세션 ID라 중복 저장되지는 않음, #453)
     // 저장 중 호출은 ViewModel에서 무시
-    // 홈이 보이면 타이머 서비스를 중지하므로(#514), 타이머를 유지한 채 홈으로 보내는 경로를 만들면 HomeViewModel.onHomeResumed를 함께 확인할 것
     BackHandler {
         viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.FINISH)
     }
@@ -134,7 +133,11 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) viewModel.onScreenStopped()
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onScreenStarted()
+                Lifecycle.Event.ON_STOP -> viewModel.onScreenStopped()
+                else -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -416,7 +419,7 @@ private fun checkNotificationAccess(context: Context, activity: Activity?, permi
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
     // 채널은 타이머 서비스가 처음 시작될 때 만들어지므로, 아직 없으면(null) 꺼진 것으로 보지 않음
-    val timerChannel = manager.getNotificationChannelCompat(StudyingTimerService.CHANNEL_ID)
+    val timerChannel = manager.getNotificationChannelCompat(StudyingNotifications.CHANNEL_ID)
     return classifyNotificationAccess(
         permissionGranted = permissionGranted,
         shouldShowRationale = shouldShowRationale,

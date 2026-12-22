@@ -36,7 +36,7 @@ import com.a32b.plant.domain.usecase.pot.LevelUpPotUseCase
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.domain.usecase.studying.GetRecoverySessionUseCase
 import com.a32b.plant.domain.usecase.studying.RecoverStudySessionUseCase
-import com.a32b.plant.presentation.studying.service.StudyingTimerServiceController
+import com.a32b.plant.presentation.studying.session.StudySessionController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -63,6 +63,13 @@ data class AttendanceUiState(
     val isAttendanceCompleted: Boolean = false,
     val isChecking: Boolean = false,
     val reward: AttendanceReward? = null
+)
+
+/** 홈에서 돌아갈 수 있는 진행 중인 학습 (#883) */
+data class OngoingStudyUiState(
+    val title: String,
+    val timeText: String,
+    val isPaused: Boolean
 )
 
 data class HomeUiState(
@@ -158,7 +165,7 @@ class HomeViewModel @Inject constructor(
     private val openBonusBoxUseCase: OpenBonusBoxUseCase,
     private val checkLevelUpConditionUseCase: CheckLevelUpConditionUseCase,
     private val levelUpPotUseCase: LevelUpPotUseCase,
-    private val studyingTimerServiceController: StudyingTimerServiceController,
+    private val studySessionController: StudySessionController,
     private val networkMonitor: NetworkMonitor,
     private val serverDateTracker: ServerDateTracker,
     private val appCheckTokenPrefetcher: AppCheckTokenPrefetcher
@@ -228,6 +235,17 @@ class HomeViewModel @Inject constructor(
     private val _isRecovering = MutableStateFlow(false)
     val isRecovering = _isRecovering.asStateFlow()
 
+    // 이 홈이 열려 있는 동안 타이머가 돌던 세션 — 알림에서 일시정지해도 복구 창 대신 학습 화면으로 돌아갈 수 있게 한다 (#883)
+    private val ongoingSessionId = MutableStateFlow<String?>(null)
+
+    /** 진행 중인 학습. 없으면 null */
+    val ongoingStudy: StateFlow<OngoingStudyUiState?> =
+        combine(studySessionController.state, ongoingSessionId) { state, id ->
+            state?.takeIf { it.isActive && it.session.sessionId == id }?.session?.let {
+                OngoingStudyUiState(it.title, TimeFormatter.formatToDigitalClock(it.time), it.isPaused)
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     // 진행 중인 홈 복귀 처리(복구 세션 확인 → 자동 출석 판단)
     // 새 복귀나 저장·폐기를 시작하면 취소해 늦게 끝난 확인이 지운 세션을 되살리지 않게 함
     private var recoveryCheckJob: Job? = null
@@ -265,7 +283,26 @@ class HomeViewModel @Inject constructor(
         observeUserItem()
         observeUnseenStudyRewards()
         observeLevelUpDialog()
+        observeOngoingStudy()
     }
+
+    /** 타이머가 도는 세션을 기억하고, 복구 창이 떠 있는 동안 알림에서 재개하거나 알림을 눌러 학습 화면으로 가면 창을 닫는다 (#883) */
+    private fun observeOngoingStudy() {
+        viewModelScope.launch {
+            studySessionController.state.collect { state ->
+                if (state?.isRunning != true || _isRecovering.value) return@collect
+                ongoingSessionId.value = state.session.sessionId
+                _recoverySession.value = null
+            }
+        }
+        viewModelScope.launch {
+            studySessionController.isOpenRequested.collect { requested -> if (requested) _recoverySession.value = null }
+        }
+    }
+
+    /** 돌아갈 수 있는 진행 중인 학습 세션. 없으면 null */
+    fun findOngoingSession(): StudyingSession? =
+        studySessionController.activeSession?.takeIf { studySessionController.isRunning || it.sessionId == ongoingSessionId.value }
 
     /**
      * 서버 트리거가 지급한 학습 보상 중 아직 확인하지 않은 것을 구독 — 쌓인 보상은 HomeScreen이 합쳐서 한 번에 보여준다
@@ -335,21 +372,21 @@ class HomeViewModel @Inject constructor(
      * 복구 처리 중에는 지워지기 전의 백업을 다시 읽어 창이 되살아나지 않도록 건너뜀
      */
     fun onHomeResumed() {
-        // 학습 화면은 결과 화면 이동, 에러 확인 후 홈 이동, 저장 안 된 종료 기록 발견 시 홈 이동으로 떠나며
-        // 이 경로들은 타이머를 멈추거나 시작하지 않으므로 홈이 보이는 동안 돌아야 할 타이머는 없다.
-        // 세션 만료로 로그인 화면에 가는 경우는 MainActivity의 세션 만료 처리에서 타이머를 멈춘다 (#545)
-        // 학습 화면에 새 이탈 경로를 만들면 이 전제를 함께 확인할 것
-        // 학습 화면 없이 홈으로 들어온 경우(화면 상태 저장 전 프로세스 종료, 밀어서 종료 등) 남은 서비스와 알림을 정리 (#514, #509)
-        // 복구 창 처리보다 먼저 멈춰, 창을 처리하지 않고 나가도 알림이 남지 않게 함
-        studyingTimerServiceController.stop()
+        // 공부 중 최근 앱에서 밀어 닫은 뒤 다시 켜면 타이머가 도는 채로 홈이 열린다. 도는 타이머는 멈추지 않고
+        // 진행 중인 학습(ongoingStudy)으로 보여준다. 이미 끝난 세션과 24시간 안내만 정리한다 (#883)
+        studySessionController.onHomeShown()
         // 출석 함수를 부를 때 토큰 발급을 기다리지 않게 미리 받아 둔다 (#882)
         // 오프라인에서는 새로 발급받을 수 없으므로 건너뛴다
         if (networkMonitor.isOnline()) appCheckTokenPrefetcher.prefetch()
+        // 알림을 눌러 학습 화면으로 가는 중 — 갈 세션이 없으면 MainActivity가 이 함수를 다시 부른다 (#883)
+        if (studySessionController.isOpenRequested.value) return
         if (_isRecovering.value) return
         recoveryCheckJob?.cancel()
         recoveryCheckJob = viewModelScope.launch {
-            getRecoverySessionUseCase()
-                .onSuccess { session ->
+            if (findOngoingSession() == null) getRecoverySessionUseCase()
+                .onSuccess { backup ->
+                    // 확인하는 사이 알림에서 재개했거나 알림을 눌렀으면 복구 창을 띄우지 않는다 (#883)
+                    val session = backup.takeIf { findOngoingSession() == null && !studySessionController.isOpenRequested.value }
                     // 창이 저장/폐기 모드로 먼저 그려지지 않도록 세션보다 먼저 바꾼다
                     // 기준은 FinishStudyingUseCase의 사전 검사와 같은 StudyLog.isTooOldToSave (기기 시계 기준, 시작 시각 0도 true)
                     _isRecoverySessionTooOld.value =
@@ -402,6 +439,8 @@ class HomeViewModel @Inject constructor(
         if (_isRecovering.value) return
         recoveryCheckJob?.cancel()
         _isRecovering.value = true
+        // 저장하는 동안 알림에서 같은 세션을 다시 시작하지 않게 먼저 내려놓는다 (#883)
+        studySessionController.close()
         viewModelScope.launch {
             recoverStudySessionUseCase(session)
                 .onSuccess { result ->
@@ -431,6 +470,7 @@ class HomeViewModel @Inject constructor(
         if (_isRecovering.value) return
         recoveryCheckJob?.cancel()
         _isRecovering.value = true
+        studySessionController.close()
         viewModelScope.launch {
             studyingRepository.clearLocalSession()
                 .onSuccess {

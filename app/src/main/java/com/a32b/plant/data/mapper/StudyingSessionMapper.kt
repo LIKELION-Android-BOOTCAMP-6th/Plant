@@ -2,6 +2,7 @@ package com.a32b.plant.data.mapper
 
 import com.a32b.plant.data.model.StudyingSessionDto
 import com.a32b.plant.domain.model.StudyingSession
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.type.StudyingSessionStatus
 
 fun StudyingSessionDto.toDomain() = StudyingSession(
@@ -17,7 +18,10 @@ fun StudyingSessionDto.toDomain() = StudyingSession(
     status = StudyingSessionStatus.entries.find { it.name == status } ?: StudyingSessionStatus.STUDYING,
     // 이전 버전 백업: 세션 ID는 복구 시 새로 만들고, 완료 상태는 목표 개수만큼 미완료로 채운다 (StudyingSession.completedForLog)
     sessionId = sessionId.orEmpty(),
-    completed = completed.orEmpty()
+    completed = completed.orEmpty(),
+    tagId = tagId.orEmpty(),
+    level = level.orEmpty(),
+    potType = potType ?: PotType.DEFAULT_ID
 )
 
 fun StudyingSession.toDto() = StudyingSessionDto(
@@ -31,5 +35,8 @@ fun StudyingSession.toDto() = StudyingSessionDto(
     isPaused = isPaused,
     status = status.name,
     sessionId = sessionId,
-    completed = completed
+    completed = completed,
+    tagId = tagId,
+    level = level,
+    potType = potType
 )
