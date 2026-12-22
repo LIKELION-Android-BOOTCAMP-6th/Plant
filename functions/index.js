@@ -135,7 +135,8 @@ exports.syncCommentCountOnDelete = onDocumentDeleted(
 // - 오프라인에서 지운 게시글, 예전 앱에서 지운 게시글도 서버에 도착하는 순간 실행된다
 // - Admin SDK(BulkWriter)라 보안 규칙·batch 500건 한도의 영향을 받지 않는다
 // - 이미 지운 activity는 조회되지 않으므로 같은 이벤트로 두 번 실행되거나 재시도돼도 결과가 같다
-//   회원탈퇴(deleteAccount)가 activity를 먼저 지우고 게시글을 지울 때도 실행되는데, 지울 것이 없어 그냥 끝난다
+//   회원탈퇴(deleteAccount)가 activity를 먼저 지우고 게시글을 지울 때도 실행되는데, 보통 지울 것이 없다
+//   (그 사이 다른 사용자가 새로 만든 activity가 있으면 여기서 지운다)
 // - retry: 일시 오류로 실패하면 다시 실행해 남은 activity를 지운다 (2세대 함수는 최대 24시간 재시도)
 const POST_DELETED_TRIGGER_OPTIONS = {document: "posts/{postId}", retry: true};
 

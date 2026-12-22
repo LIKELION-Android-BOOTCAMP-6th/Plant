@@ -1,7 +1,8 @@
 // onPostDeleted 트리거(게시글 삭제 후 activity 정리) 통합 테스트 (#980)
 // 에뮬레이터에서 실행된다: npm --prefix functions test
 // 게시글이 있음·두 번 실행·500건 초과는 트리거로는 끝난 때를 알 수 없거나 트리거가 먼저 지워 버려
-// 트리거가 붙지 않는 DB에서 트리거가 부르는 함수(postActivityCleanup.js)를 직접 불러 확인한다
+// 트리거가 붙지 않는 DB에서 트리거가 부르는 함수(postActivityCleanup.js)를 직접 불러 확인한다.
+// 조회와 삭제 사이에 지워지는 경우도 같은 DB를 쓰되, 조회 결과를 미리 받아 둔 db를 넘겨 순서를 만든다
 const {describe, it, before} = require("node:test");
 const assert = require("node:assert");
 const {deletePostActivities} = require("../../postActivityCleanup");

@@ -13,6 +13,8 @@
 //
 // 순서: onPostDeleted 함수 배포 → 이 스크립트 (개발 → 운영)
 // - 함수보다 먼저 실행해도 되지만, 그 사이 지운 게시글의 activity는 다시 실행해야 지워진다
+// - #625 activities 생성 규칙이 배포되기 전에는 함수가 조회한 뒤에 도착한 좋아요·북마크 activity가
+//   남을 수 있다 → 그 규칙을 배포한 뒤 --dry-run으로 한 번 더 확인하고, 남은 것이 있으면 실행한다
 // 사용자가 앱을 쓰는 중에 실행하거나 여러 번 실행해도 된다:
 // 지울 때 게시글마다 게시글이 없는지 다시 확인하고 activity를 다시 조회한다 (onPostDeleted와 같은 함수)
 //
@@ -147,7 +149,8 @@ async function readExistingPostIds(db, postIds) {
  * @param {string} params.project 확인 입력과 비교할 프로젝트 ID
  * @param {function(string): void} [params.print]
  * @return {Promise<{status: string, plan: Object, deleted: number}>}
- *   deleted: 실제로 지운 activity 수 (cleaned일 때만 0보다 클 수 있다)
+ *   deleted: 조회되어 삭제를 요청한 activity 수 (확인 뒤 사용자가 먼저 지운 것도 센다.
+ *   cleaned일 때만 0보다 클 수 있다)
  */
 async function cleanUpOrphanedPostActivities({
   db, dryRun = false, confirm, project, print = console.log,
@@ -183,7 +186,7 @@ async function cleanUpOrphanedPostActivities({
     if (result.skipped) print(`  건너뜀  posts/${postId}: 그 사이 게시글이 생김`);
     deleted += result.deleted;
   }
-  print(`완료. 지운 activity ${deleted}개`);
+  print(`완료. 삭제를 요청한 activity ${deleted}개`);
   return {status: "cleaned", plan, deleted};
 }
 

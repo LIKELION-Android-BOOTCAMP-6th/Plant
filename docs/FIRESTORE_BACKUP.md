@@ -239,7 +239,7 @@ gcloud storage rm --recursive gs://plant-82b09-restore-tmp
 |---|---|---|
 | 화분 `users/{uid}/pots/{potId}` | 그 화분의 `logs` 문서들. `users/{uid}.totalStudyTime`에 되살린 `logs`의 `studyingTime` 합을 더함 (아래 "되살린 만큼" 참고). 되살린 화분이 완료 상태(`isCompleted: true`)면 `completedPotsCount`에 1을 더함 (지울 때 상태가 아니라 되살린 상태 기준). `users/{uid}`의 표시 필드는 아래 "표시 필드"대로 비움 | `PotRemoteDataSourceImpl.deletePot`·`restorePot`, `onPotDeleted`, `firestore.rules`의 화분 삭제 설명·`userRestoreMarkedInThisWrite` |
 | 학습 기록 `.../pots/{potId}/logs/{logId}` | 그 화분의 `potTotalStudyingTime`과 `users/{uid}.totalStudyTime`에 기록의 `studyingTime`을 더함. 화분·유저의 표시 필드는 아래 "표시 필드"대로 비움 | `StudyLogRemoteDataSourceImpl.deleteStudyLog`, `firestore.rules`의 기록 삭제 설명 |
-| 게시글 `posts/{postId}` | 그 게시글의 `comments` 문서들. 그 게시글을 가리키는(`targetId`) `activities` 문서 전부: 작성자의 게시물·댓글 activity와 다른 사용자의 댓글·좋아요·북마크 activity (#980) | `CommunityRemoteDataSourceImpl.deletePost`, `CommunityRepositoryImpl.deletePost`, `onPostDeleted` |
+| 게시글 `posts/{postId}` | 그 게시글의 `comments` 문서들. 그 게시글을 가리키는(`targetId`) `activities` 문서 전부: 작성자 본인의 게시물·댓글·좋아요·북마크 activity와 다른 사용자의 댓글·좋아요·북마크 activity (#980) | `CommunityRemoteDataSourceImpl.deletePost`, `CommunityRepositoryImpl.deletePost`, `onPostDeleted` |
 | 댓글 `posts/{postId}/comments/{commentId}` | 그 댓글의 `activities` 문서 (`activityId`) | `CommunityRemoteDataSourceImpl.deleteComment` |
 
 - 합계 값(`totalStudyTime`·`potTotalStudyingTime`·`completedPotsCount`)은 복원 DB 값을 그대로 복사하지 않는다. 그 뒤에 쌓인 학습 시간이 사라진다 → **지금 값에 되살린 만큼 더해서** 적는다 (통째로 되살린 화분 자체의 `potTotalStudyingTime`은 아래처럼 되살린 `logs` 합으로 둔다)

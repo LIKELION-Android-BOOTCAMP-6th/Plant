@@ -14,14 +14,17 @@ const logger = require("firebase-functions/logger");
  * 게시글 작성자 본인 것과 다른 사용자의 댓글·좋아요·북마크 activity가 모두 대상이다.
  * - 게시글이 있으면 아무것도 지우지 않는다 (재시도가 늦게 실행되는 등 예외 상황 대비)
  * - 이미 지운 activity는 조회되지 않으므로 여러 번 실행해도 결과가 같다
- *   (회원탈퇴 deleteUserData가 activity를 먼저 지우고 게시글을 지울 때도 지울 것이 없어 그냥 끝난다)
+ *   (회원탈퇴 deleteUserData는 activity를 먼저 지우고 게시글을 지우므로 보통 지울 것이 없다.
+ *    그 사이 다른 사용자가 새로 만든 activity가 있으면 여기서 지운다)
  * - 조회와 삭제 사이에 사용자가 자기 activity를 먼저 지워도 실패하지 않는다
  *   (Admin SDK의 조건 없는 삭제는 없는 문서여도 성공한다)
- * - 게시글이 지워진 뒤에는 이 글을 가리키는 activity를 새로 만들 수 없다
- *   (보안 규칙이 게시글·댓글 존재를 확인) → 조회 뒤에 새로 생겨 남는 activity는 없다
+ * - 조회 뒤에 새로 생겨 남는 activity: #625 activities 생성 규칙(좋아요·북마크는 게시글 존재 확인)이
+ *   배포된 DB에서는 게시글이 지워진 뒤 만들 수 없어 없다. 그 규칙이 없는 DB에서는 앱이 좋아요·북마크
+ *   activity를 반응과 따로 만들므로 조회 뒤에 도착한 것이 남을 수 있다 (정리 스크립트로 지운다)
  * @param {FirebaseFirestore.Firestore} db
  * @param {string} postId 지워진 게시글 문서 ID
  * @return {Promise<{deleted: number, skipped: boolean}>}
+ *   deleted: 조회되어 삭제를 요청한 activity 수 (조회 뒤 사용자가 먼저 지운 것도 센다)
  *   skipped: 게시글이 있어 지우지 않았으면 true
  */
 async function deletePostActivities(db, postId) {
