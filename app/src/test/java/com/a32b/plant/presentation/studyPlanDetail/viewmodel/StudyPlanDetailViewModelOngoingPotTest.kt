@@ -20,6 +20,7 @@ import com.a32b.plant.domain.usecase.studyLog.GetStudyLogsUseCase
 import com.a32b.plant.fake.FakeDeviceClock
 import com.a32b.plant.fake.FakePotRepository
 import com.a32b.plant.fake.FakeStudyLogRepository
+import com.a32b.plant.fake.FakeStudyingRepository
 import com.a32b.plant.fake.FakeUserRepository
 import com.a32b.plant.fake.createStudySessionController
 import com.a32b.plant.presentation.studying.session.StudySessionController
@@ -50,6 +51,7 @@ class StudyPlanDetailViewModelOngoingPotTest {
         completeStudyPlanResult = Result.Success(SaveResult.Saved)
         deleteEntirePotResult = Result.Success(SaveResult.Saved)
     }
+    private val studying = FakeStudyingRepository().apply { readLocalSessionResult = Result.Success(null) }
     private val toasts = mutableListOf<StudyPlanDetailEvent>()
     private var closedCalls = 0
 
@@ -60,15 +62,15 @@ class StudyPlanDetailViewModelOngoingPotTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.controller() =
-        createStudySessionController(users = users, clock = clock, scope = backgroundScope)
+        createStudySessionController(repository = studying, users = users, clock = clock, scope = backgroundScope)
 
-    private fun StudySessionController.openPot1() = open(
-        StudyingSession(
-            userId = "uid-1", tag = "토익", title = "영어", potId = "pot-1", time = 0L, log = emptyList(),
-            startedAt = clock.wallClockMs(), isPaused = true, status = StudyingSessionStatus.STUDYING,
-            sessionId = "session-1", completed = emptyList(), tagId = "tag-1", level = "1", potType = PotType.DEFAULT_ID
-        )
+    private fun pot1Session(time: Long = 0L) = StudyingSession(
+        userId = "uid-1", tag = "토익", title = "영어", potId = "pot-1", time = time, log = emptyList(),
+        startedAt = clock.wallClockMs(), isPaused = true, status = StudyingSessionStatus.STUDYING,
+        sessionId = "session-1", completed = emptyList(), tagId = "tag-1", level = "1", potType = PotType.DEFAULT_ID
     )
+
+    private fun StudySessionController.openPot1() = open(pot1Session())
 
     private fun TestScope.viewModel(controller: StudySessionController, potId: String): StudyPlanDetailViewModel {
         val ensureUser = EnsureCurrentUserUseCase(users, object : SessionExpiredNotifier {
@@ -120,6 +122,35 @@ class StudyPlanDetailViewModelOngoingPotTest {
         assertFalse(viewModel.isCompleteDialogShown.value)
         assertFalse(viewModel.isPotDeleteDialogShown.value)
         assertEquals(2, toasts.size)
+    }
+
+    // 앱 프로세스가 정리된 뒤 화분 상세가 바로 복원됐거나, 공부 중 탈퇴에 실패한 경우 — 메모리에는 세션이 없다
+    @Test
+    fun 끝내지_않은_학습이_백업에만_있어도_확정하면_보내지_않고_안내한다() = runTest(dispatcher) {
+        studying.readLocalSessionResult = Result.Success(pot1Session(time = 60_000L))
+        val viewModel = viewModel(controller(), "pot-1")
+
+        viewModel.completeStudyPlan { closedCalls++ }
+        viewModel.confirmDeleteEntirePot { closedCalls++ }
+
+        assertTrue(pots.completedPots.isEmpty())
+        assertTrue(pots.deletedPots.isEmpty())
+        assertEquals("화면을 닫지 않음", 0, closedCalls)
+        assertEquals(2, toasts.size)
+        assertFalse("다시 누를 수 있음", viewModel.isWriting.value)
+    }
+
+    @Test
+    fun 백업이_다른_화분의_학습이면_완료_삭제할_수_있다() = runTest(dispatcher) {
+        studying.readLocalSessionResult = Result.Success(pot1Session(time = 60_000L))
+        val viewModel = viewModel(controller(), "pot-2")
+
+        viewModel.completeStudyPlan { closedCalls++ }
+        viewModel.confirmDeleteEntirePot { closedCalls++ }
+
+        assertEquals(listOf("uid-1" to "pot-2"), pots.completedPots)
+        assertEquals(listOf("uid-1" to "pot-2"), pots.deletedPots)
+        assertTrue(toasts.isEmpty())
     }
 
     @Test

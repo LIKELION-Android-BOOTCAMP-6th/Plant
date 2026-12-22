@@ -233,6 +233,13 @@ class StudyPlanDetailViewModel @Inject constructor(
     }
 
     /**
+     * 끝내지 않은 학습이 로컬 백업에만 남은 화분이면 [write]를 보내지 않고 안내한다 (#883). 이유는 [blockIfStudying]과 같다
+     * 백업을 읽는 동안의 연타도 막히도록 [runWrite] 안에서 부른다
+     */
+    private suspend fun writeUnlessUnfinished(write: suspend () -> Result<SaveResult>): Result<SaveResult> =
+        if (studySessionController.hasUnfinishedSession(potId)) Result.Failure(AppError.Custom(UNFINISHED_STUDY_MESSAGE)) else write()
+
+    /**
      * 화분 삭제. 차감할 학습 시간은 화면 값이 아니라 저장된 화분에서 읽는다 (Repository, #455).
      * [onDeleted]: 화면을 닫기 전에 보여줄 안내(오프라인이면 [NETWORK_SLOW_MESSAGE], 아니면 null).
      * 화면을 닫으면 이벤트를 받을 수 없으므로 이벤트 대신 콜백으로 넘긴다
@@ -242,7 +249,7 @@ class StudyPlanDetailViewModel @Inject constructor(
         if (blockIfStudying()) return setPotDeleteDialogShown(false)
 
         runWrite(
-            write = { deleteEntirePotUseCase(potId) },
+            write = { writeUnlessUnfinished { deleteEntirePotUseCase(potId) } },
             onSaved = { result ->
                 setPotDeleteDialogShown(false)
                 onDeleted(result.noticeOrNull())
@@ -274,7 +281,7 @@ class StudyPlanDetailViewModel @Inject constructor(
         if (blockIfStudying()) return setCompleteDialogShown(false)
 
         runWrite(
-            write = { completeStudyPlanUseCase(potId) },
+            write = { writeUnlessUnfinished { completeStudyPlanUseCase(potId) } },
             onSaved = { result ->
                 setCompleteDialogShown(false)
                 onCompleted(result.noticeOrNull())
@@ -342,5 +349,6 @@ class StudyPlanDetailViewModel @Inject constructor(
 
     private companion object {
         const val STUDYING_POT_MESSAGE = "공부 중인 화분이에요. 학습을 종료한 뒤 다시 시도해 주세요."
+        const val UNFINISHED_STUDY_MESSAGE = "저장하지 않은 학습 기록이 있는 화분이에요. 홈에서 먼저 처리해 주세요."
     }
 }

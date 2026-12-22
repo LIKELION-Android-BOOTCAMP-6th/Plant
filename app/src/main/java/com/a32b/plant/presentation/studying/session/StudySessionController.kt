@@ -89,6 +89,9 @@ class StudySessionController(
     /** 이 화분으로 공부하는 중인지 (일시정지 포함) — 공부 중인 화분을 완료·삭제하면 서버가 학습 기록 저장을 거부한다 */
     fun isOngoingPot(potId: String): Boolean = activeSession?.potId == potId
 
+    /** 이 화분에 끝내지 않은 학습이 있는지 — 메모리에 세션이 없으면(앱 프로세스가 다시 시작된 뒤 등) 로컬 백업도 본다 */
+    suspend fun hasUnfinishedSession(potId: String): Boolean = (activeSession ?: readActiveBackup())?.potId == potId
+
     // 알림을 눌러 앱이 열림 — MainActivity가 학습 화면으로 보낸 뒤 내린다
     private val _isOpenRequested = MutableStateFlow(false)
     val isOpenRequested = _isOpenRequested.asStateFlow()
