@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,9 @@ import com.a32b.plant.R
 import com.a32b.plant.presentation.theme.PlantTheme
 
 private const val DIALOG_CONTENT_MAX_HEIGHT_RATIO = 0.5f
+
+// M3 기본(좌우 24dp, 위아래 8dp)에서 좌우만 줄여 "설정으로 이동" 같은 긴 문구가 두 줄로 꺾이는 경우를 줄인다 (#878)
+private val DIALOG_BUTTON_PADDING = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 
 @Composable
 fun ConfirmDialog(
@@ -105,13 +109,17 @@ fun ConfirmDialog(
 
                     Spacer(modifier = Modifier.height(22.dp))
 
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    // 큰 글꼴에서 한쪽 글자만 두 줄이 되면 버튼 높이가 달라지므로 세로 가운데를 맞춘다 (#878)
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (!isSingleBtn){
                             Button(onClick = onDismiss,
                                 modifier = Modifier.heightIn(min = 30.dp).weight(1f),
                                 shape = RoundedCornerShape(8.dp),
+                                contentPadding = DIALOG_BUTTON_PADDING,
                                 colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.outline)) {
-                                Text(stringResource(R.string.common_cancel), style = buttonTextStyle ?: MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.common_cancel),
+                                    style = buttonTextStyle ?: MaterialTheme.typography.titleMedium,
+                                    textAlign = TextAlign.Center)
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                         }
@@ -119,6 +127,7 @@ fun ConfirmDialog(
                         Button(onClick = onConfirm,
                             modifier = Modifier.heightIn(min = 30.dp).weight(1f),
                             shape = RoundedCornerShape(8.dp),
+                            contentPadding = DIALOG_BUTTON_PADDING,
                             colors = if (isDestructive) {
                                 ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error,
@@ -130,7 +139,8 @@ fun ConfirmDialog(
                             // Type.kt 스타일에 글자색(onSurface)이 들어 있어 contentColor만으로는 바뀌지 않으므로 color로 덮어씀. 일반 버튼은 스타일 색 그대로
                             Text(confirmBtnText,
                                 style = buttonTextStyle ?: MaterialTheme.typography.titleMedium,
-                                color = if (isDestructive) MaterialTheme.colorScheme.onError else Color.Unspecified)
+                                color = if (isDestructive) MaterialTheme.colorScheme.onError else Color.Unspecified,
+                                textAlign = TextAlign.Center)
                         }
                     }
 
