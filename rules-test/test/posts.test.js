@@ -1,8 +1,9 @@
 // posts/{postId}, 하위 comments 규칙 테스트
 const {describe, it, before, after, beforeEach} = require("node:test");
+const assert = require("node:assert");
 const {assertFails, assertSucceeds} = require("@firebase/rules-unit-testing");
 const {
-  arrayUnion, deleteDoc, doc, getDoc, increment, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
+  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, increment, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
 } = require("firebase/firestore");
 const {ALICE, BOB, createTestEnv, seed} = require("../helpers");
 
@@ -91,6 +92,36 @@ describe("posts", () => {
       await assertFails(deleteDoc(doc(asBob(), "posts", "post1")));
       await assertSucceeds(deleteDoc(doc(asAlice(), "posts", "post1")));
     });
+
+    // 앱의 게시글 삭제(CommunityRemoteDataSourceImpl.deletePost)는 댓글 전부와 게시글을 batch 하나로 지운다 (#983)
+    // 예전 Firestore의 쓰기 한도(500건)는 없어졌지만, 규칙의 문서 조회 한도(batch 하나에 20번)는 남아 있다.
+    // 댓글 삭제 규칙은 모두 같은 게시글을 조회해 한도에 걸리지 않는다. 댓글마다 다른 문서를 조회하게 바꾸면 이 테스트가 실패한다
+    // 게시글까지 세면 쓰기는 댓글 수 + 1건: 댓글 499개 = 500건, 500개 = 501건
+    for (const commentCount of [0, 499, 500]) {
+      it(`작성자는 댓글이 ${commentCount}개인 게시글을 댓글까지 한 batch로 지울 수 있다`, async () => {
+        await seed(testEnv, async (db) => {
+          const batch = writeBatch(db);
+          batch.set(doc(db, "posts", "many"), newPost(ALICE));
+          for (let i = 0; i < commentCount; i++) {
+            // 작성자 본인 댓글과 남의 댓글을 섞는다 (규칙에서 통과하는 조건이 다르다)
+            batch.set(doc(db, "posts", "many", "comments", `c${i}`), newComment(i % 5 === 0 ? ALICE : BOB));
+          }
+          await batch.commit();
+        });
+        const db = asAlice();
+        const commentsRef = collection(db, "posts", "many", "comments");
+        const comments = await getDocs(commentsRef);
+        assert.strictEqual(comments.size, commentCount);
+
+        const batch = writeBatch(db);
+        comments.docs.forEach((comment) => batch.delete(comment.ref));
+        batch.delete(doc(db, "posts", "many"));
+        await assertSucceeds(batch.commit());
+
+        assert.strictEqual((await getDocs(commentsRef)).size, 0);
+        assert.strictEqual((await getDoc(doc(db, "posts", "many"))).exists(), false);
+      });
+    }
 
     it("작성자도 본문 외 필드(likeCount 등)는 직접 바꿀 수 없다", async () => {
       await assertFails(updateDoc(doc(asAlice(), "posts", "post1"), {title: "수정", likeCount: 50}));

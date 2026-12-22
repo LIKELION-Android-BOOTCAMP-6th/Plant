@@ -7,7 +7,8 @@
 // 신고·버그 제보·개선 제안은 지우지 않고 작성자를 비운다
 const ANONYMOUS_REPORTER_ID = "";
 
-// batch 하나는 쓰기 500건까지. 신고 1건을 옮길 때 create + delete 2건을 쓴다
+// 한 번에 옮길 신고 수. 신고 1건에 create + delete 2건을 써서 batch 하나는 쓰기 500건까지가 된다
+// (Firestore의 500건 한도는 2023-03에 없어졌다. 요청이 너무 커지지 않게 나누는 값으로 둔다, #983)
 const REPORT_MOVE_BATCH_SIZE = 250;
 
 /**
