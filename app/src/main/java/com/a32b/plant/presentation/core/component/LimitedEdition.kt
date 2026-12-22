@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,7 +48,8 @@ private val RIBBON_EXTENSION = 200.dp
 private val SQRT2 = sqrt(2f)
 
 // 글자를 키워 판매 마지막 날이 칸에 안 들어갈 때 줄일 수 있는 가장 작은 크기 (sp라 글자 배율만큼 커지므로 작게 둔다)
-private val SALE_END_MIN_FONT_SIZE = 6.sp
+// 6sp는 화면 폭 320dp·글꼴 2.0에서 마지막 글자가 잘렸다 (#981)
+private val SALE_END_MIN_FONT_SIZE = 5.5.sp
 
 /**
  * 한정판 표시 (#890) — 한정판 화분을 새로 낼 때 PotType의 isLimited·saleEndsAtMillis만 채우면 같은 모양으로 나온다
@@ -95,9 +97,15 @@ fun LimitedEditionRibbon(modifier: Modifier = Modifier) {
 /**
  * 판매 마지막 날 (예: "2027.01.04 까지"), 붉은 글씨
  * @param saleEndsAtMillis null(상시 판매)이면 [reserveSpace]일 때 같은 높이의 빈 줄만 둔다 (한 줄에 놓인 칸끼리 높이를 맞출 때)
+ * @param onTextLayout 실제로 그린 배치 결과(줄인 크기 포함). 테스트에서만 넘긴다 (#981)
  */
 @Composable
-fun LimitedSaleEndText(saleEndsAtMillis: Long?, reserveSpace: Boolean = false, modifier: Modifier = Modifier) {
+fun LimitedSaleEndText(
+    saleEndsAtMillis: Long?,
+    reserveSpace: Boolean = false,
+    modifier: Modifier = Modifier,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null
+) {
     if (saleEndsAtMillis == null && !reserveSpace) return
     // 글자를 키워 폭이 모자라면 줄여서라도 끝까지 보인다 ("2027.01."처럼 잘리면 날짜를 잘못 읽음)
     FitOneLineText(
@@ -105,7 +113,8 @@ fun LimitedSaleEndText(saleEndsAtMillis: Long?, reserveSpace: Boolean = false, m
         style = MaterialTheme.typography.labelSmall,
         minFontSize = SALE_END_MIN_FONT_SIZE,
         modifier = modifier,
-        color = MaterialTheme.colorScheme.error
+        color = MaterialTheme.colorScheme.error,
+        onTextLayout = onTextLayout
     )
 }
 

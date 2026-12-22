@@ -50,6 +50,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,6 +90,8 @@ private val TILE_VERTICAL_PADDING = 10.dp
 private val PRICE_BUTTON_HEIGHT = 30.dp
 // 글자를 키워 가격이 칸에 안 들어갈 때 줄일 수 있는 가장 작은 크기 (sp라 글자 배율만큼 커지므로 작게 둔다, 출석 창 금액과 같은 값)
 private val PRICE_MIN_FONT_SIZE = 6.sp
+// 글자를 키워 무료 골드 버튼 문구가 한 줄에 안 들어갈 때 줄일 수 있는 가장 작은 크기 (들어가는 가장 큰 크기를 고르므로 여유 있게 작게 둔다)
+private val DAILY_GOLD_MIN_FONT_SIZE = 10.sp
 // 가격 버튼·"보유 중" 표시의 칸 안쪽 좌우 여백
 private val PRICE_BUTTON_SIDE_INSET = 6.dp
 
@@ -219,8 +222,16 @@ private fun GoldChip(gold: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * 오늘의 무료 골드 카드
+ * @param onButtonTextLayout 버튼 글자를 실제로 그린 배치 결과(줄인 크기 포함). 테스트에서만 넘긴다 (#981)
+ */
 @Composable
-private fun DailyGoldCard(isClaimedToday: Boolean, onClaimClick: () -> Unit) {
+internal fun DailyGoldCard(
+    isClaimedToday: Boolean,
+    onClaimClick: () -> Unit,
+    onButtonTextLayout: ((TextLayoutResult) -> Unit)? = null
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -257,11 +268,14 @@ private fun DailyGoldCard(isClaimedToday: Boolean, onClaimClick: () -> Unit) {
                         disabledContainerColor = MaterialTheme.colorScheme.outline
                     )
                 ) {
-                    // titleMedium에 글자색이 들어 있어 버튼 contentColor가 적용되지 않으므로 Text에 직접 준다 (#825)
-                    Text(
+                    // 글자를 키워 폭이 모자라면 두 줄로 나누지 않고 줄여서 한 줄로 보인다 (#981)
+                    // titleMedium에 글자색이 들어 있어 버튼 contentColor가 적용되지 않으므로 직접 준다 (#825)
+                    FitOneLineText(
                         text = if (isClaimedToday) "오늘은 이미 받았어요" else "눌러서 ${DAILY_GOLD_AMOUNT}골드 받기",
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (isClaimedToday) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
+                        minFontSize = DAILY_GOLD_MIN_FONT_SIZE,
+                        color = if (isClaimedToday) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
+                        onTextLayout = onButtonTextLayout
                     )
                 }
             }
