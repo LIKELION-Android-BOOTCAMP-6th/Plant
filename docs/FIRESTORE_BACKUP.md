@@ -153,6 +153,7 @@ const COLLECTION_IDS = [
   "users", "pots", "logs", "boxOpenings",
   "posts", "comments", "likes", "activities",
   "studying", "Tags", "nicknames", "reports", "feedbacks",
+  "moderation", "hiddenComments",
 ];
 
 async function countAll(databaseId) {
@@ -214,6 +215,8 @@ gcloud storage rm --recursive gs://plant-82b09-restore-tmp
 - 가져오기는 **같은 문서 ID를 덮어쓰고**, `(default)`에만 있는 문서는 그대로 둔다. 지운 뒤 새로 생긴 문서가 있어도 지워지지 않는다
 - `--collection-ids`는 컬렉션 ID 기준이다. 하위 컬렉션까지 옮기려면 ID를 함께 적는다 (예: 모든 사용자의 화분이 통째로 지워졌다면 `--collection-ids=pots,logs`). 특정 컬렉션만 가져오려면 내보낼 때도 `--collection-ids`를 적어야 한다 (전체 내보내기에서 일부만 가져올 수 없음)
 - `pots`를 가져올 때는 `logs`도 함께 가져온다. 화분이 지워질 때 `onPotDeleted` 트리거가 그 화분의 `logs`도 이미 지웠기 때문이다
+- `posts`·`comments`를 가져올 때는 `moderation`·`hiddenComments`·`reports`도 함께 가져온다. 숨긴 글의 원래 내용은 `moderation`에만 있다 (#635)
+  - 스냅샷 뒤에 숨긴 글은 내용이 있고 `isHidden`이 `false`인 채로 돌아오는데 `(default)`의 보관 문서는 그대로 남는다. 이대로 두면 다음 신고 때 숨김을 푼 것으로 처리되어 신고가 모두 기각된다 → 가져온 뒤 `isHidden`이 `false`인데 보관 문서가 있는 글·댓글을 찾아, 보관 문서를 지우고 `isHidden`을 `true`로 바꾼다
 - [공식 문서](https://firebase.google.com/docs/firestore/manage-data/export-import) 기준으로 **가져오기는 Cloud Functions 트리거를 실행하지 않는다.** 그래서:
   - `logs`를 가져와도 `grantStudyReward`가 돌지 않아 보상이 다시 지급되지 않는다
     - 단, 가져온 `logs` 중 `rewardStatus`가 `"pending"`인 기록은 보정 예약 함수(`functions/index.js`의 `retryPendingStudyRewards`, 매일 04:00 KST)가 지급한다. 서버 생성 시각이 25시간 지난 뒤의 첫 실행에서 지급된다 (#609). 가져온 문서의 서버 생성 시각이 원본 값인지 가져온 시각인지는 **미확인**
@@ -239,9 +242,11 @@ gcloud storage rm --recursive gs://plant-82b09-restore-tmp
 |---|---|---|
 | 화분 `users/{uid}/pots/{potId}` | 그 화분의 `logs` 문서들. `users/{uid}.totalStudyTime`에 되살린 `logs`의 `studyingTime` 합을 더함 (아래 "되살린 만큼" 참고). 되살린 화분이 완료 상태(`isCompleted: true`)면 `completedPotsCount`에 1을 더함 (지울 때 상태가 아니라 되살린 상태 기준). `users/{uid}`의 표시 필드는 아래 "표시 필드"대로 비움 | `PotRemoteDataSourceImpl.deletePot`·`restorePot`, `onPotDeleted`, `firestore.rules`의 화분 삭제 설명·`userRestoreMarkedInThisWrite` |
 | 학습 기록 `.../pots/{potId}/logs/{logId}` | 그 화분의 `potTotalStudyingTime`과 `users/{uid}.totalStudyTime`에 기록의 `studyingTime`을 더함. 화분·유저의 표시 필드는 아래 "표시 필드"대로 비움 | `StudyLogRemoteDataSourceImpl.deleteStudyLog`, `firestore.rules`의 기록 삭제 설명 |
-| 게시글 `posts/{postId}` | 그 게시글의 `comments` 문서들. 그 게시글을 가리키는(`targetId`) `activities` 문서 전부: 작성자 본인의 게시물·댓글·좋아요·북마크 activity와 다른 사용자의 댓글·좋아요·북마크 activity (#980) | `CommunityRemoteDataSourceImpl.deletePost`, `CommunityRepositoryImpl.deletePost`, `onPostDeleted` |
-| 댓글 `posts/{postId}/comments/{commentId}` | 그 댓글의 `activities` 문서 (`activityId`) | `CommunityRemoteDataSourceImpl.deleteComment` |
+| 게시글 `posts/{postId}` | 그 게시글의 `comments` 문서들. 그 게시글을 가리키는(`targetId`) `activities` 문서 전부: 작성자 본인의 게시물·댓글·좋아요·북마크 activity와 다른 사용자의 댓글·좋아요·북마크 activity (#980). 숨긴 글이거나 숨긴 댓글이 있었으면 `moderation/{postId}`와 그 아래 `hiddenComments`를 **게시글·댓글보다 먼저** 만든다 (아래 "숨긴 글" 참고, #635) | `CommunityRemoteDataSourceImpl.deletePost`, `CommunityRepositoryImpl.deletePost`, `onPostDeleted` |
+| 댓글 `posts/{postId}/comments/{commentId}` | 그 댓글의 `activities` 문서 (`activityId`). 숨긴 댓글이었으면 `moderation/{postId}/hiddenComments/{commentId}`를 **댓글보다 먼저** 만든다 (아래 "숨긴 글" 참고, #635) | `CommunityRemoteDataSourceImpl.deleteComment`, `cleanUpModerationOnCommentDelete` |
 
+- 숨긴 글: `isHidden`이 `true`인 게시글·댓글은 공개 문서의 내용이 비어 있고 원래 내용은 `moderation`에만 있다 (`docs/MODERATION.md`). 보관 문서 없이 되살리면 다음 신고 때 빈 내용이 원래 내용으로 보관되어, 숨김을 풀어도 빈 글이 된다
+  - 숨기기 전 시점의 데이터로 되살리면 다시 공개된다. 계속 숨겨야 하면 되살린 뒤 `isHidden`을 `true`로 바꾼다 (이때는 보관 문서를 만들지 않는다. 함수가 만든다)
 - 합계 값(`totalStudyTime`·`potTotalStudyingTime`·`completedPotsCount`)은 복원 DB 값을 그대로 복사하지 않는다. 그 뒤에 쌓인 학습 시간이 사라진다 → **지금 값에 되살린 만큼 더해서** 적는다 (통째로 되살린 화분 자체의 `potTotalStudyingTime`은 아래처럼 되살린 `logs` 합으로 둔다)
 - "되살린 만큼"은 되살린 `logs`의 `studyingTime` 합이다. 앱에서 화분의 `potTotalStudyingTime`은 만들 때 0이고, 학습 저장 때 더하고 기록 삭제 때 빼서 늘 그 화분 `logs`의 합과 같다 (`PotRemoteDataSourceImpl`·`StudyingRemoteDataSourceImpl.saveStudySession`·`StudyLogRemoteDataSourceImpl.deleteStudyLog`). 되살린 화분의 `potTotalStudyingTime`이 되살린 `logs` 합과 다르면 (예전 데이터) `logs` 합으로 맞춘다
 - 해당 사용자가 앱을 쓰지 않을 때 한다. 콘솔에서 고치는 동안 학습 저장이 들어오면 값이 엇갈릴 수 있다
@@ -255,6 +260,8 @@ gcloud storage rm --recursive gs://plant-82b09-restore-tmp
 
 - 직접 쓰면 가져오기와 달리 트리거가 실행된다 (`functions/index.js` 기준):
   - `logs` 생성 → `grantStudyReward`: 보상은 `rewardStatus`가 `"pending"`일 때만 지급된다 (`functions/studyReward.js`의 `grantStudyReward`). 이미 처리된 기록(`"granted"`·`"none"`)은 다시 주지 않고 끝난다. 원본이 `"pending"`이었다면 그때 지급된다
+  - `reports` 생성·수정·삭제 → `onReportWritten`: 신고 수를 다시 세어 5건 이상이면 숨긴다. 대상 글이 없으면 보관 문서를 지우므로 `reports`는 게시글·댓글을 되살린 뒤에 고친다 (#635)
+  - 게시글·댓글의 `isHidden` 변경 → `onPostHiddenChanged`, `onCommentHiddenChanged`: 원래 내용을 옮기거나 되돌린다. 문서를 새로 만들 때는 실행되지 않는다 (#635)
   - 댓글 생성 → `syncCommentCountOnCreate`: 실제 댓글 수를 다시 세어 게시글 `commentCount`를 맞춘다
   - `users` 수정 → `syncProfileOnUserUpdate`: `nickname`·`profileImg`가 바뀌었을 때만 그 사용자의 글·댓글·공부 중 표시에 있는 닉네임·이미지를 지금 `users` 값으로 맞춘다 (#670). 합계 값이나 표시 필드만 고치면 아무것도 쓰지 않고 끝난다. 글·댓글을 되살리는 것만으로는 실행되지 않는다 → 작성자의 `users` 문서가 있고 되살린 글·댓글의 닉네임·이미지가 그 값과 다르면, 되살린 문서를 직접 `users` 값으로 고친다
   - 화분 생성에 붙은 트리거는 없다. 화분 수정 트리거(`unlockProfileLevelOnPotLevelUp`)는 화분을 고칠 때마다 실행되지만, `potLevel`이 그대로면 아무것도 쓰지 않고 끝난다. 그래서 `potTotalStudyingTime`만 고치면 영향이 없다

@@ -13,6 +13,7 @@ import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.error.COMMENT_ALREADY_DELETED_MESSAGE
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommentUser
+import com.a32b.plant.domain.model.HiddenPostContent
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.StudyLog
@@ -66,6 +67,11 @@ data class CommunityDetailUiState(
     val currentNickname: String = "",
     val currentProfileImg: String = "",
     val isRefreshing: Boolean = false,
+
+    // 숨긴 내 글·댓글의 원래 내용 (#635) — 작성자 본인에게만 안내와 함께 보여 준다
+    // null이거나 댓글 ID가 없으면(내 것이 아님·조회 실패) 숨김 문구를 표시한다
+    val myHiddenPost: HiddenPostContent? = null,
+    val myHiddenComments: Map<String, String> = emptyMap(),
 
     // 댓글 수정 상태
     val editingCommentId: String? = null,
@@ -127,6 +133,7 @@ class CommunityDetailViewModel @Inject constructor(
         private val COMMENT_TOAST_DEBOUNCE = 1000.milliseconds
         private const val BLANK_COMMENT_MESSAGE = "댓글 내용을 입력해주세요"
         private const val BLIND_POST_COMMENT_EDIT_BLOCKED_MESSAGE = "숨김 처리된 게시글의 댓글은 수정할 수 없어요"
+        private const val BLIND_COMMENT_EDIT_BLOCKED_MESSAGE = "숨김 처리된 댓글은 수정할 수 없어요"
         private const val BLOCKED_MESSAGE = "차단했어요"
         // 첫 로드에서 차단 목록을 기다리는 최대 시간 — 보통 기기 캐시에서 바로 오고, 못 받아도 도착하면 그때 숨겨진다
         private const val BLOCKED_USERS_WAIT_MS = 2_000L
@@ -238,7 +245,32 @@ class CommunityDetailViewModel @Inject constructor(
                 }
                 .onFailure { e -> sendToast(e.message) }
 
+            loadMyHiddenContents()
+
             loaded() // BaseViewModel: 성공/실패 모두 최초 시도 후 LoadableScreen 해제
+        }
+    }
+
+    /**
+     * 숨긴 내 글·댓글이 있으면 원래 내용을 받는다 (#635). 없으면 조회하지 않고, 숨김이 풀렸으면 비운다.
+     * 실패하면 안내 없이 숨김 문구로 보여 준다 (이미 받은 내용은 유지)
+     */
+    private suspend fun loadMyHiddenContents() {
+        val uid = _uiState.value.currentUid
+        val post = _post.value
+
+        if (post != null && post.isBlind && post.author.id == uid) {
+            repository.getMyHiddenPost(postId)
+                .onSuccess { hidden -> _uiState.update { it.copy(myHiddenPost = hidden) } }
+        } else {
+            _uiState.update { it.copy(myHiddenPost = null) }
+        }
+
+        if (_uiState.value.commentList.any { it.isBlind && it.user.uid == uid }) {
+            repository.getMyHiddenComments(postId)
+                .onSuccess { hidden -> _uiState.update { it.copy(myHiddenComments = hidden) } }
+        } else {
+            _uiState.update { it.copy(myHiddenComments = emptyMap()) }
         }
     }
 
@@ -320,7 +352,10 @@ class CommunityDetailViewModel @Inject constructor(
                 .onFailure { e -> sendToast(e.message) }
 
             // 댓글 작성/삭제/수정, 신고, 좋아요·북마크 보정 등 상호작용 결과를 목록 화면에 즉시 반영
+            // (아래 조회를 기다리는 동안 화면을 나가도 빠지지 않게 먼저 알린다)
             if (shouldNotifyPost) _post.value?.let { notifyPostChanged(it) }
+
+            loadMyHiddenContents()
 
             _uiState.update { it.copy(isRefreshing = false) }
         }
@@ -344,7 +379,7 @@ class CommunityDetailViewModel @Inject constructor(
     }
 
     fun addComment() {
-        // 블라인드 게시글에 댓글이 달리면 원래 제목이 activity에 복사돼 '내 활동'에서 다시 보이므로 차단
+        // 블라인드 게시글에는 새 댓글을 받지 않는다
         // 입력 중에 블라인드로 바뀐 경우에도 입력한 텍스트는 지우지 않음
         if (_post.value?.isBlind == true) {
             onBlockedCommentInputClick()
@@ -538,6 +573,9 @@ class CommunityDetailViewModel @Inject constructor(
         }
     }
 
+    // 내 활동에 남길 제목 — 숨긴 글은 서버가 제목을 비우므로(#635) 빈 줄로 보이지 않게 숨김 문구를 넣는다
+    private fun Post.activityTitle(): String = if (isBlind) CommunityConstants.BLIND_TITLE_MESSAGE else title
+
     private suspend fun commitBookmark() {
         val post = _post.value ?: return
         val localIsBookmarked = post.isBookmarked
@@ -545,7 +583,7 @@ class CommunityDetailViewModel @Inject constructor(
         try {
             // NonCancellable: viewModelScope 취소(화면 이탈) 후에도 Firestore 쓰기가 완료되도록 보장 (Case B)
             withContext(NonCancellable) {
-                toggleBookmarkUseCase(postId, post.title)
+                toggleBookmarkUseCase(postId, post.activityTitle())
             }.onSuccess { wasBookmarked ->
                     val serverFinal = !wasBookmarked
                     // 커밋 이후 사용자가 또 탭했다면(localIsBookmarked != 현재값) 덮어쓰지 않음
@@ -584,7 +622,7 @@ class CommunityDetailViewModel @Inject constructor(
         try {
             // NonCancellable: viewModelScope 취소(화면 이탈) 후에도 Firestore 쓰기가 완료되도록 보장 (Case B)
             withContext(NonCancellable) {
-                toggleLikeUseCase(postId, post.author.id, post.title)
+                toggleLikeUseCase(postId, post.author.id, post.activityTitle())
             }.onSuccess { wasLiked ->
                     // 서버가 실제로 반영한 최종 상태 (wasLiked=true이면 취소됐으니 최종은 false)
                     val serverFinal = !wasLiked
@@ -628,6 +666,11 @@ class CommunityDetailViewModel @Inject constructor(
         // 블라인드 게시글의 댓글은 게시글 수정 차단과 같은 기준으로 수정 진입 차단 (삭제는 허용)
         if (_post.value?.isBlind == true) {
             sendToast(BLIND_POST_COMMENT_EDIT_BLOCKED_MESSAGE)
+            return
+        }
+        // 숨긴 댓글은 내용이 비워져 있고 규칙도 수정을 거부한다 (#635, 화면에서도 아이콘을 숨김)
+        if (comment.isBlind) {
+            sendToast(BLIND_COMMENT_EDIT_BLOCKED_MESSAGE)
             return
         }
         _uiState.update {

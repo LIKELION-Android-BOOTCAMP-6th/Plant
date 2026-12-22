@@ -12,6 +12,7 @@ import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.error.COMMENT_ALREADY_DELETED_MESSAGE
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommunityActivity
+import com.a32b.plant.domain.model.HiddenPostContent
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostCreateResult
 import com.a32b.plant.domain.model.PostPage
@@ -98,6 +99,26 @@ class CommunityRepositoryImpl @Inject constructor(
         onSuccess = { Result.Success(it) },
         onFailure = { e ->
             Log.e("Community", "댓글 목록 조회 실패", e)
+            Result.Failure(handleError(e, "댓글을 불러오지 못했어요."))
+        }
+    )
+
+    override suspend fun getMyHiddenPost(postId: String): Result<HiddenPostContent?> = safeRunCatching {
+        communityRemoteDataSource.getHiddenPost(postId)?.toDomain()
+    }.fold(
+        onSuccess = { Result.Success(it) },
+        onFailure = { e ->
+            Log.e("Community", "숨긴 게시글 원문 조회 실패", e)
+            Result.Failure(handleError(e, "게시글을 불러오지 못했어요."))
+        }
+    )
+
+    override suspend fun getMyHiddenComments(postId: String): Result<Map<String, String>> = safeRunCatching {
+        communityRemoteDataSource.getHiddenComments(postId, currentUid).associate { it.commentId to it.original.content }
+    }.fold(
+        onSuccess = { Result.Success(it) },
+        onFailure = { e ->
+            Log.e("Community", "숨긴 댓글 원문 조회 실패", e)
             Result.Failure(handleError(e, "댓글을 불러오지 못했어요."))
         }
     )

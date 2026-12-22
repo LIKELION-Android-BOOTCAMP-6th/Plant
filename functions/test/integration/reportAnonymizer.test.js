@@ -9,7 +9,12 @@ const {Timestamp} = require("firebase-admin/firestore");
 const {
   REPORT_MOVE_BATCH_SIZE, moveReportsAnonymously,
 } = require("../../reportAnonymizer");
-const {clearFirestore, db, uniqueId} = require("../helpers/emulator");
+const {
+  TRIGGER_FREE_DATABASE_ID, clearFirestore, getTriggerFreeDb, uniqueId,
+} = require("../helpers/emulator");
+
+// 신고 문서마다 onReportWritten 트리거(#635)가 실행돼 에뮬레이터가 밀리지 않게 트리거가 없는 DB를 쓴다
+const db = getTriggerFreeDb();
 
 const reports = db.collection("reports");
 
@@ -69,7 +74,7 @@ async function countOriginals(uid) {
 
 describe("moveReportsAnonymously (#606)", () => {
   before(async () => {
-    await clearFirestore();
+    await clearFirestore(TRIGGER_FREE_DATABASE_ID);
   });
 
   it("겹쳐 실행된 두 호출이 같은 조회 결과로 옮겨도 사본은 대상마다 1개다", async () => {

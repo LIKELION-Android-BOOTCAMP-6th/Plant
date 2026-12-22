@@ -5,6 +5,8 @@ import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.mapper.toDto
 import com.a32b.plant.data.model.CommentDto
 import com.a32b.plant.data.model.CommunityActivityDto
+import com.a32b.plant.data.model.HiddenCommentDto
+import com.a32b.plant.data.model.HiddenPostDto
 import com.a32b.plant.data.model.PostDto
 import com.a32b.plant.data.model.TagDto
 import com.a32b.plant.domain.error.AppError
@@ -105,6 +107,21 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
             .await()
             .documents.mapNotNull { doc -> doc.toObject(CommentDto::class.java, SERVER_TIMESTAMP_BEHAVIOR) }
     }
+
+    override suspend fun getHiddenPost(postId: String): HiddenPostDto? =
+        db.collection("moderation").document(postId)
+            .get()
+            .await()
+            .toObject(HiddenPostDto::class.java)
+
+    // authorId 조건이 없으면 규칙(본인 것만)이 조회 전체를 거부한다
+    override suspend fun getHiddenComments(postId: String, uid: String): List<HiddenCommentDto> =
+        db.collection("moderation").document(postId)
+            .collection("hiddenComments")
+            .whereEqualTo("authorId", uid)
+            .get()
+            .await()
+            .documents.mapNotNull { doc -> doc.toObject(HiddenCommentDto::class.java) }
 
     override fun savePost(post: PostDto, activity: CommunityActivityDto): PostCreateWrite {
         val postRef = db.collection("posts").document()

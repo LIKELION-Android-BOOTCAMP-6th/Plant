@@ -122,7 +122,7 @@ npm --prefix rules-test test
 | `test/studyLogs.test.js` | 학습 기록 저장 batch 검증(기록 생성 + 화분·유저 학습 시간), 보상 확인 표시, 쌓인 보상 조회 (#453) |
 | `test/potCompleteDelete.test.js` | 화분 완료·학습 기록 삭제·화분 삭제 batch 검증 (#455) |
 | `test/potLevelUp.test.js` | 화분 레벨업 batch 검증(레벨 +1, 학습 시간 조건, 아이템 차감량). 앱 `LevelUpCondition.kt`를 읽어 레벨마다 경계값을 확인하므로 조건 표가 앱과 규칙에서 다르면 실패 (#456) |
-| `test/posts.test.js` | `posts`(작성·수정·좋아요·신고), 하위 `comments`, `reports` |
+| `test/posts.test.js` | `posts`(작성·수정·좋아요·신고), 하위 `comments`, `reports`, `moderation`(하위 `hiddenComments`) |
 | `test/others.test.js` | `nicknames`, `feedbacks`, `studying`, `Tags` |
 
 - 테스트 파일은 `test/` 폴더에 `*.test.js`로 만든다 (하위 폴더도 자동 포함)
@@ -193,7 +193,7 @@ npm --prefix functions test
 | `clearFirestore()` / `clearAuth()` | 에뮬레이터 데이터 전체 삭제 (파일의 `before`·`beforeEach`에서 호출). `clearFirestore(TRIGGER_FREE_DATABASE_ID)`처럼 DB를 지정할 수 있다 |
 | `getTriggerFreeDb()` | 트리거가 붙지 않는 테스트용 DB(`TRIGGER_FREE_DATABASE_ID`). 트리거가 바로 처리해 버려 만들 수 없는 상태(지급 실패로 남은 `pending` 기록 등)를 만들 때 쓴다. 대상 함수가 `db`를 인자로 받아야 한다 (예: `studyReward.js`) (#609) |
 | `getReadOnlyTransactionDb()` | 트랜잭션에서 쓰려고 하면 실패하는 `db`. "이미 처리됐으면 쓰지 않는다"를 확인할 때 본체 함수에 넘긴다. 같은 값을 다시 써도 문서의 `updateTime`은 그대로라 `updateTime` 비교로는 확인할 수 없다 (#620) |
-| `waitForDoc(ref, predicate)` | 트리거 결과가 반영될 때까지 기다림 (기본 20초, 0.2초 간격). 문서가 없으면 `undefined`를 넘긴다 |
+| `waitForDoc(ref, predicate)` | 트리거 결과가 반영될 때까지 기다림 (기본 60초, 0.2초 간격). 문서가 없으면 `undefined`를 넘긴다 |
 | `waitFor(check)` | 문서 하나가 아닌 조건(쿼리 결과 개수 등)을 기다릴 때. `check`가 참인 값을 돌려줄 때까지 기다리며 `0`·`""`도 "아직"으로 보므로 boolean으로 돌려준다 (예: `async () => (await query.get()).size === 2`) |
 | `callFunction(name, data, {uid})` | Callable 호출. `uid`를 주면 Auth 에뮬레이터에서 그 uid로 로그인한 토큰으로 호출, 빼면 로그인 안 한 호출. Callable은 App Check 강제라(#608) 기본으로 가짜 App Check 토큰을 함께 보내고, `{appCheck: false}`면 토큰 없이 호출한다. ⚠️ `uid`로 부르면 **호출할 때마다 로그인하고 계정이 없으면 새로 만든다** → 계정 삭제 확인·삭제 뒤 재호출 테스트는 `signIn`으로 받은 토큰을 `{idToken}`으로 재사용 |
 | `signIn(uid)` | ID 토큰만 따로 받을 때 (`callFunction(..., {idToken})`에 넘김) |

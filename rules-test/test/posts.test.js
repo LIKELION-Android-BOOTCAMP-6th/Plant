@@ -3,7 +3,7 @@ const {describe, it, before, after, beforeEach} = require("node:test");
 const assert = require("node:assert");
 const {assertFails, assertSucceeds} = require("@firebase/rules-unit-testing");
 const {
-  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, increment, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
+  arrayUnion, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, increment, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } = require("firebase/firestore");
 const {ALICE, BOB, createTestEnv, seed} = require("../helpers");
 
@@ -254,6 +254,101 @@ describe("posts", () => {
       await assertSucceeds(getDoc(doc(asBob(), "reports", `${BOB}_post1`)));
       await assertFails(getDoc(doc(asAlice(), "reports", `${BOB}_post1`)));
     });
+  });
+
+  // 숨긴 글의 원래 내용은 함수가 moderation으로 옮기고 공개 문서는 비운다
+  describe("숨긴 게시글·댓글 (#635)", () => {
+    beforeEach(async () => {
+      await seed(testEnv, async (db) => {
+        await updateDoc(doc(db, "posts", "post1"), {title: "", content: "", isHidden: true});
+        await updateDoc(doc(db, "posts", "post1", "comments", "c1"), {content: "", isHidden: true});
+        await setDoc(doc(db, "moderation", "post1"), {original: {title: "제목"}, authorId: ALICE});
+        await setDoc(doc(db, "moderation", "post1", "hiddenComments", "c1"), {original: {content: "댓글"}, authorId: BOB});
+      });
+    });
+
+    const hiddenComments = (db) => collection(db, "moderation", "post1", "hiddenComments");
+
+    it("보관한 원래 내용은 그 글·댓글의 작성자 본인만 읽는다", async () => {
+      // 앨리스 = 게시글 작성자, 밥 = 댓글 작성자. 게시글 작성자도 남의 숨긴 댓글은 읽지 못한다
+      await assertSucceeds(getDoc(doc(asAlice(), "moderation", "post1")));
+      await assertSucceeds(getDoc(doc(hiddenComments(asBob()), "c1")));
+      for (const db of [asBob(), asGuest()]) {
+        await assertFails(getDoc(doc(db, "moderation", "post1")));
+      }
+      for (const db of [asAlice(), asGuest()]) {
+        await assertFails(getDoc(doc(hiddenComments(db), "c1")));
+      }
+    });
+
+    it("숨긴 댓글 목록은 내 uid 조건으로만 조회할 수 있다", async () => {
+      const mine = await assertSucceeds(getDocs(query(hiddenComments(asBob()), where("authorId", "==", BOB))));
+      assert.strictEqual(mine.size, 1);
+      await assertFails(getDocs(hiddenComments(asBob())));
+      await assertFails(getDocs(query(hiddenComments(asAlice()), where("authorId", "==", BOB))));
+    });
+
+    it("작성자 정보가 없거나 익명화된 보관 문서는 아무도 읽지 못한다", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(hiddenComments(db), "c2"), {original: {content: "댓글"}, authorId: ""});
+        await setDoc(doc(hiddenComments(db), "c3"), {original: {content: "댓글"}});
+      });
+      for (const db of [asAlice(), asBob(), asGuest()]) {
+        await assertFails(getDoc(doc(hiddenComments(db), "c2")));
+        await assertFails(getDoc(doc(hiddenComments(db), "c3")));
+      }
+    });
+
+    it("보관한 원래 내용은 작성자도 쓸 수 없고, 컬렉션 전체 조회도 막힌다", async () => {
+      for (const db of [asAlice(), asBob(), asGuest()]) {
+        await assertFails(getDocs(collection(db, "moderation")));
+        await assertFails(getDocs(collectionGroup(db, "hiddenComments")));
+        await assertFails(updateDoc(doc(hiddenComments(db), "c1"), {original: {}}));
+        await assertFails(setDoc(doc(db, "moderation", "post1"), {original: {}}));
+        await assertFails(deleteDoc(doc(db, "moderation", "post1")));
+      }
+    });
+
+    it("공개 문서는 숨김 표시를 위해 계속 읽을 수 있다", async () => {
+      await assertSucceeds(getDoc(doc(asBob(), "posts", "post1")));
+      await assertSucceeds(getDocs(collection(asBob(), "posts", "post1", "comments")));
+    });
+
+    it("작성자도 숨긴 글·댓글의 내용을 고치거나 숨김을 풀 수 없다", async () => {
+      await assertFails(updateDoc(doc(asAlice(), "posts", "post1"), {title: "다시", content: "씀"}));
+      await assertFails(updateDoc(doc(asAlice(), "posts", "post1"), {isHidden: false}));
+      await assertFails(updateDoc(doc(asBob(), "posts", "post1", "comments", "c1"), {content: "다시 씀"}));
+    });
+
+    it("작성자는 숨긴 글·댓글을 지울 수 있다", async () => {
+      await assertSucceeds(deleteDoc(doc(asBob(), "posts", "post1", "comments", "c1")));
+      await assertSucceeds(deleteDoc(doc(asAlice(), "posts", "post1")));
+    });
+
+    it("숨긴 글·댓글을 지운 뒤 보관 문서가 남아 있는 동안은 같은 ID로 다시 만들 수 없다", async () => {
+      const post = doc(asAlice(), "posts", "post1");
+      const comment = doc(asBob(), "posts", "post1", "comments", "c1");
+      await assertSucceeds(deleteDoc(comment));
+      await assertFails(setDoc(comment, newComment(BOB)));
+      await seed(testEnv, (db) => deleteDoc(doc(hiddenComments(db), "c1")));
+      await assertSucceeds(setDoc(comment, newComment(BOB)));
+
+      await assertSucceeds(deleteDoc(post));
+      await assertFails(setDoc(post, newPost(ALICE)));
+      await seed(testEnv, (db) => deleteDoc(doc(db, "moderation", "post1")));
+      await assertSucceeds(setDoc(post, newPost(ALICE)));
+    });
+  });
+
+  it("문서 ID가 128자를 넘는 게시글·댓글은 만들 수 없다 (#635)", async () => {
+    // 너무 긴 ID는 함수가 신고를 조회하지 못해 숨길 수 없다
+    for (const [path, data] of [
+      [["posts"], newPost(ALICE)],
+      [["posts", "post1", "comments"], newComment(ALICE)],
+    ]) {
+      await assertSucceeds(setDoc(doc(asAlice(), ...path, "가".repeat(128)), data));
+      await assertFails(setDoc(doc(asAlice(), ...path, "a".repeat(129)), data));
+    }
   });
 
   describe("댓글", () => {

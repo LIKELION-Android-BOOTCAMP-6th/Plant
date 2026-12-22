@@ -111,7 +111,9 @@ async function clearAuth() {
 // 처음 실행되는 함수는 에뮬레이터가 코드를 불러오느라 몇 초 걸릴 수 있어 제한 시간을 넉넉히 둔다.
 // ⚠️ "아무것도 바뀌지 않음"(두 번째 실행은 지급하지 않음 등)은 이 방식으로 끝을 알 수 없다.
 //    그런 테스트는 트리거가 끝난 표시(rewardStatus 등)를 먼저 기다린 뒤 값을 비교한다.
-const DEFAULT_WAIT_TIMEOUT_MS = 20000;
+// 함수를 하나씩 실행하므로 앞 테스트 파일이 남긴 트리거도 먼저 끝나야 한다
+// (#635에서 트리거가 늘어 탈퇴 테스트 다음 파일의 첫 트리거가 20초를 넘겨 60초로 늘림)
+const DEFAULT_WAIT_TIMEOUT_MS = 60000;
 const DEFAULT_WAIT_INTERVAL_MS = 200;
 
 /**

@@ -4,11 +4,13 @@ import com.a32b.plant.core.extension.toLong
 import com.a32b.plant.core.extension.toTimestamp
 import com.a32b.plant.data.model.CommentDto
 import com.a32b.plant.data.model.CommentUserDto
+import com.a32b.plant.data.model.HiddenPostDto
 import com.a32b.plant.data.model.PostAuthorDto
 import com.a32b.plant.data.model.PostDto
 import com.a32b.plant.data.model.StudyLogEmbedDto
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommentUser
+import com.a32b.plant.domain.model.HiddenPostContent
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostAuthor
 import com.a32b.plant.domain.model.StudyLog
@@ -54,6 +56,12 @@ fun StudyLog.toEmbedDto(): StudyLogEmbedDto = StudyLogEmbedDto(
     startedAt = startedAt,
     id = id,
     isSelected = isSelected
+)
+
+fun HiddenPostDto.toDomain() : HiddenPostContent = HiddenPostContent(
+    title = original.title,
+    content = original.content,
+    studyLogs = original.studyLogs?.map { it.toDomain() }
 )
 
 fun PostDto.toDomain(uid: String, comments: List<Comment>) : Post = Post(

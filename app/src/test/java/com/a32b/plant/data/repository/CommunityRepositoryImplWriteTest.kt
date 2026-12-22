@@ -2,6 +2,8 @@ package com.a32b.plant.data.repository
 
 import com.a32b.plant.data.model.CommentDto
 import com.a32b.plant.data.model.CommunityActivityDto
+import com.a32b.plant.data.model.HiddenCommentDto
+import com.a32b.plant.data.model.HiddenPostDto
 import com.a32b.plant.data.model.PostDto
 import com.a32b.plant.data.model.TagDto
 import com.a32b.plant.data.source.remote.community.CommunityRemoteDataSource
@@ -185,6 +187,8 @@ private class FakeCommunityRemoteDataSource : CommunityRemoteDataSource {
     override suspend fun loadAllPosts(tagIds: List<String>, sharedOnly: Boolean): List<PostDto> = unused()
     override suspend fun getPostDetail(postId: String): PostDto? = unused()
     override suspend fun getComments(postId: String): List<CommentDto> = unused()
+    override suspend fun getHiddenPost(postId: String): HiddenPostDto? = unused()
+    override suspend fun getHiddenComments(postId: String, uid: String): List<HiddenCommentDto> = unused()
     override suspend fun deletePost(postId: String): List<String> = unused()
     override suspend fun toggleLike(postId: String, uid: String): Boolean = unused()
     override suspend fun toggleBookmark(postId: String, uid: String): Boolean = unused()
