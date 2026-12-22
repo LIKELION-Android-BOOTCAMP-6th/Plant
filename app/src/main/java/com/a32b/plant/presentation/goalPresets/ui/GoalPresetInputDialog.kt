@@ -81,7 +81,7 @@ fun GoalPresetInputDialog(
                         modifier = Modifier.weight(1f, fill = false).heightIn(max = 170.dp)
                     )
                     Spacer(Modifier.height(12.dp))
-                    // 버튼 세 칸 중 왼쪽은 삭제(수정할 때만), 오른쪽은 저장·닫기
+                    // 네 칸 중 삭제(수정할 때만)는 왼쪽 끝, 저장·닫기는 오른쪽 끝 — 학습 목표 창처럼 둘째 칸을 비운다 (#957)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -96,6 +96,7 @@ fun GoalPresetInputDialog(
                         } else {
                             Spacer(Modifier.weight(1f))
                         }
+                        Spacer(Modifier.weight(1f))
                         GoalDialogButton(
                             stringResource(R.string.common_save),
                             MaterialTheme.colorScheme.primary.copy(0.7f),
