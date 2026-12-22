@@ -38,7 +38,7 @@ async function deletePostActivities(db, postId) {
       .where("targetId", "==", postId).get();
   if (activities.empty) return {deleted: 0, skipped: false};
 
-  // BulkWriter는 일시 오류를 자동으로 재시도하고, 500건 batch 한도가 없다
+  // BulkWriter는 일시 오류를 자동으로 재시도하고, 많으면 여러 요청으로 나눠 보낸다
   const writer = db.bulkWriter();
   // allSettled: close를 기다리는 동안 한 건이 실패해도
   // 처리되지 않은 거부(unhandled rejection)로 남지 않는다

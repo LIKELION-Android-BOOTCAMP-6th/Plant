@@ -133,7 +133,7 @@ exports.syncCommentCountOnDelete = onDocumentDeleted(
 // (보안 규칙이 게시글 문서로 작성자를 확인하는데, 게시글이 이미 없음).
 // - 앱은 자기 게시글·댓글 activity만 바로 지우고(내 활동 목록에 바로 반영), 나머지는 여기서 지운다
 // - 오프라인에서 지운 게시글, 예전 앱에서 지운 게시글도 서버에 도착하는 순간 실행된다
-// - Admin SDK(BulkWriter)라 보안 규칙·batch 500건 한도의 영향을 받지 않는다
+// - Admin SDK(BulkWriter)라 보안 규칙의 영향을 받지 않는다
 // - 이미 지운 activity는 조회되지 않으므로 같은 이벤트로 두 번 실행되거나 재시도돼도 결과가 같다
 //   회원탈퇴(deleteAccount)가 activity를 먼저 지우고 게시글을 지울 때도 실행되는데, 보통 지울 것이 없다
 //   (그 사이 다른 사용자가 새로 만든 activity가 있으면 여기서 지운다)
@@ -604,7 +604,7 @@ exports.claimDailyGold = onCall(CALLABLE_OPTIONS, async (request) => {
 // 앱은 화분 문서 삭제 + 유저 학습 시간 차감을 batch 하나로 쓰고(보안 규칙이 검증),
 // Firestore는 하위 컬렉션을 함께 지우지 않으므로 남은 logs는 이 트리거가 지운다.
 // - 오프라인에서 지운 화분도 서버에 도착하는 순간 실행된다
-// - recursiveDelete(Admin SDK)라 보안 규칙의 영향을 받지 않고, batch 500건 제한도 없다
+// - recursiveDelete(Admin SDK)라 보안 규칙의 영향을 받지 않는다
 // - 이미 지운 기록은 조회되지 않으므로 같은 이벤트로 두 번 실행되거나 재시도돼도 결과가 같다
 // - 회원탈퇴(deleteAccount)가 화분과 logs를 함께 지울 때도 화분마다 실행되는데,
 //   이때는 지울 기록이 없어 아무것도 하지 않고 끝난다

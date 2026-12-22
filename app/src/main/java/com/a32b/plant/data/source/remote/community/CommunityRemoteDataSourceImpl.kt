@@ -151,6 +151,8 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
             .filter { authorId != null && it.getString("user.uid") == authorId }
             .mapNotNull { it.getString("activityId")?.takeIf { id -> id.isNotEmpty() } }
 
+        // 댓글이 500개를 넘어도 나누지 않고 batch 하나로 지운다 (#983). Firestore의 쓰기 500건 한도는 2023-03에 없어졌고,
+        // 나누면 중간에 실패했을 때 댓글만 일부 사라진 게시글이 남을 수 있다
         db.runBatch { batch ->
             comments.documents.forEach { commentDoc -> batch.delete(commentDoc.reference) }
             batch.delete(postRef)
