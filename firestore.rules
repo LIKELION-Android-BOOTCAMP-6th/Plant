@@ -56,6 +56,12 @@ service cloud.firestore {
       return !exists(reportPath) && existsAfter(reportPath);
     }
 
+    // 숨긴 게시글·댓글은 작성자도 내용을 고칠 수 없다 (#635): 원래 내용은 함수가 moderation으로 옮기고 비워 두는데,
+    // 수정을 허용하면 비운 문서에 내용이 다시 들어가 다른 사용자에게 내려간다 (앱은 수정 진입을 막는다)
+    function isNotHidden() {
+      return oldValue('isHidden', false) != true;
+    }
+
     // 생성 시 신고/숨김 상태는 초기값이어야 한다
     function hasInitialModeration() {
       return newValue('reportCount', 0) == 0 && newValue('isHidden', false) == false;
@@ -889,12 +895,12 @@ service cloud.firestore {
 
       allow update: if signedIn() && (
         // 작성자 수정: 본문 관련 필드만 (공유 게시글은 tag 없이 title/content/updatedAt만 보냄). 길이 상한은 생성과 같다 (#624)
-        (isPostAuthor() && changedKeys().hasOnly(['title', 'content', 'tag', 'updatedAt']) && isValidPostText(request.resource.data)) ||
+        (isPostAuthor() && isNotHidden() && changedKeys().hasOnly(['title', 'content', 'tag', 'updatedAt']) && isValidPostText(request.resource.data)) ||
         // 좋아요: 본인 게시글에는 추가 불가, 해제는 허용 (예전 데이터 정리용)
         (selfToggled('likedBy', 'likeCount') && (!isPostAuthor() || selfRemoved('likedBy'))) ||
         selfToggled('bookmarkedBy', 'bookmarkCount') ||
         // commentCount는 앱이 쓰지 않는다 — 댓글 생성·삭제 트리거(functions/index.js, Admin SDK라 규칙 무관)가 세어 저장 (#528)
-        // 신고: 작성자가 아닌 사용자가 신고 문서 생성과 함께 +1만 (#430 완료 후 클라이언트 쓰기 제거 예정)
+        // 신고: 작성자가 아닌 사용자가 신고 문서 생성과 함께 +1만. 함수(onReportWritten)가 신고 문서를 다시 세어 맞춘다 (#635)
         (!isPostAuthor() && onlyCountChangedBy('reportCount', 1) && reportCreatedInSameWrite(postId))
       );
 
@@ -921,7 +927,7 @@ service cloud.firestore {
 
         // 회원탈퇴 시 댓글 익명화(content·user 변경)는 deleteAccount 함수가 처리한다 (#457)
         allow update: if signedIn() && (
-          (isCommentAuthor() && changedKeys().hasOnly(['content']) && isValidCommentContent(request.resource.data.content)) ||
+          (isCommentAuthor() && isNotHidden() && changedKeys().hasOnly(['content']) && isValidCommentContent(request.resource.data.content)) ||
           (!isCommentAuthor() && onlyCountChangedBy('reportCount', 1) && reportCreatedInSameWrite(commentId))
         );
 
@@ -933,6 +939,22 @@ service cloud.firestore {
 
       // likes 하위 컬렉션(예전 좋아요 방식)은 규칙 없음 = 읽기·쓰기 모두 거부 (#457)
       // 좋아요는 likedBy 배열을 쓴다. 앱은 이 컬렉션을 읽지도 쓰지도 않으며, 탈퇴 시 남은 예전 문서는 deleteAccount 함수가 지운다
+    }
+
+    // moderation/{postId}, moderation/{postId}/hiddenComments/{commentId}: 숨긴 게시글·댓글의 원래 내용 (#635)
+    // 작성자 본인만 읽는다 (상세 화면에서 "나에게만 보여요" 안내와 함께 표시). 쓰기 규칙 없음 = 거부 (함수와 콘솔만 쓴다)
+    // 목록 조회는 authorId == 내 uid 조건이 있어야 한다. 탈퇴로 익명화된 댓글은 authorId가 ''라 아무도 읽지 못한다
+    // ⚠️ 이 아래 하위 컬렉션 이름으로 comments를 쓰면 안 된다: 아래 컬렉션 그룹 규칙에 걸려 누구나 읽을 수 있다
+    match /moderation/{postId} {
+      function isHiddenContentAuthor() {
+        return isUid(resource.data.get('authorId', ''));
+      }
+
+      allow read: if isHiddenContentAuthor();
+
+      match /hiddenComments/{commentId} {
+        allow read: if isHiddenContentAuthor();
+      }
     }
 
     // collectionGroup("comments") 쿼리 허용

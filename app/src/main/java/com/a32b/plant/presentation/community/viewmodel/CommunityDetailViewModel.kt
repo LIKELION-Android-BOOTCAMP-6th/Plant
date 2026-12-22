@@ -13,6 +13,7 @@ import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.error.COMMENT_ALREADY_DELETED_MESSAGE
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommentUser
+import com.a32b.plant.domain.model.HiddenPostContent
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.StudyLog
@@ -66,6 +67,11 @@ data class CommunityDetailUiState(
     val currentNickname: String = "",
     val currentProfileImg: String = "",
     val isRefreshing: Boolean = false,
+
+    // 숨긴 내 글·댓글의 원래 내용 (#635) — 작성자 본인에게만 안내와 함께 보여 준다
+    // null이거나 댓글 ID가 없으면(내 것이 아님·조회 실패) 숨김 문구를 표시한다
+    val myHiddenPost: HiddenPostContent? = null,
+    val myHiddenComments: Map<String, String> = emptyMap(),
 
     // 댓글 수정 상태
     val editingCommentId: String? = null,
@@ -238,7 +244,32 @@ class CommunityDetailViewModel @Inject constructor(
                 }
                 .onFailure { e -> sendToast(e.message) }
 
+            loadMyHiddenContents()
+
             loaded() // BaseViewModel: 성공/실패 모두 최초 시도 후 LoadableScreen 해제
+        }
+    }
+
+    /**
+     * 숨긴 내 글·댓글이 있으면 원래 내용을 받는다 (#635). 없으면 조회하지 않고, 숨김이 풀렸으면 비운다.
+     * 실패하면 안내 없이 숨김 문구로 보여 준다 (이미 받은 내용은 유지)
+     */
+    private suspend fun loadMyHiddenContents() {
+        val uid = _uiState.value.currentUid
+        val post = _post.value
+
+        if (post != null && post.isBlind && post.author.id == uid) {
+            repository.getMyHiddenPost(postId)
+                .onSuccess { hidden -> _uiState.update { it.copy(myHiddenPost = hidden) } }
+        } else {
+            _uiState.update { it.copy(myHiddenPost = null) }
+        }
+
+        if (_uiState.value.commentList.any { it.isBlind && it.user.uid == uid }) {
+            repository.getMyHiddenComments(postId)
+                .onSuccess { hidden -> _uiState.update { it.copy(myHiddenComments = hidden) } }
+        } else {
+            _uiState.update { it.copy(myHiddenComments = emptyMap()) }
         }
     }
 
@@ -318,6 +349,8 @@ class CommunityDetailViewModel @Inject constructor(
                     else if (isEditBlockedByBlindPost) sendToast(BLIND_POST_COMMENT_EDIT_BLOCKED_MESSAGE)
                 }
                 .onFailure { e -> sendToast(e.message) }
+
+            loadMyHiddenContents()
 
             // 댓글 작성/삭제/수정, 신고, 좋아요·북마크 보정 등 상호작용 결과를 목록 화면에 즉시 반영
             if (shouldNotifyPost) _post.value?.let { notifyPostChanged(it) }
@@ -538,6 +571,10 @@ class CommunityDetailViewModel @Inject constructor(
         }
     }
 
+    // 내 활동에 남길 제목 — 숨긴 글은 서버가 제목을 비우므로(#635) 빈 줄로 보이지 않게 숨김 문구를 넣는다
+    // (숨김이 풀리면 서버가 원래 제목으로 바꾼다)
+    private fun Post.activityTitle(): String = if (isBlind) CommunityConstants.BLIND_TITLE_MESSAGE else title
+
     private suspend fun commitBookmark() {
         val post = _post.value ?: return
         val localIsBookmarked = post.isBookmarked
@@ -545,7 +582,7 @@ class CommunityDetailViewModel @Inject constructor(
         try {
             // NonCancellable: viewModelScope 취소(화면 이탈) 후에도 Firestore 쓰기가 완료되도록 보장 (Case B)
             withContext(NonCancellable) {
-                toggleBookmarkUseCase(postId, post.title)
+                toggleBookmarkUseCase(postId, post.activityTitle())
             }.onSuccess { wasBookmarked ->
                     val serverFinal = !wasBookmarked
                     // 커밋 이후 사용자가 또 탭했다면(localIsBookmarked != 현재값) 덮어쓰지 않음
@@ -584,7 +621,7 @@ class CommunityDetailViewModel @Inject constructor(
         try {
             // NonCancellable: viewModelScope 취소(화면 이탈) 후에도 Firestore 쓰기가 완료되도록 보장 (Case B)
             withContext(NonCancellable) {
-                toggleLikeUseCase(postId, post.author.id, post.title)
+                toggleLikeUseCase(postId, post.author.id, post.activityTitle())
             }.onSuccess { wasLiked ->
                     // 서버가 실제로 반영한 최종 상태 (wasLiked=true이면 취소됐으니 최종은 false)
                     val serverFinal = !wasLiked

@@ -2,9 +2,11 @@ package com.a32b.plant.presentation.community.viewmodel
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.BlockedUser
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommentUser
+import com.a32b.plant.domain.model.HiddenPostContent
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostAuthor
 import com.a32b.plant.domain.model.SaveResult
@@ -151,9 +153,90 @@ class CommunityDetailViewModelBlockTest {
         assertEquals(3, viewModel.visibleComments.value.size)
     }
 
+    // 서버가 비운 제목("")이 내 활동에 빈 줄로 남지 않아야 한다 (#635)
+    @Test
+    fun `숨긴 글을 좋아요·북마크하면 내 활동 제목으로 숨김 문구를 넘긴다`() = runDetailTest(
+        editPost = { it.copy(title = "", content = "", isHidden = true) }
+    ) { _, viewModel, _ ->
+        viewModel.toggleLike()
+        viewModel.toggleBookmark()
+        advanceUntilIdle()
+
+        assertEquals(List(2) { CommunityConstants.BLIND_TITLE_MESSAGE }, communityRepository.reactionTitles)
+    }
+
+    @Test
+    fun `숨기지 않은 글은 원래 제목을 넘긴다`() = runDetailTest { _, viewModel, _ ->
+        viewModel.toggleLike()
+        viewModel.toggleBookmark()
+        advanceUntilIdle()
+
+        assertEquals(List(2) { "제목" }, communityRepository.reactionTitles)
+    }
+
+    // ---------- 숨긴 내 글·댓글의 원래 내용 (#635) ----------
+
+    @Test
+    fun `숨긴 내 글과 내 댓글은 원래 내용을 받고, 숨김이 풀리면 비운다`() = runDetailTest(
+        postAuthor = ME,
+        editPost = { it.copy(title = "", content = "", isHidden = true) },
+        editComment = { it.copy(content = "", isHidden = true) },
+        prepare = {
+            myHiddenPostResult = Result.Success(HIDDEN_POST)
+            myHiddenCommentsResult = Result.Success(mapOf("c-mine" to "원래 댓글"))
+        }
+    ) { _, viewModel, _ ->
+        assertEquals(HIDDEN_POST, viewModel.uiState.value.myHiddenPost)
+        assertEquals(mapOf("c-mine" to "원래 댓글"), viewModel.uiState.value.myHiddenComments)
+        // 블라인드 판정은 그대로다 (수정·검색 차단 유지)
+        assertTrue(viewModel.post.value!!.isBlind)
+
+        communityRepository.postDetailResult = Result.Success(post(ME))
+        communityRepository.commentsResult = Result.Success(listOf(comment("c-mine", ME, "나")))
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.myHiddenPost)
+        assertTrue(viewModel.uiState.value.myHiddenComments.isEmpty())
+    }
+
+    // 결과를 넣지 않은 Fake는 부르면 실패하므로, 통과하면 조회하지 않은 것이다
+    @Test
+    fun `남의 숨긴 글과 댓글은 원래 내용을 조회하지 않는다`() = runDetailTest(
+        editPost = { it.copy(title = "", content = "", isHidden = true) },
+        editComment = { if (it.user.uid == ME) it else it.copy(content = "", isHidden = true) }
+    ) { _, viewModel, _ ->
+        assertNull(viewModel.uiState.value.myHiddenPost)
+        assertTrue(viewModel.uiState.value.myHiddenComments.isEmpty())
+    }
+
+    @Test
+    fun `원래 내용 조회가 실패하면 안내 없이 숨김 문구로 두고, 이미 받은 내용은 유지한다`() = runDetailTest(
+        postAuthor = ME,
+        editPost = { it.copy(title = "", content = "", isHidden = true) },
+        prepare = { myHiddenPostResult = Result.Failure(AppError.Permission()) }
+    ) { _, viewModel, events ->
+        assertNull(viewModel.uiState.value.myHiddenPost)
+
+        communityRepository.myHiddenPostResult = Result.Success(HIDDEN_POST)
+        viewModel.refresh()
+        advanceUntilIdle()
+        communityRepository.myHiddenPostResult = Result.Failure(AppError.Network())
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(HIDDEN_POST, viewModel.uiState.value.myHiddenPost)
+        assertTrue(events.isEmpty())
+    }
+
     // ---------- 도우미 ----------
 
+    private lateinit var communityRepository: FakeCommunityRepository
+
     private fun runDetailTest(
+        editPost: (Post) -> Post = { it },
+        editComment: (Comment) -> Comment = { it },
+        prepare: FakeCommunityRepository.() -> Unit = {},
         postAuthor: String = AUTHOR,
         initiallyBlocked: List<BlockedUser> = emptyList(),
         blockResult: Result<SaveResult> = Result.Success(SaveResult.Saved),
@@ -169,12 +252,13 @@ class CommunityDetailViewModelBlockTest {
                     override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
                 }
             )
-            val communityRepository = FakeCommunityRepository(
-                postDetailResult = Result.Success(post(postAuthor)),
+            communityRepository = FakeCommunityRepository(
+                postDetailResult = Result.Success(editPost(post(postAuthor))),
                 commentsResult = Result.Success(
                     listOf(comment("c-bad", "bad", "나쁜"), comment("c-ok", "ok", "좋은"), comment("c-mine", ME, "나"))
+                        .map(editComment)
                 )
-            )
+            ).apply(prepare)
             val blockRepository = FakeBlockRepository(blockResult = blockResult)
             blockRepository.blockedOf(ME).value = initiallyBlocked
 
@@ -242,5 +326,6 @@ class CommunityDetailViewModelBlockTest {
         const val ME = "me"
         const val AUTHOR = "author"
         const val POST_ID = "post-1"
+        val HIDDEN_POST = HiddenPostContent(title = "원래 제목", content = "원래 본문", studyLogs = null)
     }
 }

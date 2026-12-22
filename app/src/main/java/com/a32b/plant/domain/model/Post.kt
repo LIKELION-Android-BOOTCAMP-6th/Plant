@@ -13,6 +13,7 @@ data class CommentUser(
 )
 
 // 게시글·댓글 자동 블라인드 기준 신고 횟수 (#308) — Post.isBlind / Comment.isBlind 공통
+// 서버(functions/moderation.js HIDE_REPORT_THRESHOLD)가 같은 기준으로 숨기고 내용을 비운다. 바꾸면 함께 바꾼다 (#635)
 private const val BLIND_REPORT_THRESHOLD = 5
 
 data class Post(

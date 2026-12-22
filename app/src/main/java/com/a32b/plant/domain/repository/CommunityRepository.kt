@@ -2,6 +2,7 @@ package com.a32b.plant.domain.repository
 
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommunityActivity
+import com.a32b.plant.domain.model.HiddenPostContent
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostCreateResult
 import com.a32b.plant.domain.model.PostPage
@@ -29,6 +30,10 @@ interface CommunityRepository {
     // 상세/댓글은 단건 조회 (pull-to-refresh로 갱신, read 비용/복잡도 절감)
     suspend fun getPostDetail(postId: String): Result<Post?>
     suspend fun getComments(postId: String): Result<List<Comment>>
+    /** 내 숨긴 게시글의 원래 내용 (#635). 작성자 본인만 받을 수 있다 */
+    suspend fun getMyHiddenPost(postId: String): Result<HiddenPostContent?>
+    /** 이 게시글에 내가 남긴 숨긴 댓글의 원래 내용 (#635). commentId → 내용 */
+    suspend fun getMyHiddenComments(postId: String): Result<Map<String, String>>
 
     // 등록·수정은 서버 응답을 제한 시간만큼만 기다린다. 시간 안에 응답이 없으면 SaveResult.Pending (#641)
     suspend fun savePost(post: Post, activity: CommunityActivity): Result<PostCreateResult>

@@ -2,6 +2,8 @@ package com.a32b.plant.data.source.remote.community
 
 import com.a32b.plant.data.model.CommentDto
 import com.a32b.plant.data.model.CommunityActivityDto
+import com.a32b.plant.data.model.HiddenCommentDto
+import com.a32b.plant.data.model.HiddenPostDto
 import com.a32b.plant.data.model.PostDto
 import com.a32b.plant.data.model.TagDto
 import com.a32b.plant.domain.model.Comment
@@ -37,6 +39,10 @@ interface CommunityRemoteDataSource {
 
     suspend fun getPostDetail(postId: String): PostDto?
     suspend fun getComments(postId: String): List<CommentDto>
+    /** 내 숨긴 게시글의 원래 내용 (#635). 작성자가 아니거나 보관 문서가 없으면 규칙이 거부한다 */
+    suspend fun getHiddenPost(postId: String): HiddenPostDto?
+    /** 이 게시글에 [uid]가 남긴 숨긴 댓글의 원래 내용 (#635) */
+    suspend fun getHiddenComments(postId: String, uid: String): List<HiddenCommentDto>
 
     // 등록·수정 쓰기는 기다리지 않고 Task를 그대로 돌려준다 (기다리는 시간은 Repository가 정함, #641)
     fun savePost(post: PostDto, activity: CommunityActivityDto): PostCreateWrite

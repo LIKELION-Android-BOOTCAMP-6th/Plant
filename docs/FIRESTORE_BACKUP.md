@@ -153,6 +153,7 @@ const COLLECTION_IDS = [
   "users", "pots", "logs", "boxOpenings",
   "posts", "comments", "likes", "activities",
   "studying", "Tags", "nicknames", "reports", "feedbacks",
+  "moderation", "hiddenComments",
 ];
 
 async function countAll(databaseId) {

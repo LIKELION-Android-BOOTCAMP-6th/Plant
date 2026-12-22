@@ -12,6 +12,7 @@ const {
   onDocumentCreated,
   onDocumentDeleted,
   onDocumentUpdated,
+  onDocumentWritten,
 } = require("firebase-functions/firestore");
 const {onCall, HttpsError} = require("firebase-functions/https");
 const {onSchedule} = require("firebase-functions/scheduler");
@@ -59,6 +60,13 @@ const {cleanUpStaleStudying} = require("./studyingCleanup");
 const {isProfileChanged, syncProfile} = require("./profileSync");
 // 게시글 삭제 후 activity 정리는 운영자용 1회 정리 스크립트도 쓰도록 따로 뺐다 (#980)
 const {deletePostActivities} = require("./postActivityCleanup");
+// 신고 누적·운영진 숨김 처리는 회원탈퇴도 쓰고 중복 실행을 테스트하려고 따로 뺐다 (#635)
+const {
+  deletePostModeration,
+  handleReportWritten,
+  isHiddenChanged,
+  syncModeration,
+} = require("./moderation");
 
 // For cost control, you can set the maximum number of containers that can be
 // running at the same time. This helps mitigate the impact of unexpected
@@ -149,6 +157,58 @@ exports.onPostDeleted = onDocumentDeleted(
       if (result.deleted > 0) {
         logger.info("게시글 activity 정리", {postId, ...result});
       }
+      // 숨긴 게시글·댓글이었다면 보관해 둔 원래 내용도 지운다 (#635)
+      await deletePostModeration(db, postId);
+    },
+);
+
+// ---------------------------------------------------------------------------
+// 신고 누적·운영진 숨김 처리 (#635)
+// ---------------------------------------------------------------------------
+// 숨긴 게시글·댓글의 원래 내용을 작성자만 읽을 수 있는 moderation으로 옮기고 공개 문서는 비운다.
+// 전에는 앱 화면에서만 가려, Firestore API로는 숨긴 내용을 그대로 읽을 수 있었다.
+// - 신고가 생기거나 기각(status)·삭제되면 신고 수를 다시 세고, 5건 이상이면 숨긴다
+// - 운영진이 콘솔에서 isHidden을 바꾸면 같은 방식으로 숨기거나 되돌린다
+// - 네 트리거 모두 지금 상태를 읽어 맞추는 syncModeration을 쓴다 → 중복 실행·재시도돼도 결과가 같다
+// - 게시글·댓글 수정 트리거는 좋아요·댓글 수·프로필 반영 때도 실행되므로 isHidden이 그대로면 바로 끝낸다
+// - 상태별 처리 표는 moderation.js, 운영 방법은 docs/MODERATION.md에 있다
+exports.onReportWritten = onDocumentWritten(
+    {document: "reports/{reportId}", retry: true},
+    async (event) => {
+      const {before, after} = event.data;
+      const report = after.exists ? after.data() : before.data();
+      await handleReportWritten(db, event.params.reportId, report);
+    },
+);
+
+exports.onPostHiddenChanged = onDocumentUpdated(
+    {document: "posts/{postId}", retry: true},
+    async (event) => {
+      const {before, after} = event.data;
+      if (!isHiddenChanged(before.data(), after.data())) return;
+      const {postId} = event.params;
+      const result = await syncModeration(db, {postId, commentId: null});
+      logger.info("게시글 숨김 변경 반영", {postId, result});
+    },
+);
+
+exports.onCommentHiddenChanged = onDocumentUpdated(
+    COMMENT_TRIGGER_OPTIONS,
+    async (event) => {
+      const {before, after} = event.data;
+      if (!isHiddenChanged(before.data(), after.data())) return;
+      const {postId, commentId} = event.params;
+      const result = await syncModeration(db, {postId, commentId});
+      logger.info("댓글 숨김 변경 반영", {postId, commentId, result});
+    },
+);
+
+// 댓글만 지워진 경우. 댓글이 없으면 syncModeration이 보관 문서를 지운다
+exports.cleanUpModerationOnCommentDelete = onDocumentDeleted(
+    COMMENT_TRIGGER_OPTIONS,
+    async (event) => {
+      const {postId, commentId} = event.params;
+      await syncModeration(db, {postId, commentId});
     },
 );
 

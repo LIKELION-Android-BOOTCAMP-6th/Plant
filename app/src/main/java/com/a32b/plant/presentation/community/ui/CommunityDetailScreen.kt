@@ -357,6 +357,8 @@ fun CommunityDetailScreen(
                         elevation = CardDefaults.elevatedCardElevation(1.dp)
                     ) {
                         val isPostBlind = currentPost.isBlind
+                        // 숨긴 내 글이면 원래 내용 (#635). 그 밖에는 null이라 숨김 문구만 보인다
+                        val myHiddenPost = uiState.myHiddenPost.takeIf { isPostBlind }
 
                         // 댓글 입력창에 포커스가 가면 COMMENT_INPUT_ITEM_INDEX 위치의 item을
                         // 스크롤하므로, 헤더+태그+본문을 하나의 item으로 합쳐 댓글 입력창의 인덱스를
@@ -384,10 +386,14 @@ fun CommunityDetailScreen(
                                         )
                                     }
                                     Text(
-                                        if (isPostBlind) CommunityConstants.BLIND_TITLE_MESSAGE else currentPost.title,
+                                        when {
+                                            myHiddenPost != null -> myHiddenPost.title
+                                            isPostBlind -> CommunityConstants.BLIND_TITLE_MESSAGE
+                                            else -> currentPost.title
+                                        },
                                         style = MaterialTheme.typography.titleLarge,
                                         // 블라인드 문구는 실제 제목과 구분되도록 힌트 색으로 표시
-                                        color = if (isPostBlind) MaterialTheme.colorScheme.onSecondary else Color.Unspecified,
+                                        color = if (isPostBlind && myHiddenPost == null) MaterialTheme.colorScheme.onSecondary else Color.Unspecified,
                                         modifier = Modifier.padding(horizontal = 46.dp),
                                         textAlign = TextAlign.Center
                                     )
@@ -419,7 +425,7 @@ fun CommunityDetailScreen(
                                 }
                                 Spacer(modifier = Modifier.height(20.dp))
 
-                                if (isPostBlind) {
+                                if (isPostBlind && myHiddenPost == null) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -433,14 +439,24 @@ fun CommunityDetailScreen(
                                         )
                                     }
                                 } else {
-                                    if (!currentPost.studyLogs.isNullOrEmpty()) {
-                                        StudyLogCard(currentPost.studyLogs)
+                                    val studyLogs = if (myHiddenPost != null) myHiddenPost.studyLogs else currentPost.studyLogs
+                                    val content = if (myHiddenPost != null) myHiddenPost.content else currentPost.content
+                                    if (myHiddenPost != null) {
+                                        Text(
+                                            CommunityConstants.MY_BLIND_NOTICE_MESSAGE,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
                                     }
-                                    if (!currentPost.studyLogs.isNullOrEmpty() && !currentPost.content.isNullOrBlank()) {
+                                    if (!studyLogs.isNullOrEmpty()) {
+                                        StudyLogCard(studyLogs)
+                                    }
+                                    if (!studyLogs.isNullOrEmpty() && !content.isNullOrBlank()) {
                                         Spacer(modifier = Modifier.height(16.dp))
                                     }
                                     Text(
-                                        currentPost.content ?: "",
+                                        content ?: "",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
@@ -578,6 +594,7 @@ fun CommunityDetailScreen(
                                     listState = listState,
                                     itemIndex = COMMENT_INPUT_ITEM_INDEX + 1 + index,
                                     comment = commentData,
+                                    myHiddenContent = uiState.myHiddenComments[commentData.commentId],
                                     isOwner = commentData.user.uid == uiState.currentUid,
                                     // 블라인드 게시글의 댓글은 수정 진입 차단 (삭제는 허용)
                                     canEdit = !isPostBlind,
@@ -612,6 +629,8 @@ fun CommentRow(
     itemIndex: Int,
     comment: Comment,
     isOwner: Boolean,
+    // 숨긴 내 댓글의 원래 내용 (#635). null이면 숨김 문구만 보인다
+    myHiddenContent: String? = null,
     canEdit: Boolean = true,
     isEditing: Boolean,
     editingText: String,
@@ -734,7 +753,15 @@ fun CommentRow(
                     }
                 }
                 Spacer(modifier = Modifier.height(7.dp))
-                if (isCommentBlind) {
+                if (isCommentBlind && myHiddenContent != null) {
+                    // 숨긴 내 댓글 — 원래 내용을 안내와 함께 나에게만 보여 준다 (#635)
+                    Text(myHiddenContent, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        CommunityConstants.MY_BLIND_NOTICE_MESSAGE,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (isCommentBlind) {
                     Text(
                         CommunityConstants.BLIND_CONTENT_MESSAGE,
                         style = MaterialTheme.typography.bodySmall,

@@ -2,6 +2,7 @@ package com.a32b.plant.fake
 
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommunityActivity
+import com.a32b.plant.domain.model.HiddenPostContent
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostCreateResult
 import com.a32b.plant.domain.model.PostPage
@@ -102,6 +103,12 @@ class FakeCommunityRepository(
     }
     override suspend fun getPostDetail(postId: String): Result<Post?> = postDetailResult ?: unused()
     override suspend fun getComments(postId: String): Result<List<Comment>> = commentsResult ?: unused()
+
+    /** 숨긴 내 글·댓글의 원래 내용 (#635) — 넣지 않으면 호출 시 실패 (숨긴 내 것이 없으면 부르지 않아야 한다) */
+    var myHiddenPostResult: Result<HiddenPostContent?>? = null
+    var myHiddenCommentsResult: Result<Map<String, String>>? = null
+    override suspend fun getMyHiddenPost(postId: String): Result<HiddenPostContent?> = myHiddenPostResult ?: unused()
+    override suspend fun getMyHiddenComments(postId: String): Result<Map<String, String>> = myHiddenCommentsResult ?: unused()
     /** savePost 결과 — 넣지 않으면 호출 시 실패 */
     var savePostResult: Result<PostCreateResult>? = null
 
@@ -124,8 +131,16 @@ class FakeCommunityRepository(
         updatedPostTitles += title
         return result
     }
-    override suspend fun toggleLike(postId: String, uid: String, title: String): Result<Boolean> = unused()
-    override suspend fun toggleBookmark(postId: String, uid: String, title: String): Result<Boolean> = unused()
+    // 좋아요·북마크할 때 내 활동에 남기려고 넘긴 제목 (#635)
+    val reactionTitles = mutableListOf<String>()
+    override suspend fun toggleLike(postId: String, uid: String, title: String): Result<Boolean> {
+        reactionTitles += title
+        return Result.Success(false)
+    }
+    override suspend fun toggleBookmark(postId: String, uid: String, title: String): Result<Boolean> {
+        reactionTitles += title
+        return Result.Success(false)
+    }
     private var commentIdCount = 0
     override fun newCommentId(postId: String): String = "comment${++commentIdCount}"
 
