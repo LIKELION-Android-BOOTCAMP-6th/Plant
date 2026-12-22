@@ -88,7 +88,6 @@ class ShopLargeFontTextTest {
         val combos = COMBOS.flatMap { listOf(it, it.copy(claimed = true)) }
         forEachCombo(combos, { DailyGoldFrame(it) }) { c, result ->
             assertFullyVisibleInOneLine(c, c.goldText(), result)
-            // Text 노드 좌표는 dp로 바꿀 때 테스트 기기의 밀도를 쓰지만, 두 노드를 같은 기준으로 비교하므로 상관없다
             val text = composeRule.onNodeWithText(c.goldText(), useUnmergedTree = true).getUnclippedBoundsInRoot()
             val button = composeRule.onNode(hasClickAction()).getUnclippedBoundsInRoot()
             assertEquals("$c: 가로 가운데", (button.left + button.right).value / 2, (text.left + text.right).value / 2, TOLERANCE_DP)
