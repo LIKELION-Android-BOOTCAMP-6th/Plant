@@ -17,6 +17,7 @@ import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.repository.StudyingRepository
 import com.a32b.plant.domain.repository.UserRepository
 import com.a32b.plant.domain.result.getOrNull
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.type.StudyingSessionStatus
 import com.a32b.plant.presentation.MainActivity
 import com.a32b.plant.presentation.studying.StudyingConstants.PAUSED_NOTIFICATION_TIMEOUT_MS
@@ -156,7 +157,8 @@ class StudyingTimerServiceTest {
     private fun session() = StudyingSession(
         userId = UID, tag = "토익", title = "영어", potId = "pot", time = 0L, log = emptyList(),
         startedAt = System.currentTimeMillis(), isPaused = true, status = StudyingSessionStatus.STUDYING,
-        sessionId = StudyingSession.newSessionId(), completed = emptyList(), tagId = "tag", level = "Lv.1"
+        sessionId = StudyingSession.newSessionId(), completed = emptyList(), tagId = "tag", level = "Lv.1",
+        potType = PotType.DEFAULT_ID
     )
 
     private fun onMain(block: () -> Unit) = instrumentation.runOnMainSync(block)

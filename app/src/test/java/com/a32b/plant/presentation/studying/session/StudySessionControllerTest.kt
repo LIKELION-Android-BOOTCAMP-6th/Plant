@@ -5,6 +5,7 @@ import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.model.UserSnapshot
 import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.type.StudyingSessionStatus
 import com.a32b.plant.fake.FakeAuthRepository
 import com.a32b.plant.fake.FakeDeviceClock
@@ -53,7 +54,8 @@ class StudySessionControllerTest {
         sessionId = "session-1",
         completed = listOf(false),
         tagId = "tag-1",
-        level = "Lv.2"
+        level = "Lv.2",
+        potType = PotType.DEFAULT_ID
     )
 
     private fun TestScope.create(users: FakeUserRepository = FakeUserRepository(user())) = createStudySessionController(
@@ -264,6 +266,8 @@ class StudySessionControllerTest {
         assertTrue(repo.savedLocalSessions.last().isPaused)
         assertEquals(1, repo.deleteStudyingUserCalls)
         assertNull(timer.pausedTimeMs)
+        // 도는 중 알림은 서비스가 멈추면서 지운다
+        assertEquals("sync", timer.calls.last())
     }
 
     @Test
@@ -426,6 +430,19 @@ class StudySessionControllerTest {
 
         create().open(session())
         assertNull(timer.pausedTimeMs)
+    }
+
+    @Test
+    fun 공부_중인_화분은_종료하기_전까지_진행_중으로_본다() = runTest(dispatcher) {
+        val controller = running()
+        assertTrue(controller.isOngoingPot("pot-1"))
+        assertFalse(controller.isOngoingPot("pot-2"))
+
+        controller.pause()
+        assertTrue("일시정지 중", controller.isOngoingPot("pot-1"))
+
+        controller.finish()
+        assertFalse("종료한 뒤", controller.isOngoingPot("pot-1"))
     }
 
     @Test

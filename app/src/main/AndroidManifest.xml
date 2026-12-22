@@ -38,6 +38,7 @@
             android:name=".presentation.MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.Plant.Splash"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
@@ -45,6 +46,7 @@
 <!--            edge-to-edge + imePadding 조합에서 시스템 adjustPan이 겹쳐 키보드 위 빈 공간/버벅임이 생기므로 adjustResize로 키보드 처리를 Compose에 위임-->
 
 <!--            세로 고정용 screenOrientation-->
+<!--            singleTop: 알림으로 연 앱을 아이콘으로 다시 열 때 MainActivity가 하나 더 쌓이지 않게 함 (#883). MainActivity가 맨 위일 때만 적용됨-->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

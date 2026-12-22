@@ -124,13 +124,14 @@ class StudyingNotifications @Inject constructor(
             .setSilent(true)
     }
 
-    // 알림을 누르면 기존 MainActivity가 남아 있으면 그대로 앞으로 가져오고(SINGLE_TOP → onNewIntent), 없으면 새로 연다.
+    // 알림을 누르면 기존 MainActivity가 있으면 그대로 쓰고(onNewIntent), 없으면 새로 연다.
+    // CLEAR_TOP: 앱에서 연 설정 화면이 위에 떠 있으면 그 화면을 닫고 돌아간다. 없으면 MainActivity가 하나 더 쌓인다
     // 어느 쪽이든 MainActivity가 ACTION_OPEN_STUDYING을 보고 학습 화면으로 보낸다
     // CLEAR_TASK는 추가하지 말 것 — 백스택이 초기화되어 진행 중인 학습 화면이 사라진다
     private fun openStudyingIntent(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction(MainActivity.ACTION_OPEN_STUDYING)
-            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(context, REQUEST_OPEN, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 

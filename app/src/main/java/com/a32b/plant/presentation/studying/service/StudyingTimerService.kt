@@ -128,7 +128,7 @@ class StudyingTimerService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         scope.cancel()
-        // 서비스가 멈춘 뒤 마지막 알림 갱신이 일반 알림으로 남는 경우가 있어 직접 지운다 (#509 검증 중 확인)
+        // 서비스가 멈춘 뒤 알림이 일반 알림으로 남는 경우가 있었다 (#509 검증 중 확인, 원인은 직전 알림 갱신으로 추정). 그래서 직접 지운다
         notifications.cancelRunning()
     }
 }

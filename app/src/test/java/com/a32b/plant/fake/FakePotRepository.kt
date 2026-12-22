@@ -7,6 +7,7 @@ import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.model.Tag
 import com.a32b.plant.domain.repository.PotRepository
 import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.result.getOrNull
 import com.a32b.plant.domain.type.ItemType
 import com.a32b.plant.domain.type.PotSortType
 import kotlinx.coroutines.CompletableDeferred
@@ -89,9 +90,33 @@ class FakePotRepository(
         addPotGate?.await()
         return result
     }
-    override suspend fun getUserPotById(uid: String, potId: String): Pot? = error("Unused")
-    override suspend fun deleteEntirePot(uid: String, potId: String): Result<SaveResult> = error("Unused")
-    override suspend fun completeStudyPlan(uid: String, potId: String): Result<SaveResult> = error("Unused")
+    /** getUserPotById 결과 — 넣지 않으면 호출 시 실패 */
+    var userPotResult: Result<Pot?>? = null
+
+    override suspend fun getUserPotById(uid: String, potId: String): Pot? =
+        (userPotResult ?: error("Unused")).getOrNull()
+
+
+    /** deleteEntirePot·completeStudyPlan 결과 — 넣지 않으면 호출 시 실패 */
+    var deleteEntirePotResult: Result<SaveResult>? = null
+    var completeStudyPlanResult: Result<SaveResult>? = null
+
+    /** deleteEntirePot·completeStudyPlan 호출 기록 (uid, potId) */
+    val deletedPots = mutableListOf<Pair<String, String>>()
+    val completedPots = mutableListOf<Pair<String, String>>()
+
+    override suspend fun deleteEntirePot(uid: String, potId: String): Result<SaveResult> {
+        val result = deleteEntirePotResult ?: error("Unused")
+        deletedPots += uid to potId
+        return result
+    }
+
+    override suspend fun completeStudyPlan(uid: String, potId: String): Result<SaveResult> {
+        val result = completeStudyPlanResult ?: error("Unused")
+        completedPots += uid to potId
+        return result
+    }
+
     override suspend fun restoreCompletedPot(uid: String, potId: String): Result<SaveResult> = error("Unused")
     override suspend fun getTodayStudyLogs(uid: String, potId: String, startOfToday: Date): Result<List<StudyLog>> =
         todayStudyLogsResult ?: error("Unused")

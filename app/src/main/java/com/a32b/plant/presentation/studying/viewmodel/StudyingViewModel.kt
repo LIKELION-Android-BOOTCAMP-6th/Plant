@@ -205,7 +205,7 @@ class StudyingViewModel @Inject constructor(
     /**
      * 홈 복구 창이 처리할 종료 세션인지 — 복구 대상 기준은 홈 복구 창과 같은 StudyingSession.isRecoverableBy 사용
      * 유저 정보가 없으면 막지 않고 진행 (기존과 동일). 세션 만료 알림은 이어지는 세션 저장(StudySessionController.open)이 보내므로
-     * 알림이 두 번 가지 않도록 여기서는 ensureCurrentUserUseCase 대신 현재 값을 직접 읽음
+     * 여기와 openSession에서는 ensureCurrentUserUseCase 대신 현재 값을 직접 읽음
      *
      * 종료 세션이면 홈 복구 창과 같은 판단(GetRecoverySessionUseCase)으로 한 번 더 확인한다 (#453)
      * - 저장 요청이 대기열에 남은 세션(오프라인 종료)은 연결되면 자동 저장되므로 막지 않는다
@@ -225,7 +225,7 @@ class StudyingViewModel @Inject constructor(
         val session = backup?.takeIf { it.potId == potId && it.status == StudyingSessionStatus.STUDYING }
         // 이어서 공부하는 세션은 같은 세션 ID를 쓴다 (이전 버전 백업은 값이 없어 새 ID 유지)
         if (session != null && session.sessionId.isNotBlank()) sessionId = session.sessionId
-        val userId = ensureCurrentUserUseCase().getOrNull()?.uid.orEmpty()
+        val userId = userRepository.currentUser.value?.uid.orEmpty()
         val state = _uiState.value
         val startedAt = state.startedAt.takeIf { it != 0L } ?: System.currentTimeMillis()
 
@@ -324,7 +324,8 @@ class StudyingViewModel @Inject constructor(
                 isStudying = state.isRunning,
                 isLocalSaved = state.isLocalSaved,
                 // 종료 확인 창이 열린 사이 알림에서 재개했으면, 그 뒤 다시 일시정지해도 창을 닫을 때 재개하지 않는다
-                wasStudyingBeforeGoalCheckDialog = it.wasStudyingBeforeGoalCheckDialog && !(state.isRunning && it.goalCheckMode == StudyingGoalCheckMode.FINISH)
+                // 멈춰 있다가 도는 중으로 바뀔 때만 지운다 — 창을 열며 일시정지할 때도 도는 중 상태(시간 반영)가 한 번 먼저 온다
+                wasStudyingBeforeGoalCheckDialog = it.wasStudyingBeforeGoalCheckDialog && !(state.isRunning && !it.isStudying)
             )
         }
         // 공부 중에 24시간에 도달해 스스로 멈췄으면 안내한다 (#623)
@@ -745,8 +746,10 @@ class StudyingViewModel @Inject constructor(
             // 저장 요청 전에 종료 상태로 백업한다. 저장 요청이 대기열에 남아 있으면 홈 복구 창이 서버 반영을 확인한 뒤 처리한다
             val session = studySessionController.finish()
             if (session == null) {
-                // 로그아웃·세션 만료로 세션이 이미 정리됨 — 안내와 화면 이동은 MainActivity가 한다
+                // 세션이 이미 정리됨 — 로그아웃·세션 만료면 안내와 화면 이동은 MainActivity가 한다
+                // 유저가 있으면 겹쳐 뜬 다른 화면에서 끝낸 세션이다. 이 화면에 갇히지 않게 홈으로 보낸다 (#883)
                 _uiState.update { it.copy(isLoading = false) }
+                if (userRepository.currentUser.value != null) _eventChannel.send(StudyingEvent.NavigateToHome)
                 return@launch
             }
             // 개별 학습 기록의 제목 — 날짜는 시작일 기준이라 자정을 넘겨도 시작 시각과 맞음 (#874, 복구 저장과 같은 기준)

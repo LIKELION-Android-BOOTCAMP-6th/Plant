@@ -4,8 +4,6 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.core.base.BaseViewModel
-import androidx.navigation.toRoute
-import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.core.util.NETWORK_SLOW_MESSAGE
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.domain.error.AppError
@@ -18,6 +16,7 @@ import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.usecase.pot.*
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.domain.usecase.studyLog.*
+import com.a32b.plant.presentation.studying.session.StudySessionController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -42,11 +41,11 @@ class StudyPlanDetailViewModel @Inject constructor(
     private val deleteEntirePotUseCase: DeleteEntirePotUseCase,
     private val completeStudyPlanUseCase: CompleteStudyPlanUseCase,
     private val restoreCompletedPotUseCase: RestoreCompletedPotUseCase,
-    private val ensureCurrentUserUseCase: EnsureCurrentUserUseCase
+    private val ensureCurrentUserUseCase: EnsureCurrentUserUseCase,
+    private val studySessionController: StudySessionController
 ) : BaseViewModel() {
-    // Navigation에서 넘겨준 potId
-    private val args = savedStateHandle.toRoute<Routes.StudyPlanDetail>()
-    private val potId: String = args.potId
+    // Navigation에서 넘겨준 potId (Routes.StudyPlanDetail). 단위 테스트에서도 만들 수 있게 toRoute 대신 이름으로 읽는다
+    private val potId: String = savedStateHandle["potId"] ?: ""
     private var userId: String = ""
 
     private val _potDetail = MutableStateFlow<Pot?>(null)
@@ -218,7 +217,19 @@ class StudyPlanDetailViewModel @Inject constructor(
     fun setPotDeleteDialogShown(show: Boolean){
         // 삭제 중에는 닫지 않는다 (결과에 따라 닫거나 유지)
         if (!show && _isWriting.value) return
+        if (show && blockIfStudying()) return
         _isPotDeleteDialogShown.value = show
+    }
+
+    /**
+     * 공부 중인 화분이면 완료·삭제를 막고 안내한다 — 막았으면 true (#883)
+     * 완료·삭제한 화분에는 학습 기록을 저장할 수 없어, 그대로 두면 공부한 시간을 잃는다
+     * 확인 창을 연 사이 알림에서 재개할 수 있으므로 창을 열 때와 확정할 때 모두 확인한다
+     */
+    private fun blockIfStudying(): Boolean {
+        if (!studySessionController.isOngoingPot(potId)) return false
+        viewModelScope.launch { _event.send(StudyPlanDetailEvent.ShowToast(STUDYING_POT_MESSAGE)) }
+        return true
     }
 
     /**
@@ -228,6 +239,7 @@ class StudyPlanDetailViewModel @Inject constructor(
      */
     fun confirmDeleteEntirePot(onDeleted: (notice: String?) -> Unit){
         if (potId.isEmpty()) return
+        if (blockIfStudying()) return setPotDeleteDialogShown(false)
 
         runWrite(
             write = { deleteEntirePotUseCase(potId) },
@@ -249,6 +261,7 @@ class StudyPlanDetailViewModel @Inject constructor(
     fun setCompleteDialogShown(show: Boolean){
         // 완료 처리 중에는 닫지 않는다 (결과에 따라 닫거나 유지)
         if (!show && _isWriting.value) return
+        if (show && blockIfStudying()) return
         _isCompleteDialogShown.value = show
     }
 
@@ -258,6 +271,7 @@ class StudyPlanDetailViewModel @Inject constructor(
      */
     fun completeStudyPlan(onCompleted: (notice: String?) -> Unit){
         if (potId.isEmpty()) return
+        if (blockIfStudying()) return setCompleteDialogShown(false)
 
         runWrite(
             write = { completeStudyPlanUseCase(potId) },
@@ -325,4 +339,8 @@ class StudyPlanDetailViewModel @Inject constructor(
 
     private fun SaveResult.noticeOrNull(): String? =
         if (this == SaveResult.Pending) NETWORK_SLOW_MESSAGE else null
+
+    private companion object {
+        const val STUDYING_POT_MESSAGE = "공부 중인 화분이에요. 학습을 종료한 뒤 다시 시도해 주세요."
+    }
 }
