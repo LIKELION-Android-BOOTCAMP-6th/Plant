@@ -2,7 +2,9 @@ package com.a32b.plant.presentation.studying.service
 
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.IBinder
+import androidx.core.app.ServiceCompat
 import com.a32b.plant.presentation.studying.session.StudySessionController
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -75,7 +77,13 @@ class StudyingTimerService : Service() {
     /** startForegroundService로 시작됐으면 바로 멈추더라도 먼저 불러야 한다. [fallbackTimeMs]는 세션을 복원하기 전에 보여줄 시간 */
     private fun enterForeground(fallbackTimeMs: Long) {
         val time = controller.activeSession?.time ?: fallbackTimeMs
-        startForeground(StudyingNotifications.RUNNING_ID, notifications.buildRunning(time))
+        // 매니페스트에 타입이 더 생겨도 이 타입으로만 시작하도록 명시한다 (#614)
+        ServiceCompat.startForeground(
+            this,
+            StudyingNotifications.RUNNING_ID,
+            notifications.buildRunning(time),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        )
     }
 
     private fun resume() {
