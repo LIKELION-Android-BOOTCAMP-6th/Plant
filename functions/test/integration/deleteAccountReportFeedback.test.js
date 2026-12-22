@@ -284,7 +284,7 @@ describe("deleteAccount 신고·제보 익명화 (#606)", () => {
     await assertProcessed();
   });
 
-  it("신고·제보가 batch 한도(500건)보다 많아도 모두 처리한다", async () => {
+  it("신고·제보가 500건을 넘어도 모두 처리한다", async () => {
     const uid = uniqueId("user");
     const idToken = await prepareUser(uid);
     // 신고는 250건씩 batch로 옮기므로 250·500 경계를 모두 넘는 수
