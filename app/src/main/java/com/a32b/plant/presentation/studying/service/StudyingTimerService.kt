@@ -77,7 +77,7 @@ class StudyingTimerService : Service() {
     /** startForegroundService로 시작됐으면 바로 멈추더라도 먼저 불러야 한다. [fallbackTimeMs]는 세션을 복원하기 전에 보여줄 시간 */
     private fun enterForeground(fallbackTimeMs: Long) {
         val time = controller.activeSession?.time ?: fallbackTimeMs
-        // 매니페스트에 타입이 더 생겨도 이 타입으로만 시작하도록 명시한다 (#614)
+        // API 34 이상에서, 매니페스트에 타입이 더 생겨도 specialUse로만 시작하도록 명시한다 (#614)
         ServiceCompat.startForeground(
             this,
             StudyingNotifications.RUNNING_ID,
