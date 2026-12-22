@@ -4,10 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -15,8 +18,10 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -39,12 +44,17 @@ class TabSwitchClipTest {
 
     private lateinit var navController: NavHostController
     private var onPotListComposed: (() -> Unit)? = null
+    private var onShopComposed: (() -> Unit)? = null
     private val coordinates = mutableMapOf<Routes, LayoutCoordinates>()
 
     private fun setNavHost() {
         composeRule.setContent {
             navController = rememberNavController()
-            Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+            val entry by navController.currentBackStackEntryAsState()
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                bottomBar = { if (entry?.destination?.isBottomTab() == true) Box(Modifier.fillMaxWidth().height(80.dp)) }
+            ) { innerPadding ->
                 Box(modifier = Modifier.padding(innerPadding)) {
                     PlantNavHost(navController = navController, startDestination = Routes.HomeMain) {
                         composable<Routes.HomeMain> { Screen(Routes.HomeMain) }
@@ -55,7 +65,10 @@ class TabSwitchClipTest {
                         composable<Routes.CommunityList> { Screen(Routes.CommunityList) }
                         composable<Routes.Report> { Screen(Routes.Report) }
                         composable<Routes.Mypage> { Screen(Routes.Mypage) }
-                        composable<Routes.Shop> { Screen(Routes.Shop) }
+                        composable<Routes.Shop> {
+                            Screen(Routes.Shop)
+                            SideEffect { onShopComposed?.invoke() }
+                        }
                     }
                 }
             }
@@ -126,6 +139,7 @@ class TabSwitchClipTest {
             }
             switchTab(Routes.PotList)
             val broken = collectBrokenFrames(Routes.HomeMain, full)
+            if (returned && visible(Routes.HomeMain) != full) failures += "return at composition $nth: 홈이 끝까지 나타나지 않음"
             if (broken.isNotEmpty()) failures += "return at composition $nth: ${broken.size} broken, first 5 ${broken.take(5)}"
             if (nth > 1 && returned) returnedAfterRecomposition = true
             onPotListComposed = null
@@ -133,8 +147,44 @@ class TabSwitchClipTest {
             composeRule.mainClock.advanceTimeBy(1_000)
         }
 
-        assertTrue("전환이 끝나는 시점의 이동이 한 번도 일어나지 않음", returnedAfterRecomposition)
+        assertTrue("내 화분이 다시 구성된 뒤의 이동이 한 번도 일어나지 않음", returnedAfterRecomposition)
         assertEquals("", failures.joinToString("\n"))
+    }
+
+    /**
+     * 하단바가 사라지는 화면(상점)에서 같은 시점에 홈으로 돌아오는 경우. 하단바가 다시 생겨 NavHost 높이도 함께 바뀐다.
+     * 옆으로 밀리는 전환일 수 있으므로 전환 중에는 홈이 자기 크기보다 작게 잘리는지만 보고, 위치는 끝난 뒤에 확인한다.
+     */
+    @Test
+    fun returnFromShop_justAsTransitionEnds_isNotClipped() {
+        setNavHost()
+        val full = visible(Routes.HomeMain)!!
+        val clipped = mutableListOf<String>()
+        var count = 0
+        var returned = false
+        onShopComposed = {
+            if (++count == 2) {
+                returned = true
+                navController.popBackStack()
+            }
+        }
+
+        composeRule.runOnUiThread { navController.navigate(Routes.Shop) }
+        repeat(FRAMES * 2) { frame ->
+            composeRule.mainClock.advanceTimeByFrame()
+            if (returned) composeRule.runOnUiThread {
+                coordinates[Routes.HomeMain]?.takeIf { it.isAttached && it.positionInRoot().x == 0f }?.let {
+                    val bounds = it.boundsInRoot()
+                    if (bounds.width != it.size.width.toFloat() || bounds.height != it.size.height.toFloat()) {
+                        clipped += "frame $frame: $bounds / ${it.size}"
+                    }
+                }
+            }
+        }
+
+        assertTrue("상점이 다시 구성된 뒤의 이동이 일어나지 않음", returned)
+        assertEquals("", clipped.joinToString("\n"))
+        assertEquals(full, visible(Routes.HomeMain))
     }
 
     @Test
@@ -149,6 +199,7 @@ class TabSwitchClipTest {
             repeat(framesBeforeReturn) { composeRule.mainClock.advanceTimeByFrame() }
             switchTab(Routes.HomeMain)
             val broken = collectBrokenFrames(Routes.HomeMain, full)
+            if (visible(Routes.HomeMain) != full) failures += "return after $framesBeforeReturn frames: 홈이 끝까지 나타나지 않음"
             if (broken.isNotEmpty()) failures += "return after $framesBeforeReturn frames: ${broken.size} broken, first 5 ${broken.take(5)}"
         }
 
@@ -171,6 +222,7 @@ class TabSwitchClipTest {
                 }
             }
             val broken = collectBrokenFrames(Routes.HomeMain, full)
+            if (visible(Routes.HomeMain) != full) failures += "between $framesBetween: 홈이 끝까지 나타나지 않음"
             if (broken.isNotEmpty()) failures += "between $framesBetween, end: ${broken.size} broken, first 5 ${broken.take(5)}"
         }
 
