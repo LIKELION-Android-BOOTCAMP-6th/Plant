@@ -123,16 +123,25 @@ class GoalPresetsLayoutTest {
         }
         composeRule.onNodeWithText("자주 쓰는 목표 추가").assertExists()
         composeRule.onNodeWithText("삭제").assertDoesNotExist()
-        val saveWhenAdding = composeRule.onNodeWithText("저장").getUnclippedBoundsInRoot()
+        val (saveWhenAdding, closeWhenAdding) = listOf("저장", "닫기").map { composeRule.onNodeWithText(it).getUnclippedBoundsInRoot() }
 
         composeRule.runOnIdle { editing = true }
         composeRule.onNodeWithText("자주 쓰는 목표 수정").assertExists()
         val (delete, save, close) = listOf("삭제", "저장", "닫기").map {
             assertNotCut(it, "버튼")
+            assertEquals("버튼 '$it' 줄 수", 1, layoutOf(it).lineCount)
             composeRule.onNodeWithText(it).getUnclippedBoundsInRoot()
         }
         assertTrue("순서: 삭제 < 저장 < 닫기", delete.right <= save.left && save.right <= close.left)
-        assertEquals("추가·수정에서 저장 위치", saveWhenAdding.left.value, save.left.value, 0.5f)
+        // 네 칸 중 둘째 칸이 비어 있다: 삭제와 저장 사이 = 버튼 한 칸 + 양옆 간격 8dp씩 (#957)
+        val buttonWidth = (save.right - save.left).value
+        assertEquals("삭제·저장 폭", buttonWidth, (delete.right - delete.left).value, 1f)
+        assertEquals("삭제와 저장 사이 간격", buttonWidth + 16f, (save.left - delete.right).value, 1.5f)
+        for ((name, adding, edit) in listOf(Triple("저장", saveWhenAdding, save), Triple("닫기", closeWhenAdding, close))) {
+            assertEquals("추가·수정에서 $name 왼쪽", adding.left.value, edit.left.value, 0.5f)
+            assertEquals("추가·수정에서 $name 오른쪽", adding.right.value, edit.right.value, 0.5f)
+            assertEquals("추가·수정에서 $name 높이", (adding.bottom - adding.top).value, (edit.bottom - edit.top).value, 0.5f)
+        }
 
         // 글자 수는 입력칸 안, 버튼보다 위에 있다
         val field = composeRule.onNodeWithText("가".repeat(100)).getUnclippedBoundsInRoot()
