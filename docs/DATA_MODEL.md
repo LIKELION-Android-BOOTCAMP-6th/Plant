@@ -152,7 +152,7 @@ moderation
     └── hiddenComments
         └── {commentId}            ← 숨긴 댓글. 필드는 같고 original에는 content만 있다
 ```
-- 함수만 쓴다. 처리 방법과 운영 방법은 `docs/MODERATION.md` (#635)
+- 앱은 쓰지 못한다. 함수가 만들고 지우며, 운영진은 콘솔에서 `hiddenBy`만 바꾼다. 처리 방법과 운영 방법은 `docs/MODERATION.md` (#635)
  
 ### studying
 ```
