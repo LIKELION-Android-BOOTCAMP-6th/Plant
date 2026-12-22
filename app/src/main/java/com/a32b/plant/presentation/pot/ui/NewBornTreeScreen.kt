@@ -44,15 +44,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavController
 import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.presentation.pot.viewmodel.NewBornTreeViewModel
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.a32b.plant.presentation.core.component.BackTopBar
+import com.a32b.plant.presentation.core.component.FitOneLineText
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.TagSheet
 import com.a32b.plant.domain.model.Tag
@@ -265,13 +269,22 @@ fun checkEnable(selectedTag:Tag?, potName:String, isUploading: Boolean): Boolean
 
 }
 
-/** 새 화분 종류 고르기 (#889). 종류마다 lv0 그림과 이름을 가로로 늘어놓는다 */
+// 고른 종류의 테두리 두께. 이름이 테두리와 겹치지 않게 이름 좌우 여백으로도 쓴다 (#987)
+private val SELECTED_BORDER_WIDTH = 3.dp
+// 글자를 키워 이름이 칸에 안 들어갈 때 줄일 수 있는 가장 작은 크기 ("크리스마스 트리"가 글꼴 2.0에서 들어가는 크기, #987)
+private val POT_TYPE_NAME_MIN_FONT_SIZE = 5.5.sp
+
+/**
+ * 새 화분 종류 고르기 (#889). 종류마다 lv0 그림과 이름을 가로로 늘어놓는다
+ * @param onNameTextLayout 이름을 실제로 그린 배치 결과(줄인 크기 포함). 테스트에서만 넘긴다 (#987)
+ */
 @Composable
-private fun PotTypeSelector(
+internal fun PotTypeSelector(
     types: List<PotType>,
     selected: PotType,
     enabled: Boolean,
-    onSelect: (PotType) -> Unit
+    onSelect: (PotType) -> Unit,
+    onNameTextLayout: ((PotType, TextLayoutResult) -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
         Text(
@@ -291,7 +304,7 @@ private fun PotTypeSelector(
                         .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .border(
-                            width = if (isSelected) 3.dp else 0.dp,
+                            width = if (isSelected) SELECTED_BORDER_WIDTH else 0.dp,
                             color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                             shape = MaterialTheme.shapes.medium
                         )
@@ -308,11 +321,15 @@ private fun PotTypeSelector(
                         contentDescription = null,
                         modifier = Modifier.size(64.dp)
                     )
-                    Text(
+                    // 글자를 키워 폭이 모자라면 줄여서 한 줄로 끝까지 보인다. 최소 크기에서도 넘치는 이름만 말줄임한다 (#987)
+                    FitOneLineText(
                         text = type.displayName,
                         // 고른 종류는 테두리로만 표시한다. 글자를 primary로 바꾸면 surfaceVariant 배경에서 잘 안 보인다 (다크 모드 확인)
                         style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center
+                        minFontSize = POT_TYPE_NAME_MIN_FONT_SIZE,
+                        modifier = Modifier.padding(horizontal = SELECTED_BORDER_WIDTH),
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = onNameTextLayout?.let { callback -> { callback(type, it) } }
                     )
                 }
             }
