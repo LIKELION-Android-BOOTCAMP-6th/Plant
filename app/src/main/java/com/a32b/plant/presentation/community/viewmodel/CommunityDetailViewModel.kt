@@ -133,6 +133,7 @@ class CommunityDetailViewModel @Inject constructor(
         private val COMMENT_TOAST_DEBOUNCE = 1000.milliseconds
         private const val BLANK_COMMENT_MESSAGE = "댓글 내용을 입력해주세요"
         private const val BLIND_POST_COMMENT_EDIT_BLOCKED_MESSAGE = "숨김 처리된 게시글의 댓글은 수정할 수 없어요"
+        private const val BLIND_COMMENT_EDIT_BLOCKED_MESSAGE = "숨김 처리된 댓글은 수정할 수 없어요"
         private const val BLOCKED_MESSAGE = "차단했어요"
         // 첫 로드에서 차단 목록을 기다리는 최대 시간 — 보통 기기 캐시에서 바로 오고, 못 받아도 도착하면 그때 숨겨진다
         private const val BLOCKED_USERS_WAIT_MS = 2_000L
@@ -665,6 +666,11 @@ class CommunityDetailViewModel @Inject constructor(
         // 블라인드 게시글의 댓글은 게시글 수정 차단과 같은 기준으로 수정 진입 차단 (삭제는 허용)
         if (_post.value?.isBlind == true) {
             sendToast(BLIND_POST_COMMENT_EDIT_BLOCKED_MESSAGE)
+            return
+        }
+        // 숨긴 댓글은 내용이 비워져 있고 규칙도 수정을 거부한다 (#635, 화면에서도 아이콘을 숨김)
+        if (comment.isBlind) {
+            sendToast(BLIND_COMMENT_EDIT_BLOCKED_MESSAGE)
             return
         }
         _uiState.update {

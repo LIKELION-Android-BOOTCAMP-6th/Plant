@@ -597,7 +597,7 @@ fun CommunityDetailScreen(
                                     myHiddenContent = uiState.myHiddenComments[commentData.commentId],
                                     isOwner = commentData.user.uid == uiState.currentUid,
                                     // 블라인드 게시글의 댓글은 수정 진입 차단 (삭제는 허용)
-                                    canEdit = !isPostBlind,
+                                    canEdit = !isPostBlind && !commentData.isBlind,
                                     isEditing = uiState.editingCommentId == commentData.commentId,
                                     editingText = uiState.editingCommentText,
                                     isEditSubmitting = commentData.commentId in uiState.editingSubmittingCommentIds,

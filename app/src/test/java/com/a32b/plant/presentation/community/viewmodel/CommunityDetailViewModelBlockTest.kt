@@ -200,6 +200,19 @@ class CommunityDetailViewModelBlockTest {
         assertTrue(viewModel.uiState.value.myHiddenComments.isEmpty())
     }
 
+    @Test
+    fun `숨긴 내 댓글은 수정을 시작하지 않고, 숨기지 않은 댓글은 시작한다`() = runDetailTest(
+        editComment = { if (it.user.uid == ME) it.copy(content = "", isHidden = true) else it },
+        prepare = { myHiddenCommentsResult = Result.Success(mapOf("c-mine" to "원래 댓글")) }
+    ) { _, viewModel, _ ->
+        val hidden = viewModel.uiState.value.commentList.first { it.commentId == "c-mine" }
+        viewModel.startEditComment(hidden)
+        assertNull(viewModel.uiState.value.editingCommentId)
+
+        viewModel.startEditComment(hidden.copy(content = "댓글", isHidden = false))
+        assertEquals("c-mine", viewModel.uiState.value.editingCommentId)
+    }
+
     // 결과를 넣지 않은 Fake는 부르면 실패하므로, 통과하면 조회하지 않은 것이다
     @Test
     fun `남의 숨긴 글과 댓글은 원래 내용을 조회하지 않는다`() = runDetailTest(
