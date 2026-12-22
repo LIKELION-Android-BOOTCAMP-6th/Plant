@@ -79,6 +79,11 @@ class MainActivity : ComponentActivity() {
     private var appDarkMode: Boolean? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (isOpenedOverRunningApp()) {
+            super.onCreate(savedInstanceState)
+            finish()
+            return
+        }
         // applySystemBarStyle(내부의 enableEdgeToEdge)이 decorView를 만들기 때문에 먼저 호출하면 스플래시 테마(ActionBar 있음)로 창이 구성됨
         val compatSplashScreen = installSplashScreen()
         applySystemBarStyle()
@@ -303,6 +308,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         requestOpenStudyingIfNeeded(intent)
     }
+
+    /**
+     * 이미 떠 있는 앱 위에 아이콘으로 하나 더 열린 것인지 — 새로 열린 쪽을 닫으면 보던 화면이 그대로 보인다 (#883)
+     * 알림으로 연 앱에서 설정 같은 외부 화면을 띄운 채 나갔다가 아이콘을 누르면 매니페스트의 singleTop이 막지 못하고 하나 더 열린다.
+     * 두 개가 되면 뒤에 남은 학습 화면의 "종료"가 앞에서 새로 시작한 다른 공부를 끝낼 수 있다
+     */
+    private fun isOpenedOverRunningApp(): Boolean =
+        !isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
 
     private fun requestOpenStudyingIfNeeded(intent: Intent) {
         if (intent.action == ACTION_OPEN_STUDYING) studySessionController.requestOpen()

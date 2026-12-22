@@ -1,10 +1,13 @@
 package com.a32b.plant.fake
 
+import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.repository.AuthRepository
 import com.a32b.plant.domain.repository.StudyingRepository
 import com.a32b.plant.domain.repository.UserRepository
 import com.a32b.plant.domain.session.SessionExpiredNotifier
 import com.a32b.plant.domain.session.SessionExpiredReason
+import com.a32b.plant.domain.type.PotType
+import com.a32b.plant.domain.type.StudyingSessionStatus
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.presentation.studying.session.StudySessionController
 import com.a32b.plant.presentation.studying.session.StudyingTimerLauncher
@@ -50,3 +53,30 @@ fun createStudySessionController(
     clock = clock,
     scope = scope
 )
+
+/** uid-1이 공부하는 중인(타이머가 도는) [StudySessionController] */
+fun createRunningStudySessionController(
+    repository: StudyingRepository,
+    users: UserRepository,
+    auth: AuthRepository
+) = createStudySessionController(repository = repository, users = users, auth = auth).apply {
+    open(
+        StudyingSession(
+            userId = "uid-1",
+            tag = "토익",
+            title = "영어",
+            potId = "pot-1",
+            time = 0L,
+            log = emptyList(),
+            startedAt = 0L,
+            isPaused = true,
+            status = StudyingSessionStatus.STUDYING,
+            sessionId = "session-1",
+            completed = emptyList(),
+            tagId = "tag-1",
+            level = "Lv.2",
+            potType = PotType.DEFAULT_ID
+        )
+    )
+    start()
+}

@@ -40,7 +40,7 @@
 | 실행 중 30초마다, 그리고 최근 앱에서 밀어서 닫을 때 기기에 학습 시간 백업 (강제 종료 뒤 복원용) | `StudySessionController.tick()` → `LOCAL_BACKUP_INTERVAL_MS`(`30_000L`)마다 `saveTime()`, `onTaskRemoved` → `saveBackup()` |
 | 알림을 누르면 앱이 열리고 진행 중인 학습 화면으로 감. 최근 앱에서 밀어서 닫은 뒤라면 자동 로그인을 거쳐 학습 화면이 열림 (로그인이 안 되어 있거나 세션 만료면 로그인 화면, 업데이트가 필요하면 업데이트 안내) | `setContentIntent(...)` (`MainActivity`를 `ACTION_OPEN_STUDYING`, `FLAG_ACTIVITY_SINGLE_TOP or FLAG_ACTIVITY_CLEAR_TOP or FLAG_ACTIVITY_NEW_TASK`로 엶) → `requestOpen()` |
 | 일시정지(화면의 일시정지 버튼, 도는 중 알림의 일시정지 버튼, 공부 중에 종료 확인 창 열기: "학습종료" 버튼·뒤로 가기) → 서비스와 도는 중 알림 종료. 대신 재생 버튼이 있는 일반 알림("학습 일시정지")을 남김: 밀어서 지울 수 있고 30분 뒤 사라짐 | `pause()` → `showPaused(...)`(`setTimeoutAfter`) + `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(lastStartId)` |
-| 학습 종료, 시작한 지 7일이 지난 세션(`stopIfTooOld`), 24시간 도달(버튼 없는 안내 알림을 띄움), 오류 창 확인(`onErrorConfirmClicked`) → 서비스와 알림 종료 | `ACTION_SYNC` → `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(lastStartId)` |
+| 학습 종료, 시작한 지 7일이 지난 세션(`stopIfTooOld`), 24시간 도달(버튼 없는 안내 알림을 띄움), 오류 창 확인(`onErrorConfirmClicked`) → 서비스와 알림 종료. 타이머가 이미 멈춰 있으면(종료는 보통 확인 창을 열 때, 오류 창 확인은 항상 이미 멈춰 있음) 서비스는 이미 꺼져 있어 남은 일시정지·24시간 안내 알림만 지움 | 도는 중이면 `ACTION_SYNC` → `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(lastStartId)` |
 | 로그아웃, 탈퇴, 세션 만료, 업데이트 필요 화면 → 서비스와 알림 종료. 홈 화면이 보일 때는 도는 타이머를 끄지 않고, 복구 창 대신 진행 중인 학습으로 돌아가는 배너를 보여 줌 (#883) | `StudySessionController.close()`·`closeKeepingBackup()` (`MainActivity`, `MyPageViewModel`, `DeleteAccountViewModel`, 현재 유저 관찰, `tick()`의 계정 확인), 홈은 `onHomeShown()`. 홈 복구 창의 "저장"·"폐기"도 `close()`를 부름 (보통 타이머가 멈춘 상태라 일시정지 알림만 지움) |
 | 시스템이 서비스를 끝내도 다시 시작하지 않음 | `START_NOT_STICKY` |
 

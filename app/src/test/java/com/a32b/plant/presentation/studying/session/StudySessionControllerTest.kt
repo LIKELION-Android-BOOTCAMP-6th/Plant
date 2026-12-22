@@ -233,6 +233,25 @@ class StudySessionControllerTest {
         assertEquals(0, repo.clearLocalSessionCalls)
     }
 
+    @Test
+    fun 도는_중에_시작한_지_7일을_넘기면_주기_확인에서_멈춘다() = runTest(dispatcher) {
+        val controller = create()
+        controller.open(
+            session(1_000L).copy(startedAt = clock.wallClockMs() - StudyLog.MAX_OFFLINE_SYNC_DAYS * 24 * 60 * 60 * 1000L + 10_000L)
+        )
+        assertTrue(controller.start())
+        clock.advance(60_000L)
+
+        assertFalse(controller.tick())
+
+        assertEquals(true, controller.state.value?.isTooOld)
+        assertFalse(controller.isRunning)
+        assertEquals("sync", timer.calls.last())
+        assertFalse(timer.isTimeLimitShown)
+        assertEquals(1, repo.deleteStudyingUserCalls)
+        assertEquals(0, repo.clearLocalSessionCalls)
+    }
+
     // ---------- 종료·정리 ----------
 
     @Test
@@ -268,6 +287,21 @@ class StudySessionControllerTest {
         assertNull(timer.pausedTimeMs)
         // 도는 중 알림은 서비스가 멈추면서 지운다
         assertEquals("sync", timer.calls.last())
+    }
+
+    @Test
+    fun 일시정지_중에_로그아웃_전_정리를_하면_일시정지_알림도_지운다() = runTest(dispatcher) {
+        val controller = running()
+        clock.advance(4_000L)
+        controller.pause()
+        assertEquals(4_000L, timer.pausedTimeMs)
+
+        controller.closeKeepingBackup()
+
+        assertNull(controller.state.value)
+        assertNull(timer.pausedTimeMs)
+        assertEquals(4_000L, repo.savedLocalSessions.last().time)
+        assertEquals(1, repo.deleteStudyingUserCalls)
     }
 
     @Test

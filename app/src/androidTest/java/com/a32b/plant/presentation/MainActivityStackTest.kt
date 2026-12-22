@@ -46,6 +46,28 @@ class MainActivityStackTest {
     @Test
     fun opensFromNotificationOverSettings_keepsSingleActivity() {
         openFromLauncher()
+        openNotificationSettings()
+        openFromNotification()
+
+        assertSingleMainActivityOnTop()
+    }
+
+    /** 알림으로 연 앱에서 설정 화면을 띄운 채 나갔다가 아이콘으로 다시 열면, 보던 설정 화면이 그대로 보이고 뒤로 가면 원래 화면이다 */
+    @Test
+    fun opensFromLauncherOverSettingsAfterNotification_keepsSingleActivity() {
+        openFromNotification()
+        openNotificationSettings()
+        instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        SystemClock.sleep(1_500L)
+        openFromLauncher()
+
+        assertEquals("전체 MainActivity", 1, mainActivityCount(Stage.entries - Stage.DESTROYED))
+        instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        SystemClock.sleep(2_000L)
+        assertSingleMainActivityOnTop()
+    }
+
+    private fun openNotificationSettings() {
         instrumentation.runOnMainSync {
             ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).first().startActivity(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -53,9 +75,6 @@ class MainActivityStackTest {
         }
         SystemClock.sleep(2_500L)
         assertEquals("설정 화면을 연 뒤", 0, mainActivityCount(listOf(Stage.RESUMED)))
-        openFromNotification()
-
-        assertSingleMainActivityOnTop()
     }
 
     private fun openFromLauncher() {
