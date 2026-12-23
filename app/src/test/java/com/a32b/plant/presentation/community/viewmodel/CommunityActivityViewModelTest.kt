@@ -34,7 +34,7 @@ import org.junit.Test
  * '내 활동' 선택 삭제 중 화면을 나가도 목록에 삭제 신호가 가는지 확인한다 (#712).
  * 화면 이탈은 ViewModel이 정리될 때처럼 viewModelScope를 취소해 재현한다.
  * 선택 모드 해제(exitSelectionMode)가 모드를 끄기만 하는지도 확인한다 (#748).
- * 삭제 중 선택 모드를 푼 뒤 삭제가 실패하면 선택을 되살리고, 성공·세션 만료·탭 전환이면 되살리지 않는지 확인한다 (#769).
+ * 삭제 중 선택 모드를 푼 뒤 삭제가 실패하면 선택을 되살리고, 성공·세션 만료·탭 전환이거나 그사이 다시 고른 선택이 있으면 되살리지 않는지 확인한다 (#769).
  * 삭제 중 로딩 표시가 목록 도착·탭 로딩과 섞이지 않고 삭제가 끝날 때까지 유지되는지 확인한다 (#754).
  * 탭을 바꾸면 새 탭 목록이 오기 전까지, 그리고 새 탭 구독이 목록 없이 끝나도 이전 탭 목록이 상태에 남지 않는지 확인한다 (#827).
  * 결과 안내가 처리한 항목의 유형에 맞는지(게시물·댓글은 삭제, 좋아요·북마크는 취소) 확인한다 (#1000).
@@ -438,6 +438,7 @@ class CommunityActivityViewModelTest {
         assertEquals(listOf<CommunityActivityEvent>(CommunityActivityEvent.ShowToast("삭제되었어요.")), events)
     }
 
+    // UnknownUser는 실제로는 좋아요·북마크 취소에서만 나온다. 여기서는 ViewModel이 되살리지 않는지만 본다
     @Test
     fun `삭제 중 선택 모드를 푼 뒤 세션이 만료되면 선택을 되살리지 않는다`() = runActivityTest { repository, _, viewModel, events ->
         val gate = CompletableDeferred<Unit>()
@@ -469,6 +470,26 @@ class CommunityActivityViewModelTest {
         assertFalse(viewModel.uiState.value.isDeleting)
         assertFalse(viewModel.uiState.value.isSelectionMode)
         assertTrue(viewModel.uiState.value.selectedIds.isEmpty())
+    }
+
+    @Test
+    fun `삭제 중 선택 모드를 다시 켜서 고른 항목은 삭제가 실패해도 그대로 둔다`() = runActivityTest { repository, _, viewModel, _ ->
+        val gate = CompletableDeferred<Unit>()
+        repository.deletePostGate = gate
+        repository.deletePostResult = Result.Failure(AppError.Network())
+        repository.activities.value = listOf(activity("a1", "post-1"), activity("a2", "post-2"))
+        runCurrent()
+        selectAndDelete(viewModel, "a1")
+
+        viewModel.exitSelectionMode()
+        viewModel.toggleSelectionMode()
+        viewModel.toggleItemSelection("a2")
+        gate.complete(Unit)
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isDeleting)
+        assertTrue(viewModel.uiState.value.isSelectionMode)
+        assertEquals(setOf("a2"), viewModel.uiState.value.selectedIds)
     }
 
     // ---------- 도우미 ----------

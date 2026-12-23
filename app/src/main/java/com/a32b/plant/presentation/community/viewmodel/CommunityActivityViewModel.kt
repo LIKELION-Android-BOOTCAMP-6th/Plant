@@ -141,7 +141,7 @@ class CommunityActivityViewModel @Inject constructor(
                 .onFailure { e ->
                     _uiState.update { state ->
                         // 삭제 중 뒤로가기로 선택 모드를 풀었으면(#748) 다시 고르지 않아도 되도록 되살린다 (#769).
-                        // 이미 지워진 항목도 함께 넣는다: 목록에서 빠져 selectedCount와 다음 삭제 대상에 들어가지 않으므로 뒤로가기 없이 실패한 때와 같다.
+                        // 일부만 실패해도 삭제하려던 항목을 전부 넣는다. 뒤로가기 없이 실패하면 선택이 그대로 남는 것과 맞춘다.
                         // 세션 만료는 로그인 화면으로 가고, 탭이 바뀌었으면 다른 목록이라 되살리지 않는다
                         val shouldRestoreSelection =
                             e !is AppError.UnknownUser && !state.isSelectionMode && state.selected == deletingTab
