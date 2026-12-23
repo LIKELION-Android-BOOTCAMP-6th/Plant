@@ -80,6 +80,7 @@ import com.a32b.plant.domain.model.Post
 import com.a32b.plant.presentation.community.CommunityConstants
 import com.a32b.plant.presentation.community.viewmodel.CommunityListEvent
 import com.a32b.plant.presentation.community.viewmodel.CommunityListViewModel
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.core.component.ProfileImage
@@ -277,7 +278,18 @@ fun CommunityListScreen(
                         ) {
                             // 검색 중에는 페이지 목록(posts)이 비었는지 보지 않는다 (#966) — 첫 페이지 조회가 실패해도 검색 결과를 보여 준다.
                             // 검색 결과를 기다리는 동안(#827)과 결과가 없을 때의 문구는 아래 분기에서 정한다
-                            if (searchQuery.isBlank() && uiState.posts.isEmpty() && !uiState.isLoadingMore) {
+                            if (uiState.isBlockedUsersFailed) {
+                                // 차단 목록을 몰라 차단한 사용자의 글을 가릴 수 없으므로 글(검색 결과 포함) 대신 안내한다 (#873)
+                                if (uiState.isBlockedUsersRetrying) {
+                                    InlineLoadingIndicator(Modifier.fillMaxSize())
+                                } else {
+                                    LoadFailedMessage(
+                                        message = "게시글을 불러오지 못했어요.",
+                                        onRetry = { viewModel.retryBlockedUsers() },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            } else if (searchQuery.isBlank() && uiState.posts.isEmpty() && !uiState.isLoadingMore) {
                                 EmptyStateView()
                             } else {
                                 if (filteredPosts.isEmpty() && !uiState.isWaitingForPage(searchQuery) && !isSearchPending) {
@@ -373,7 +385,8 @@ fun CommunityListScreen(
 
                         // 필터 변경 재조회·검색 결과 대기 중 로딩 표시 (#827). 덮개가 없고 터치를 받지 않아, 로딩 중에도 필터·FAB를 누를 수 있다.
                         // 목록 자리(상단바 아래) 가운데에 그린다
-                        if (isFilterReloading || isSearchPending) {
+                        // 차단 목록 실패 안내가 보이는 동안에는 겹치지 않게 그리지 않는다 (#873)
+                        if ((isFilterReloading || isSearchPending) && !uiState.isBlockedUsersFailed) {
                             InlineLoadingIndicator(
                                 modifier = Modifier
                                     .fillMaxSize()

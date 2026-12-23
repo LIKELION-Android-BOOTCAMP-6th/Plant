@@ -1,5 +1,6 @@
 package com.a32b.plant.fake
 
+import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommunityActivity
 import com.a32b.plant.domain.model.HiddenPostContent
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /**
@@ -26,7 +28,8 @@ import kotlinx.coroutines.flow.map
  * 게시글 상세·댓글 조회는 [postDetailResult]·[commentsResult]를 넣었을 때만 쓸 수 있다 (넣지 않으면 호출 시 실패).
  * [deletePostGate]를 넣으면 게시글 삭제는 게이트가 완료될 때까지 끝나지 않는다 (응답 대기 재현).
  * [pendingActivityTypes]에 넣은 유형은 내 활동 목록을 구독해도 목록이 오지 않는다 (탭 로딩 대기 재현).
- * [endedActivityTypes]에 넣은 유형은 구독하면 목록을 보내지 않고 바로 끝난다 (실제 저장소가 구독 실패를 삼키고 끝내는 경우 재현).
+ * [endedActivityTypes]에 넣은 유형은 구독하면 목록을 보내지 않고 바로 끝난다.
+ * [failedActivityTypes]에 넣은 유형은 구독하면 실패를 한 번 보내고 끝난다 (첫 목록 전 구독 실패 재현, #873).
  * [activityDelayMillis]를 넣으면 내 활동 목록은 구독하고 그만큼 지난 뒤에 처음 온다 (느린 응답 재현, 테스트 시계 기준).
  * 커뮤니티 목록의 페이지·검색 전체 조회는 [postPageResult]·[allPostsResult]를 넣었을 때만 쓸 수 있다.
  * 페이지·검색 전체 조회를 부른 조건은 [postPageRequests]·[allPostsRequests]에 쌓인다.
@@ -50,7 +53,8 @@ class FakeCommunityRepository(
     var allPostsGate: CompletableDeferred<Unit>? = null,
     var postPageGate: CompletableDeferred<Unit>? = null,
     var activityDelayMillis: Long = 0L,
-    var endedActivityTypes: Set<String> = emptySet()
+    var endedActivityTypes: Set<String> = emptySet(),
+    var failedActivityTypes: Set<String> = emptySet()
 ) : CommunityRepository {
 
     val deletedPostIds = mutableListOf<String>()
@@ -164,12 +168,13 @@ class FakeCommunityRepository(
     }
     override suspend fun updateComment(postId: String, commentId: String, newContent: String, activityId: String): Result<SaveResult> = unused()
     override suspend fun deleteComment(postId: String, commentId: String): Result<Boolean> = unused()
-    override fun observeActivity(selected: String): Flow<List<CommunityActivity>> =
+    override fun observeActivity(selected: String): Flow<Result<List<CommunityActivity>>> =
         if (selected in pendingActivityTypes) flow { awaitCancellation() }
         else if (selected in endedActivityTypes) emptyFlow()
+        else if (selected in failedActivityTypes) flowOf(Result.Failure(AppError.Permission()))
         else flow {
             delay(activityDelayMillis)
-            emitAll(activities.map { list -> list.filter { it.type == selected } })
+            emitAll(activities.map { list -> Result.Success(list.filter { it.type == selected }) })
         }
     override suspend fun deleteOrphanedActivity(activityId: String): Result<Unit> = unused()
     override suspend fun findCommentItByActivityId(postId: String, activityId: String): Result<String?> = unused()

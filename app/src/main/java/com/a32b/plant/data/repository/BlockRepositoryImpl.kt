@@ -35,24 +35,24 @@ class BlockRepositoryImpl @Inject constructor(
     @param:ApplicationScope private val scope: CoroutineScope
 ) : BlockRepository {
 
-    // 지금 로그인한 uid의 차단 목록 하나만 공유한다. 다른 uid를 구독하면(계정 전환) 새로 만든다.
-    // null = 아직 첫 목록을 받지 못함
-    private var shared: Pair<String, StateFlow<List<BlockedUser>?>>? = null
+    // 지금 로그인한 uid의 차단 목록 하나만 공유한다. 다른 uid를 구독하거나(계정 전환) 첫 목록 전에 실패하면(#873) 새로 만든다.
+    // null = 아직 첫 결과를 받지 못함
+    private var shared: Pair<String, StateFlow<Result<List<BlockedUser>>?>>? = null
     private val lock = Any()
 
-    override fun observeBlockedUsers(uid: String): Flow<List<BlockedUser>> =
+    override fun observeBlockedUsers(uid: String): Flow<Result<List<BlockedUser>>> =
         sharedBlockedUsers(uid).filterNotNull()
 
-    private fun sharedBlockedUsers(uid: String): StateFlow<List<BlockedUser>?> = synchronized(lock) {
+    private fun sharedBlockedUsers(uid: String): StateFlow<Result<List<BlockedUser>>?> = synchronized(lock) {
         shared?.takeIf { it.first == uid }?.second
             ?: createSharedBlockedUsers(uid).also { shared = uid to it }
     }
 
-    private fun createSharedBlockedUsers(uid: String): StateFlow<List<BlockedUser>?> {
+    private fun createSharedBlockedUsers(uid: String): StateFlow<Result<List<BlockedUser>>?> {
         // 이 uid의 목록을 한 번이라도 받았는지 — flow {} 밖에 둬서, 구독하는 화면이 모두 떠났다가 리스너를 다시 시작해도
-        // 들고 있던 목록을 첫 목록 전 실패로 오인해 빈 목록으로 덮지 않게 한다
+        // 들고 있던 목록을 첫 목록 전 실패로 오인해 실패로 덮지 않게 한다
         val received = AtomicBoolean(false)
-        return flow {
+        return flow<Result<List<BlockedUser>>?> {
             remote.observeBlockedUsers(uid)
                 .map { list ->
                     // 최근에 차단한 순서. 방금 차단한 문서는 기기 추정 시각으로 읽힌다(RemoteDataSource의 ESTIMATE).
@@ -61,11 +61,16 @@ class BlockRepositoryImpl @Inject constructor(
                 }
                 .onEach { received.set(true) }
                 // 앱 범위 스코프 밖으로 전파되면 앱이 죽으므로 흡수한다.
-                // 이미 받은 목록이 있으면 그대로 유지하고, 첫 목록 전에 실패했으면(보안 규칙 거부 등) 빈 목록을 한 번 보낸다
-                // → 첫 목록을 기다리는 화면(목록·상세·차단 목록)이 열 때마다 대기 시간까지 기다리지 않게 한다
+                // 이미 받은 목록이 있으면 그대로 유지하고, 첫 목록 전에 실패했으면(보안 규칙 거부 등) 실패를 한 번 보낸다
+                // → 화면이 "차단한 사용자 없음"으로 오인해 차단한 사용자의 글을 보여 주지 않게 한다 (#873)
+                .map<List<BlockedUser>, Result<List<BlockedUser>>> { Result.Success(it) }
                 .catch { e ->
                     Log.e("BlockRepository", "차단 목록 구독 실패: ${e.message}", e)
-                    if (!received.get()) emit(emptyList())
+                    if (!received.get()) {
+                        // 보내기 전에 공유를 비운다 — 화면이 다시 시도(다시 구독)하면 끝난 구독이 아니라 새 리스너를 받는다
+                        forgetShared(uid)
+                        emit(Result.Failure(handleError(e, "차단 목록 불러오기")))
+                    }
                 }
                 .collect { emit(it) }
         }
@@ -73,6 +78,10 @@ class BlockRepositoryImpl @Inject constructor(
             // 멈추는 시간을 두면, 로그아웃(인증이 끊겨 리스너가 실패)한 뒤 그 시간 안에 같은 계정으로 다시 로그인했을 때
             // 끝난 리스너를 다시 시작하지 않아 그 세션 동안 차단이 반영되지 않는다 (#660)
             .stateIn(scope, SharingStarted.WhileSubscribed(0), null)
+    }
+
+    private fun forgetShared(uid: String) = synchronized(lock) {
+        if (shared?.first == uid) shared = null
     }
 
     override suspend fun blockUser(uid: String, target: BlockedUser): Result<SaveResult> =

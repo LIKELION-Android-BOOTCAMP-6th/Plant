@@ -3,6 +3,8 @@ package com.a32b.plant.presentation.community.viewmodel
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.domain.community.PostUpdate
 import com.a32b.plant.domain.community.PostUpdateObserver
+import com.a32b.plant.domain.error.AppError
+import com.a32b.plant.domain.model.BlockedUser
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostAuthor
 import com.a32b.plant.domain.model.PostPage
@@ -279,6 +281,57 @@ class CommunityListViewModelSearchTest {
         assertEquals(TagCategory.ALL.map { it.id }, request.tagIds)
     }
 
+    // 누구를 차단했는지 모르면 글을 보여 주지 않는다 (#873). 첫 페이지 조회는 막혀 있어 검색 결과로 확인한다
+    @Test
+    fun `차단 목록을 받지 못하면 글을 하나도 보내지 않고, 다시 시도하는 동안에도 가린다`() {
+        val blockRepository = FakeBlockRepository().apply {
+            observeFailure = Result.Failure(AppError.Permission())
+            blockedOf("uid-1").value = listOf(BlockedUser(uid = "bad", nickname = "나쁜", profileImg = "1", createdAt = 0L))
+        }
+        runSearchTest(blockRepository) { repository, viewModel ->
+            val filteredJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.filteredPosts.collect {} }
+            val badPost = post("p1", "사과")
+            searchAndWait(repository, viewModel, listOf(badPost.copy(author = badPost.author.copy(id = "bad")), post("p2", "사과")))
+
+            assertTrue(viewModel.uiState.value.isBlockedUsersFailed)
+            assertTrue(viewModel.filteredPosts.value.isEmpty())
+
+            // 다시 시도 중(응답 전)에도 계속 가리고, 진행 중에는 다시 시작하지 않는다
+            blockRepository.observeFailure = null
+            blockRepository.emitsBlockedUsers = false
+            viewModel.retryBlockedUsers()
+            viewModel.retryBlockedUsers()
+            runCurrent()
+            assertTrue(viewModel.uiState.value.isBlockedUsersFailed)
+            assertTrue(viewModel.uiState.value.isBlockedUsersRetrying)
+            assertTrue(viewModel.filteredPosts.value.isEmpty())
+            assertEquals(2, blockRepository.observedUids.size)
+            filteredJob.cancel()
+        }
+    }
+
+    @Test
+    fun `차단 목록 다시 시도가 성공하면 차단한 글만 빼고 보여 준다`() {
+        val blockRepository = FakeBlockRepository().apply {
+            observeFailure = Result.Failure(AppError.Permission())
+            blockedOf("uid-1").value = listOf(BlockedUser(uid = "bad", nickname = "나쁜", profileImg = "1", createdAt = 0L))
+        }
+        runSearchTest(blockRepository) { repository, viewModel ->
+            val filteredJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.filteredPosts.collect {} }
+            val badPost = post("p1", "사과")
+            searchAndWait(repository, viewModel, listOf(badPost.copy(author = badPost.author.copy(id = "bad")), post("p2", "사과")))
+
+            blockRepository.observeFailure = null
+            viewModel.retryBlockedUsers()
+            runCurrent()
+
+            assertFalse(viewModel.uiState.value.isBlockedUsersFailed)
+            assertFalse(viewModel.uiState.value.isBlockedUsersRetrying)
+            assertEquals(listOf("p2"), viewModel.filteredPosts.value.map { it.postId })
+            filteredJob.cancel()
+        }
+    }
+
     // ---------- 도우미 ----------
 
     // "사과"로 검색해 결과가 들어올 때까지 기다린다
@@ -310,6 +363,7 @@ class CommunityListViewModelSearchTest {
     private fun tag(id: String) = Tag(id = id, name = id)
 
     private fun runSearchTest(
+        blockRepository: FakeBlockRepository = FakeBlockRepository(),
         block: suspend TestScope.(FakeCommunityRepository, CommunityListViewModel) -> Unit
     ) = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
@@ -324,7 +378,7 @@ class CommunityListViewModelSearchTest {
             val created = CommunityListViewModel(
                 repository = repository,
                 postUpdateObserver = NoPostUpdates,
-                observeBlockedUsersUseCase = ObserveBlockedUsersUseCase(FakeBlockRepository(), userRepository)
+                observeBlockedUsersUseCase = ObserveBlockedUsersUseCase(blockRepository, userRepository)
             )
             viewModel = created
             block(repository, created)

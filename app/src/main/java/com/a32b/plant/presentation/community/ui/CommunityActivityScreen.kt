@@ -47,6 +47,7 @@ import com.a32b.plant.presentation.community.viewmodel.CommunityActivityViewMode
 import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
 import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
@@ -183,6 +184,12 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                         // 삭제 중이면 아래 화면 전체 덮개가 이미 로딩을 보여 주므로 겹쳐 그리지 않는다
                         if (uiState.isLoading) {
                             if (!uiState.isDeleting) InlineLoadingIndicator(Modifier.fillMaxSize())
+                        } else if (uiState.isLoadFailed) {
+                            LoadFailedMessage(
+                                message = "활동 내역을 불러오지 못했어요.",
+                                onRetry = { viewModel.retry() },
+                                modifier = Modifier.fillMaxSize()
+                            )
                         } else if (uiState.activities.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),

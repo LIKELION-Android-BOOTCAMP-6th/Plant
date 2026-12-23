@@ -31,6 +31,9 @@ sealed class StudyPlanDetailEvent {
     data class ShowToast(val message: String) : StudyPlanDetailEvent()
 }
 
+/** 학습 기록 목록의 불러오기 상태 — "기록 없음"([LOADED] + 빈 목록)과 "불러오기 실패"를 구분한다 (#873) */
+enum class StudyLogsLoadState { LOADING, LOADED, FAILED }
+
 @HiltViewModel
 class StudyPlanDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -53,6 +56,9 @@ class StudyPlanDetailViewModel @Inject constructor(
 
     private val _studyLogs = MutableStateFlow<List<StudyLog>>(emptyList())
     val studyLogs = _studyLogs.asStateFlow()
+
+    private val _studyLogsLoadState = MutableStateFlow(StudyLogsLoadState.LOADING)
+    val studyLogsLoadState = _studyLogsLoadState.asStateFlow()
 
     // 이름 수정 다이얼로그 출력 여부
     private val _isEditDialogShown = MutableStateFlow(false)
@@ -128,6 +134,7 @@ class StudyPlanDetailViewModel @Inject constructor(
             firstLoaded?.complete(Unit)
             return
         }
+        _studyLogsLoadState.value = StudyLogsLoadState.LOADING
         viewModelScope.launch {
             safeRunCatching {
                 getStudyLogsUseCase(userId, potId)
@@ -136,17 +143,25 @@ class StudyPlanDetailViewModel @Inject constructor(
                 flow.collect { result ->
                     result.onSuccess { logs ->
                         _studyLogs.value = logs
-                    }.onFailure { error ->
-                        Log.e("StudyPlanDetailVM", "Failed to load study logs: ${error.message}")
-                    }
+                        _studyLogsLoadState.value = StudyLogsLoadState.LOADED
+                    } // 실패 로그는 Repository에서 남긴다. 화면 표시는 아래에서 구독이 끝난 뒤 정한다
                     firstLoaded?.complete(Unit)
                 }
             }.onFailure { error ->
                 Log.e("StudyPlanDetailVM", "Failed to collect study logs flow: ${error.message}")
             }
+            // 목록을 받지 못하고 끝났으면 실패로 표시한다. 받은 뒤 끊겼으면 받은 목록을 그대로 둔다 (#873)
+            if (_studyLogsLoadState.value == StudyLogsLoadState.LOADING) {
+                _studyLogsLoadState.value = StudyLogsLoadState.FAILED
+            }
             // 방출 없이 Flow가 끝나거나 실패한 경우에도 대기 해제
             firstLoaded?.complete(Unit)
         }
+    }
+
+    /** 학습 기록 실패 안내의 "다시 시도" (#873). 실패는 이전 구독이 끝난 뒤에만 표시되므로 구독이 겹치지 않는다 */
+    fun retryStudyLogs() {
+        if (_studyLogsLoadState.value == StudyLogsLoadState.FAILED) loadStudyLogs()
     }
 
     fun setEditDialogShown(show: Boolean){

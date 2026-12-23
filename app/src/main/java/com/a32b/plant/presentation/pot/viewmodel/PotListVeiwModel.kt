@@ -32,6 +32,10 @@ class PotListViewModel @Inject constructor(
     private val _pots = MutableStateFlow<List<Pot>>(emptyList())
     val pots = _pots.asStateFlow()
 
+    // 목록을 한 번도 받지 못하고 실패함 (#873). 빈 목록과 구분해 실패 안내 + 다시 시도를 보여 준다
+    private val _isLoadFailed = MutableStateFlow(false)
+    val isLoadFailed = _isLoadFailed.asStateFlow()
+
     // 정렬 — 기기에 저장된 값을 loadData()에서 읽어 덮어쓴다 (#803)
     private val _sortType = MutableStateFlow(PotSortType.DEFAULT)
     val sortType: StateFlow<PotSortType> = _sortType.asStateFlow()
@@ -77,14 +81,28 @@ class PotListViewModel @Inject constructor(
                 ensureCurrentUserUseCase { user ->
                     val uid = user.uid
 
-                    getPotListUseCase(uid).collect { allPots ->
-                        _pots.value = allPots
-                        loaded() // BaseViewModel: 최초 방출 시 LoadableScreen 해제 (#384)
+                    var received = false
+                    getPotListUseCase(uid).collect { result ->
+                        result.onSuccess { allPots ->
+                            received = true
+                            _pots.value = allPots
+                            loaded() // BaseViewModel: 최초 방출 시 LoadableScreen 해제 (#384)
+                        }
                     }
+                    // 받은 뒤 끊겼으면 받은 목록을 그대로 둔다 (#873)
+                    _isLoadFailed.value = !received
                 }
             }
-            // 세션 만료(유저 없음)나 구독 실패로 방출 없이 끝난 경우에도 로딩 해제 → 빈 목록 표시
+            // 세션 만료(유저 없음)나 구독 실패로 끝난 경우에도 로딩 해제
             loaded()
         }
+    }
+
+    /** 실패 안내의 "다시 시도" (#873). 결과가 올 때까지 첫 로딩과 같은 로딩 화면을 보여 준다 */
+    fun retry() {
+        if (!_isLoadFailed.value) return
+        _isLoadFailed.value = false
+        _isLoading.value = true
+        loadData()
     }
 }

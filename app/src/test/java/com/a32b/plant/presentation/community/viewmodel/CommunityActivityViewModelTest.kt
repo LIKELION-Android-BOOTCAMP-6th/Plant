@@ -284,12 +284,48 @@ class CommunityActivityViewModelTest {
     @Test
     fun `새 탭 구독이 목록 없이 끝나면 로딩을 풀고 이전 탭 목록은 남기지 않는다`() = runActivityTest { repository, _, viewModel, _ ->
         assertEquals(listOf("a1"), viewModel.uiState.value.activities.map { it.id })
-        repository.endedActivityTypes = setOf(ActivityType.COMMENT)   // 구독 실패를 삼키고 끝난 경우
+        repository.endedActivityTypes = setOf(ActivityType.COMMENT)
 
         viewModel.onSelectedChange(ActivityType.COMMENT)
         runCurrent()
 
         assertEquals(ActivityType.COMMENT, viewModel.uiState.value.selected)
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertTrue(viewModel.uiState.value.activities.isEmpty())
+    }
+
+    @Test
+    fun `탭 목록을 받지 못하고 실패하면 빈 목록과 구분하고, 다시 시도하면 목록을 보여 준다`() = runActivityTest { repository, _, viewModel, _ ->
+        repository.activities.value = listOf(activity("c1", "post-2", ActivityType.COMMENT))
+        repository.failedActivityTypes = setOf(ActivityType.COMMENT)
+
+        viewModel.onSelectedChange(ActivityType.COMMENT)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isLoadFailed)
+        assertFalse(viewModel.uiState.value.isLoading)
+
+        // 다시 실패하면 실패 안내로 돌아간다
+        viewModel.retry()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isLoadFailed)
+
+        repository.failedActivityTypes = emptySet()
+        viewModel.retry()
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isLoadFailed)
+        assertEquals(listOf("c1"), viewModel.uiState.value.activities.map { it.id })
+    }
+
+    @Test
+    fun `목록이 정말 비어 있거나 다른 탭으로 옮기면 실패 상태가 아니다`() = runActivityTest { repository, _, viewModel, _ ->
+        repository.failedActivityTypes = setOf(ActivityType.COMMENT)
+        viewModel.onSelectedChange(ActivityType.COMMENT)
+        runCurrent()
+
+        viewModel.onSelectedChange(ActivityType.LIKE)
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isLoadFailed)
         assertFalse(viewModel.uiState.value.isLoading)
         assertTrue(viewModel.uiState.value.activities.isEmpty())
     }

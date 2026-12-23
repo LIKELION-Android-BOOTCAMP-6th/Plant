@@ -22,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.a32b.plant.domain.community.PostUpdate
 import com.a32b.plant.domain.community.PostUpdateObserver
 import com.a32b.plant.domain.error.AppError
+import com.a32b.plant.domain.model.BlockedUser
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostAuthor
 import com.a32b.plant.domain.model.PostPage
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,7 +56,7 @@ import org.junit.runner.RunWith
 /**
  * 다음 페이지를 불러오는 중에 검색할 때(#835), 검색 중에 필터를 바꿀 때(#966),
  * 필터 변경 조회 중에 화면을 나갔다 돌아올 때(#968)의 로딩 표시·빈 목록 문구와,
- * 조회 중에 글이 바뀌거나 조회가 실패한 뒤 돌아올 때(#971) 다시 받는지 확인
+ * 조회 중에 글이 바뀌거나 조회가 실패한 뒤 돌아올 때(#971), 차단 목록을 받지 못한 뒤 돌아올 때(#873) 다시 받는지 확인
  *
  * 페이지와 검색 응답을 gate로 붙잡아 느린 응답을 만들고, 로딩 표시 개수·위치와 페이지 요청 횟수를 본다.
  */
@@ -67,6 +69,10 @@ class CommunityListSearchLoadingTest {
     private val repository = GatedRepository()
     private val postCreatedSignal = MutableSharedFlow<String>(extraBufferCapacity = 1)
     private val postDeletedSignal = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    // 로그인하지 않은 상태(null)면 차단 목록은 빈 목록
+    private val currentUser = MutableStateFlow<User?>(null)
+    // 로그인한 상태에서 차단 목록을 구독할 때마다 한 번 보내는 결과
+    private var blockedUsers: Result<List<BlockedUser>> = Result.Success(emptyList())
     private val viewModel by lazy {
         CommunityListViewModel(
             repository = repository,
@@ -76,10 +82,11 @@ class CommunityListSearchLoadingTest {
                 override val postDeleted: Flow<String> = postDeletedSignal
             },
             observeBlockedUsersUseCase = ObserveBlockedUsersUseCase(
-                blockRepository = unused<BlockRepository>(),
-                // 로그인하지 않은 상태 → 차단 목록은 빈 목록
+                blockRepository = object : BlockRepository by unused() {
+                    override fun observeBlockedUsers(uid: String): Flow<Result<List<BlockedUser>>> = flow { emit(blockedUsers) }
+                },
                 userRepository = object : UserRepository by unused() {
-                    override val currentUser = MutableStateFlow<User?>(null)
+                    override val currentUser = this@CommunityListSearchLoadingTest.currentUser
                 }
             )
         )
@@ -637,6 +644,28 @@ class CommunityListSearchLoadingTest {
         composeRule.onNodeWithText(EMPTY_LIST_TEXT).assertExists()
     }
 
+    // ---------- 차단 목록을 받지 못한 뒤 화면 복귀 (#873) ----------
+
+    /** 상세에서 다시 시도해 복구하고 돌아온 경우도 같은 경로다 */
+    @Test
+    fun resumeAfterBlockedUsersFailureShowsPostsWithoutBlockedAuthor() {
+        currentUser.value = User.create().copy(uid = "me")
+        blockedUsers = Result.Failure(AppError.Permission())
+        val blockedPost = post("blocked", BLOCKED_POST).let { it.copy(author = it.author.copy(id = "bad")) }
+        repository.firstPage = listOf(blockedPost) + repository.firstPage
+        showScreen(waitFor = LOAD_FAILED_TEXT)
+        composeRule.onNodeWithText(title(0, 0)).assertDoesNotExist()
+
+        leave()
+        blockedUsers = Result.Success(listOf(BlockedUser.create("bad", "나쁜", "1")))
+        comeBack()
+
+        waitForText(title(0, 0))
+        composeRule.onNodeWithText(BLOCKED_POST).assertDoesNotExist()
+        composeRule.onNodeWithText(LOAD_FAILED_TEXT).assertDoesNotExist()
+        assertEquals("이미 받은 첫 페이지를 또 부름", 1, repository.pageRequests.get())
+    }
+
     // ---------- 도우미 ----------
 
     /** 화면을 나갔다(STOP) 돌아온다(RESUME). [createPost]면 나간 사이 새 글을 등록해, 복귀 때 다시 받는 조건을 만든다 */
@@ -757,13 +786,13 @@ class CommunityListSearchLoadingTest {
         assertTrue("목록 맨 위에 보임: $indicator / 화면 $screen", indicator.center.y > screen.height * 0.4f)
     }
 
-    private fun showScreen() {
+    private fun showScreen(waitFor: String = title(0, 0)) {
         composeRule.setContent {
             PlantTheme(darkTheme = false) {
                 CommunityListScreen(navController = rememberNavController(), viewModel = viewModel)
             }
         }
-        waitForText(title(0, 0))
+        waitForText(waitFor)
     }
 
     /** 목록을 끝까지 내려 두 번째 페이지를 요청하고, 응답을 기다리는 상태로 둔다 */
@@ -860,6 +889,8 @@ class CommunityListSearchLoadingTest {
         const val SETTLE_MS = 500L
         const val NO_RESULT_TEXT = "검색어에 해당하는 게시글이 없어요"
         const val EMPTY_LIST_TEXT = "찾으시는 게시글이 없어요"
+        const val LOAD_FAILED_TEXT = "게시글을 불러오지 못했어요."
+        const val BLOCKED_POST = "차단한 사용자의 글"
         const val NEW_POST = "새로 쓴 글"
         const val FILTERED_RESULT = "사과 공유글"
 

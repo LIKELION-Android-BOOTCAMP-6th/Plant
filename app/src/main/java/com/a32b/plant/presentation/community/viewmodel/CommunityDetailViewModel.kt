@@ -19,6 +19,9 @@ import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.network.NetworkMonitor
 import com.a32b.plant.domain.repository.CommunityRepository
+import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.result.getOrNull
+import com.a32b.plant.domain.result.map
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.type.ReportReason
@@ -48,7 +51,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -85,6 +87,10 @@ data class CommunityDetailUiState(
     val isPostNotFound: Boolean = false,
     // 최초 게시글 조회 실패 — 게시글이 없는 상태에서만 의미 있음 (refresh 실패로는 true가 되지 않음)
     val isLoadFailed: Boolean = false,
+    // 차단 목록을 한 번도 받지 못하고 실패함 (#873) — 차단한 사용자의 글·댓글을 가릴 수 없으므로 내용 대신 실패 안내를 보여 준다
+    val isBlockedUsersFailed: Boolean = false,
+    // 차단 목록을 다시 불러오는 중. 결과가 올 때까지 isBlockedUsersFailed도 true로 두어 내용을 계속 가린다
+    val isBlockedUsersRetrying: Boolean = false,
 
     // 신고 BottomSheet
     val showReportSheet: Boolean = false,
@@ -119,7 +125,7 @@ class CommunityDetailViewModel @Inject constructor(
     private val toggleBookmarkUseCase: ToggleBookmarkUseCase,
     private val createCommunityReportUseCase: CreateCommunityReportUseCase,
     private val blockUserUseCase: BlockUserUseCase,
-    observeBlockedUsersUseCase: ObserveBlockedUsersUseCase,
+    private val observeBlockedUsersUseCase: ObserveBlockedUsersUseCase,
     private val ensureCurrentUserUseCase: EnsureCurrentUserUseCase,
     private val postUpdateNotifier: PostUpdateNotifier,
     private val networkMonitor: NetworkMonitor,
@@ -159,20 +165,21 @@ class CommunityDetailViewModel @Inject constructor(
     val post: StateFlow<Post?> = _post.asStateFlow()
 
     // 차단한 사용자 uid (#660). null = 아직 차단 목록을 받지 못함
-    // Eagerly: 화면이 구독하기 전(loadInitial)부터 받아 첫 표시 전에 기다릴 수 있게 한다
-    private val blockedUids: StateFlow<Set<String>?> = observeBlockedUsersUseCase()
-        .map { users -> users.map { it.uid }.toSet() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    // init에서 화면이 구독하기 전(loadInitial)부터 받아 첫 표시 전에 기다릴 수 있게 한다
+    // 실패(Failure)면 누구를 차단했는지 알 수 없으므로 화면은 내용 대신 실패 안내를 표시한다 (#873)
+    private val blockedUids = MutableStateFlow<Result<Set<String>>?>(null)
+    private var blockedUsersJob: Job? = null
 
     // 화면에 보일 댓글 — 차단한 사용자의 댓글을 뺀다. commentList(전체)는 댓글 수 계산·임시 댓글 병합에 그대로 쓴다
     // 아래 두 값은 Eagerly: 화면이 구독하기 전부터 계산해, 첫 화면이 초기값(빈 댓글·차단 아님)으로 한 번 그려지지 않게 한다
     val visibleComments: StateFlow<List<Comment>> = combine(_uiState, blockedUids) { state, blocked ->
-        BlockedContentFilter.visibleComments(state.commentList, blocked.orEmpty())
+        if (blocked is Result.Failure) emptyList()
+        else BlockedContentFilter.visibleComments(state.commentList, blocked?.getOrNull().orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // 차단한 사용자의 글로 직접 들어온 경우(내 활동 등) — 화면은 내용 대신 안내를 표시한다
     val isPostAuthorBlocked: StateFlow<Boolean> = combine(_post, blockedUids) { post, blocked ->
-        post != null && BlockedContentFilter.isBlocked(post, blocked.orEmpty())
+        post != null && BlockedContentFilter.isBlocked(post, blocked?.getOrNull().orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     // 좋아요/북마크 디바운스 상태
@@ -208,7 +215,28 @@ class CommunityDetailViewModel @Inject constructor(
 
     init {
         ensureCurrentUserUseCase { user -> _uiState.update { it.copy(currentUid = user.uid, currentNickname = user.nickname, currentProfileImg = user.profileImg) } }
+        observeBlockedUsers()
         loadInitial()
+    }
+
+    private fun observeBlockedUsers() {
+        blockedUsersJob?.cancel()
+        blockedUsersJob = viewModelScope.launch {
+            observeBlockedUsersUseCase().collect { result ->
+                blockedUids.value = result.map { users -> users.map { it.uid }.toSet() }
+                _uiState.update {
+                    it.copy(isBlockedUsersFailed = result is Result.Failure, isBlockedUsersRetrying = false)
+                }
+            }
+        }
+    }
+
+    /** 차단 목록을 다시 불러온다 (#873) */
+    fun retryBlockedUsers() {
+        val state = _uiState.value
+        if (!state.isBlockedUsersFailed || state.isBlockedUsersRetrying) return
+        _uiState.update { it.copy(isBlockedUsersRetrying = true) }
+        observeBlockedUsers()
     }
 
     /** 첫 진입 시 데이터 로딩 — isRefreshing을 건드리지 않아 pull-to-refresh 인디케이터가 나타나지 않음 */
@@ -285,6 +313,7 @@ class CommunityDetailViewModel @Inject constructor(
         // 취소된 이전 새로고침은 마지막의 isRefreshing = false까지 가지 못하지만,
         // 아래 새 새로고침이 끝날 때 해제하므로 인디케이터가 계속 도는 상태로 남지 않음
         refreshJob?.cancel()
+        retryBlockedUsers() // 차단 목록도 실패한 상태면 함께 다시 받는다 (#873)
         refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true) }
 

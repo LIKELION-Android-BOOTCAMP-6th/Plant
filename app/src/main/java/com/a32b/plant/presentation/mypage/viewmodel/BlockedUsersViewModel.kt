@@ -11,6 +11,7 @@ import com.a32b.plant.domain.usecase.community.ObserveBlockedUsersUseCase
 import com.a32b.plant.domain.usecase.community.UnblockUserUseCase
 import com.a32b.plant.presentation.community.CommunityConstants
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ import javax.inject.Inject
 data class BlockedUsersUiState(
     val isLoading: Boolean = false,      // 차단 해제 처리 중
     val users: List<BlockedUser> = emptyList(),
+    val isLoadFailed: Boolean = false,   // 목록을 한 번도 받지 못하고 실패함 (#873) — 빈 목록 문구 대신 실패 안내 + 다시 시도
     val unblockTarget: BlockedUser? = null  // 해제 확인 다이얼로그 대상, null이면 닫힘
 )
 
@@ -44,30 +46,48 @@ class BlockedUsersViewModel @Inject constructor(
     val event = _event.receiveAsFlow()
 
     companion object {
-        // 차단 목록이 오지 않아도(리스너 응답 없음) 로딩 화면에 머물지 않도록 기다리는 최대 시간. 첫 목록 전에 리스너가 실패하면 저장소가 빈 목록을 보낸다
+        // 차단 목록이 오지 않아도(리스너 응답 없음) 로딩 화면에 머물지 않도록 기다리는 최대 시간. 첫 목록 전에 리스너가 실패하면 저장소가 실패를 보낸다
         private const val INITIAL_WAIT_MS = 2_000L
         private const val UNBLOCKED_MESSAGE = "차단을 해제했어요"
     }
 
+    private var observeJob: Job? = null
+
     init {
-        observeBlockedUsers()
-        viewModelScope.launch {
-            delay(INITIAL_WAIT_MS)
-            loaded()
+        load()
+    }
+
+    private fun load() {
+        observeJob?.cancel()
+        observeJob = viewModelScope.launch {
+            launch {
+                delay(INITIAL_WAIT_MS)
+                loaded()
+            }
+            observeBlockedUsers()
         }
     }
 
+    /** 실패 안내의 "다시 시도" (#873). 결과가 올 때까지(최대 [INITIAL_WAIT_MS]) 첫 로딩과 같은 로딩 화면을 보여 준다 */
+    fun retry() {
+        if (!_uiState.value.isLoadFailed || isLoading.value) return
+        _isLoading.value = true
+        load()
+    }
+
     // 해제하면 구독 중인 목록에서 바로 빠진다 (오프라인이어도 기기 캐시에 먼저 반영)
-    private fun observeBlockedUsers() {
-        viewModelScope.launch {
-            observeBlockedUsersUseCase().collect { users ->
-                _uiState.update { state ->
-                    // 해제 확인 중인 사용자가 다른 기기에서 먼저 해제됐으면 다이얼로그를 닫는다
-                    val target = state.unblockTarget?.takeIf { t -> users.any { it.uid == t.uid } }
-                    state.copy(users = users, unblockTarget = target)
+    private suspend fun observeBlockedUsers() {
+        observeBlockedUsersUseCase().collect { result ->
+            result
+                .onSuccess { users ->
+                    _uiState.update { state ->
+                        // 해제 확인 중인 사용자가 다른 기기에서 먼저 해제됐으면 다이얼로그를 닫는다
+                        val target = state.unblockTarget?.takeIf { t -> users.any { it.uid == t.uid } }
+                        state.copy(users = users, isLoadFailed = false, unblockTarget = target)
+                    }
                 }
-                loaded()
-            }
+                .onFailure { _uiState.update { it.copy(isLoadFailed = true) } }
+            loaded()
         }
     }
 

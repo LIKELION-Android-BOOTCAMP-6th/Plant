@@ -11,6 +11,8 @@ import com.a32b.plant.domain.model.TagCategory
 import com.a32b.plant.domain.repository.CommunityRepository
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.result.getOrNull
+import com.a32b.plant.domain.result.map
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.usecase.community.ObserveBlockedUsersUseCase
@@ -49,7 +51,11 @@ data class CommunityListUiState(
     val hasLoadedOnce: Boolean = false,  // LoadableScreen(최초) ↔ InlineLoadingIndicator(필터 변경) 분기용
     val searchResults: List<Post> = emptyList(),  // 검색 전체 로드 결과
     val isSearchLoading: Boolean = false,           // 검색 로딩 중 (검색어 입력 순간부터 — 디바운스 포함, #827. 검색 중 필터 변경 순간부터, #834)
-    val suppressLoadMore: Boolean = false           // refresh 후 ScrollToTop 완료 전까지 loadMore 차단
+    val suppressLoadMore: Boolean = false,          // refresh 후 ScrollToTop 완료 전까지 loadMore 차단
+    // 차단 목록을 한 번도 받지 못하고 실패함 (#873) — 차단한 사용자의 글을 가릴 수 없으므로 글 대신 실패 안내를 보여 준다
+    val isBlockedUsersFailed: Boolean = false,
+    // 차단 목록을 다시 불러오는 중. 결과가 올 때까지 isBlockedUsersFailed도 true로 두어 글을 계속 가린다
+    val isBlockedUsersRetrying: Boolean = false
 ) {
     // 목록 맨 아래 로딩 표시 항목을 보여 주는지 — 목록과 하단 도달 감지(배치 반영 여부 판단)가 같은 기준을 쓰도록 한 곳에 둔다.
     // 검색 중에는 보여 주지 않는다 (#835) — 검색은 글 전체를 받아 다음 페이지와 관계없고, 결과를 기다리는 동안 가운데 표시와 함께 보인다
@@ -87,8 +93,10 @@ class CommunityListViewModel @Inject constructor(
     // 차단한 사용자 uid (#660). null = 아직 차단 목록을 받지 못함 (첫 로드에서 차단한 글이 잠깐 보이지 않게 기다리는 데 사용)
     // posts·searchResults에는 차단한 사용자 글도 그대로 두고 화면에 보낼 때(filteredPosts)만 뺀다
     // → 커서·silentRefresh() 재조회 개수가 서버 페이지와 그대로 맞고, 차단·해제가 다시 불러오지 않아도 바로 반영된다
-    private val _blockedUids = MutableStateFlow<Set<String>?>(null)
-    private val blockedUids: Set<String> get() = _blockedUids.value.orEmpty()
+    // 실패(Failure)면 누구를 차단했는지 알 수 없으므로 글을 하나도 보내지 않는다 (#873)
+    private val _blockedUids = MutableStateFlow<Result<Set<String>>?>(null)
+    private val blockedUids: Set<String> get() = _blockedUids.value?.getOrNull().orEmpty()
+    private var blockedUsersJob: Job? = null
 
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
@@ -139,9 +147,13 @@ class CommunityListViewModel @Inject constructor(
     // 차단·해제는 화면에 보낼 때 다시 거르므로(filteredPosts) 목록을 다시 불러오지 않는다.
     // 상세 화면에서 차단해 지금 불러온 글이 전부 숨겨지면 화면 하단 도달 신호가 오지 않으므로 다음 페이지를 직접 부른다
     private fun observeBlockedUsers() {
-        viewModelScope.launch {
-            observeBlockedUsersUseCase().collect { users ->
-                _blockedUids.value = users.map { it.uid }.toSet()
+        blockedUsersJob?.cancel()
+        blockedUsersJob = viewModelScope.launch {
+            observeBlockedUsersUseCase().collect { result ->
+                _blockedUids.value = result.map { users -> users.map { it.uid }.toSet() }
+                _uiState.update {
+                    it.copy(isBlockedUsersFailed = result is Result.Failure, isBlockedUsersRetrying = false)
+                }
                 val state = _uiState.value
                 if (state.hasLoadedOnce && !state.isLoadingMore && !state.isRefreshing &&
                     BlockedContentFilter.needsNextPage(state.posts, state.hasMore, blockedUids)
@@ -150,6 +162,15 @@ class CommunityListViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /** 차단 목록을 다시 불러온다 (#873). 첫 페이지도 받지 못한 상태면 함께 다시 받는다 */
+    fun retryBlockedUsers() {
+        val state = _uiState.value
+        if (!state.isBlockedUsersFailed || state.isBlockedUsersRetrying) return
+        _uiState.update { it.copy(isBlockedUsersRetrying = true) }
+        observeBlockedUsers()
+        if (!hasLoadedCurrentFilter && !state.isLoadingMore) loadInitial()
     }
 
     // 방금 받은 페이지가 전부 차단한 사용자 글이면 다음 페이지를 이어서 부른다 (#660).
@@ -500,6 +521,8 @@ class CommunityListViewModel @Inject constructor(
     fun refreshOnResume() {
         val state = _uiState.value
         if (!state.hasLoadedOnce) return
+        // 차단 목록 실패 상태로 다른 화면에 갔다 오면 다시 불러온다 (상세에서 먼저 복구됐으면 그 목록을 바로 받는다, #873)
+        retryBlockedUsers()
         val dueForBackgroundSync = System.currentTimeMillis() - lastSyncedAt >= BACKGROUND_RESYNC_INTERVAL_MS
         val coveredVersion =
             if (silentRefreshJob?.isActive == true) silentRefreshChangeVersion else syncedChangeVersion
@@ -569,7 +592,8 @@ class CommunityListViewModel @Inject constructor(
         _searchQuery,
         _blockedUids
     ) { state, query, blocked ->
-        val blockedUids = blocked.orEmpty()
+        if (blocked is Result.Failure) return@combine emptyList()
+        val blockedUids = blocked?.getOrNull().orEmpty()
         if (query.isBlank()) {
             BlockedContentFilter.visiblePosts(state.posts, blockedUids)
         } else {

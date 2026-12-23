@@ -100,6 +100,21 @@ class StudyPlanDetailViewModelNoticeTest {
     }
 
     @Test
+    fun `학습 기록을 받지 못하면 기록 없음과 구분하고, 다시 시도하면 불러온다`() {
+        logs.logsFailure = Result.Failure(AppError.Permission())
+        runVmTest { vm ->
+            assertFalse(vm.isLoading.value)
+            assertEquals(StudyLogsLoadState.FAILED, vm.studyLogsLoadState.value)
+
+            logs.logsFailure = null
+            vm.retryStudyLogs()
+
+            assertEquals(StudyLogsLoadState.LOADED, vm.studyLogsLoadState.value)
+            assertTrue(toasts.isEmpty())
+        }
+    }
+
+    @Test
     fun `이름이 저장되면 창을 닫고 저장했다고 안내한다`() = rename("수학") { vm ->
         assertEquals(listOf(Triple("uid-1", "pot-1", "수학")), pots.updates)
         assertFalse(vm.isEditDialogShown.value)

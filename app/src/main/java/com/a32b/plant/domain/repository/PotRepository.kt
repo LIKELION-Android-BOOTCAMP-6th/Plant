@@ -12,7 +12,11 @@ import kotlinx.coroutines.flow.Flow
 import java.util.Date
 
 interface PotRepository {
-    fun getPots(uid: String): Flow<List<Pot>>
+    /**
+     * 화분 목록 구독. 예외는 보내지 않는다 (#873):
+     * 목록을 한 번도 받지 못하고 실패하면 [Result.Failure]를 한 번 보내고 끝나며, 받은 뒤 끊기면 그대로 끝난다
+     */
+    fun getPots(uid: String): Flow<Result<List<Pot>>>
     /**
      * 화분 생성 (#640). 오프라인이면 기기 캐시에 바로 반영되고 [SaveResult.Pending]을 반환한다
      * (연결되면 전송됨, 재전송 금지)

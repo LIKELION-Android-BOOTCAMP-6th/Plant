@@ -24,6 +24,8 @@ import kotlinx.coroutines.withContext
 data class CommunityActivityUiState(
     // 탭 목록을 불러오는 중. 목록이 오거나 구독이 끝나면 해제된다
     val isLoading: Boolean = false,
+    // 지금 탭의 목록을 받지 못하고 실패함 (#873). 빈 목록 문구 대신 실패 안내 + 다시 시도를 보여 준다
+    val isLoadFailed: Boolean = false,
     // 선택 항목을 삭제하는 중. 삭제 결과가 나와야 해제된다. 화면은 이 동안 상단바까지 덮어 터치를 막고 TalkBack 실행도 막는다 (#753)
     // isLoading과 따로 두는 이유: 삭제한 activity가 구독 중인 목록에서 빠지며 목록이 삭제 도중에 다시 오므로,
     // 같은 값을 쓰면 목록 도착이 삭제 중 로딩을 풀고, 삭제 종료가 다른 탭의 로딩을 푼다 (#754)
@@ -61,26 +63,34 @@ class CommunityActivityViewModel @Inject constructor(
     fun onSelectedChange(type: String) {
         // 탭 변경과 목록 비우기·로딩 시작을 한 번에 바꾼다 (#827). 나눠 바꾸면 이전 탭 목록이 다 온 뒤일 때
         // 그 사이에 "새 탭 + 이전 탭 목록(로딩 아님)" 상태가 한 번 나온다.
-        // 또 새 탭 구독이 목록 없이 끝나면(실패) 로딩만 풀리므로, 여기서 비우지 않으면 이전 탭 목록이 새 탭에 남는다
+        // 여기서 비우므로 새 탭 구독이 실패해도 이전 탭 목록이 새 탭에 남지 않는다
         _uiState.update {
-            it.copy(selected = type, isSelectionMode = false, selectedIds = emptySet(), isLoading = true, activities = emptyList())
+            it.copy(selected = type, isSelectionMode = false, selectedIds = emptySet(), isLoading = true, isLoadFailed = false, activities = emptyList())
         }
         loadActivity(type)
     }
 
     private fun loadActivity(selected: String) {
         collectJob?.cancel()
-        _uiState.update { it.copy(isLoading = true) }
+        _uiState.update { it.copy(isLoading = true, isLoadFailed = false) }
         collectJob = viewModelScope.launch {
             repository.observeActivity(selected)
-                .collect { list ->
-                    _uiState.update { it.copy(isLoading = false, activities = list) }
-                    loaded() // BaseViewModel: 최초 방출 시 LoadableScreen 해제 (탭 전환 로딩은 InlineLoadingIndicator)
+                .collect { result ->
+                    result.onSuccess { list ->
+                        _uiState.update { it.copy(isLoading = false, activities = list) }
+                        loaded() // BaseViewModel: 최초 방출 시 LoadableScreen 해제 (탭 전환 로딩은 InlineLoadingIndicator)
+                    }
                 }
-            // 구독 실패로 방출 없이 Flow가 끝난 경우에도 로딩 해제 → 빈 상태 UI 표시
-            _uiState.update { it.copy(isLoading = false) }
+            // 목록을 받지 못하고 구독이 끝나면(아직 isLoading) 실패 안내를 보여 준다. 받은 뒤 끝났으면 받은 목록을 그대로 둔다 (#873)
+            _uiState.update { if (it.isLoading) it.copy(isLoading = false, isLoadFailed = true) else it }
             loaded()
         }
+    }
+
+    /** 실패 안내의 "다시 시도" (#873) */
+    fun retry() {
+        val state = _uiState.value
+        if (state.isLoadFailed) loadActivity(state.selected)
     }
 
     fun moveToCommunityDetail(postId: String) {

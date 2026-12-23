@@ -317,17 +317,17 @@ class CommunityActivityDeleteBlockTest {
         private val gate: CompletableDeferred<Unit>
     ) : CommunityRepository by unused() {
         private fun activityOf(type: String) = MutableStateFlow(
-            listOf(
+            Result.Success(listOf(
                 CommunityActivity(
                     id = "a1", uid = "uid-1", type = type, title = "제목",
                     targetId = "post-1", comment = null, commentId = null, createAt = null
                 )
-            )
+            ))
         )
         val deletedPostIds = mutableListOf<String>()
 
-        override fun observeActivity(selected: String): Flow<List<CommunityActivity>> =
-            if (selected == ActivityType.COMMENT) MutableStateFlow(emptyList()) else activityOf(selected)
+        override fun observeActivity(selected: String): Flow<Result<List<CommunityActivity>>> =
+            if (selected == ActivityType.COMMENT) MutableStateFlow(Result.Success(emptyList())) else activityOf(selected)
 
         override suspend fun isPostExist(postId: String): Result<Boolean> = Result.Success(true)
 

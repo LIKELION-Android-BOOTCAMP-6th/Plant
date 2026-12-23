@@ -78,6 +78,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -260,7 +261,7 @@ class LoadingOverlayAccessibilityTest {
         val second = BlockedUser.create("u2", "둘째", "0")
         val users = MutableStateFlow(listOf(first, second))
         val blockRepository = object : BlockRepository by unused() {
-            override fun observeBlockedUsers(uid: String): Flow<List<BlockedUser>> = users
+            override fun observeBlockedUsers(uid: String): Flow<Result<List<BlockedUser>>> = users.map { Result.Success(it) }
             override suspend fun unblockUser(uid: String, blockedUid: String): Result<SaveResult> {
                 // 실제처럼 목록에서 먼저 빠지고(확인 창 닫힘) 응답은 나중에 온다
                 users.value = users.value.filterNot { it.uid == blockedUid }
@@ -296,7 +297,7 @@ class LoadingOverlayAccessibilityTest {
         val user = BlockedUser.create("u1", "첫째", "0")
         val users = MutableStateFlow(listOf(user))
         val blockRepository = object : BlockRepository by unused() {
-            override fun observeBlockedUsers(uid: String): Flow<List<BlockedUser>> = users
+            override fun observeBlockedUsers(uid: String): Flow<Result<List<BlockedUser>>> = users.map { Result.Success(it) }
             override suspend fun unblockUser(uid: String, blockedUid: String): Result<SaveResult> {
                 gate.await()
                 return Result.Success(SaveResult.Saved)

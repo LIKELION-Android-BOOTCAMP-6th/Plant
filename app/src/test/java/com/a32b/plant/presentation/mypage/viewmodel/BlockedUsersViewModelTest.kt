@@ -50,6 +50,23 @@ class BlockedUsersViewModelTest {
     }
 
     @Test
+    fun `첫 목록 전에 실패하면 빈 목록과 구분하고, 다시 시도하면 목록을 보여 준다`() = runBlockedTest(
+        observeFailure = Result.Failure(AppError.Permission())
+    ) { repository, viewModel, events ->
+        assertTrue(viewModel.uiState.value.isLoadFailed)
+        assertFalse(viewModel.isLoading.value)
+
+        repository.observeFailure = null
+        viewModel.retry()
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isLoadFailed)
+        assertFalse(viewModel.isLoading.value)
+        assertEquals(listOf("a", "b"), viewModel.uiState.value.users.map { it.uid })
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
     fun `해제하면 목록에서 빠지고 안내한다`() = runBlockedTest { repository, viewModel, events ->
         viewModel.openUnblockDialog(viewModel.uiState.value.users.first())
         viewModel.confirmUnblock()
@@ -121,6 +138,7 @@ class BlockedUsersViewModelTest {
 
     private fun runBlockedTest(
         neverEmits: Boolean = false,
+        observeFailure: Result.Failure? = null,
         unblockResult: Result<SaveResult> = Result.Success(SaveResult.Saved),
         block: suspend TestScope.(FakeBlockRepository, BlockedUsersViewModel, List<BlockedUsersEvent>) -> Unit
     ) = runTest {
@@ -136,6 +154,7 @@ class BlockedUsersViewModelTest {
             )
             val repository = FakeBlockRepository(unblockResult = unblockResult)
             repository.emitsBlockedUsers = !neverEmits
+            repository.observeFailure = observeFailure
             repository.blockedOf(ME).value = listOf(blocked("a"), blocked("b"))
             val viewModel = BlockedUsersViewModel(
                 observeBlockedUsersUseCase = ObserveBlockedUsersUseCase(repository, userRepository),

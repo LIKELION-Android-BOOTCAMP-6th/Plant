@@ -149,6 +149,8 @@ fun HomeScreen(
     val unseenStudyReward by viewModel.unseenStudyReward.collectAsState()
     val ongoingStudy by viewModel.ongoingStudy.collectAsState()
 
+    val isPotLoadFailed by viewModel.isPotLoadFailed.collectAsState()
+
     val hasNoPot = displayPot.id.isEmpty() || displayPot == Pot.EMPTY
     val potCarouselState = rememberPotCarouselState(displayPot.id)
 
@@ -265,6 +267,7 @@ fun HomeScreen(
                         studyingPots = studyingPots,
                         potCarouselState = potCarouselState,
                         hasNoPot = hasNoPot,
+                        isPotLoadFailed = isPotLoadFailed,
                         todayStudyTime = todayStudyTime,
                         levelUpProgress = uiState.levelUpProgress,
                         levelUpProgressText = uiState.levelUpProgressText,
@@ -295,7 +298,9 @@ fun HomeScreen(
 
                         //화분 생성 이동 or 화분 변경 다이얼로그 오픈
                         onChangeOrMakeClick = dropUnlessStarted {
-                            if (hasNoPot) {
+                            if (isPotLoadFailed) {
+                                viewModel.retryLoadPots()
+                            } else if (hasNoPot) {
                                 navController.navigate(Routes.NewBornTree)
                             } else {
                                 viewModel.setShowPotChangeDialog(true)
@@ -814,6 +819,9 @@ internal fun MainPlantCard(
     onRecordClick: () -> Unit,
     // 화면 높이가 모자랄 때 여백·간격을 줄이는 모드 (#376)
     compact: Boolean = false,
+    // 화분 목록을 불러오지 못함 (#873). hasNoPot과 같은 배치에 문구만 바꾸고, "화분 생성" 자리에 "다시 시도"를 둔다
+    // → 화분이 있는 사용자가 화분이 사라진 것으로 오해하지 않게 한다. true면 hasNoPot도 true여야 한다
+    isPotLoadFailed: Boolean = false,
     potCarouselState: PotCarouselState = rememberPotCarouselState(displayPot.id)
 ) {
     // 카드 높이는 HomeBodyLayout이 정해 준다 (남는 세로 공간만큼 카드가 늘어남, #566)
@@ -859,7 +867,11 @@ internal fun MainPlantCard(
             // 화분 없음 문구는 잘리면 안내가 끊기므로 예전처럼 줄바꿈한다
             // 카드가 intrinsic으로 재지므로 FitOneLineText(BoxWithConstraints)는 쓰지 않는다
             Text(
-                text = if(hasNoPot) "공부 화분이 없어요" else displayPot.name.ifEmpty { "실험용" },
+                text = when {
+                    isPotLoadFailed -> "화분을 불러오지 못했어요"
+                    hasNoPot -> "공부 화분이 없어요"
+                    else -> displayPot.name.ifEmpty { "실험용" }
+                },
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.tertiary,
                 maxLines = if (hasNoPot) Int.MAX_VALUE else 1,
@@ -917,9 +929,14 @@ internal fun MainPlantCard(
             Spacer(modifier = Modifier.height(2.dp.compactIf(compact)))
             // 조회 중(null)에는 같은 스타일의 0으로 자리만 차지하고 글자를 숨긴다 (#584)
             // → 첫 화면에서 0이 먼저 보였다가 실제 값으로 바뀌지 않고, 카드 높이도 그대로 유지됨
-            // 화분 없음은 조회가 없으므로 바로 0 (화분 조회가 방출 없이 끝나 null로 남은 경우 포함)
+            // 화분 없음은 조회가 없으므로 바로 0
             // alpha는 화면에서만 숨기므로, 숨긴 동안 TalkBack이 자리용 0을 읽지 않게 접근성 정보도 비운다
-            val studyTimeText = if (hasNoPot) ZERO_STUDY_TIME else todayStudyTime
+            // 화분 목록 조회 실패면 학습 시간을 알 수 없으므로 0 대신 숨긴다 (#873)
+            val studyTimeText = when {
+                isPotLoadFailed -> null
+                hasNoPot -> ZERO_STUDY_TIME
+                else -> todayStudyTime
+            }
             Text(
                 text = studyTimeText ?: ZERO_STUDY_TIME,
                 modifier = Modifier
@@ -998,7 +1015,14 @@ internal fun MainPlantCard(
                     onClick = onChangeOrMakeClick,
                     contentPadding = HALF_WIDTH_BUTTON_PADDING
                 ) {
-                    Text(if(hasNoPot) "화분 생성" else "화분 변경", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when {
+                            isPotLoadFailed -> stringResource(R.string.common_retry)
+                            hasNoPot -> "화분 생성"
+                            else -> "화분 변경"
+                        },
+                        style = MaterialTheme.typography.titleMedium
+                    )
                 }
                 OutlinedButton(
                     onClick = onRecordClick,
