@@ -36,6 +36,7 @@ import org.junit.Test
  * 선택 모드 해제(exitSelectionMode)가 모드를 끄기만 하는지도 확인한다 (#748).
  * 삭제 중 로딩 표시가 목록 도착·탭 로딩과 섞이지 않고 삭제가 끝날 때까지 유지되는지 확인한다 (#754).
  * 탭을 바꾸면 새 탭 목록이 오기 전까지, 그리고 새 탭 구독이 목록 없이 끝나도 이전 탭 목록이 상태에 남지 않는지 확인한다 (#827).
+ * 결과 안내가 처리한 항목의 유형에 맞는지(게시물·댓글은 삭제, 좋아요·북마크는 취소) 확인한다 (#1000).
  * 느린 응답(목록이 늦게 옴)에서도 응답 전까지 로딩·빈 목록이고, 그사이 탭을 다시 바꾸면 마지막 탭 목록만 남는지 확인한다 (#827).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -103,6 +104,95 @@ class CommunityActivityViewModelTest {
         assertTrue(viewModel.uiState.value.isSelectionMode)
         assertEquals(setOf("a1"), viewModel.uiState.value.selectedIds)
         assertEquals(listOf<CommunityActivityEvent>(CommunityActivityEvent.ShowToast("1개 중 1개 삭제에 실패했어요.")), events)
+    }
+
+    @Test
+    fun `좋아요를 취소하면 좋아요를 취소했다고 안내한다`() = runActivityTest { repository, _, viewModel, events ->
+        showTab(repository, viewModel, activity("l1", "post-1", ActivityType.LIKE))
+        selectAndDelete(viewModel, "l1")
+
+        assertEquals(listOf("post-1"), repository.removedLikePostIds)
+        assertEquals(listOf<CommunityActivityEvent>(CommunityActivityEvent.ShowToast("좋아요를 취소했어요.")), events)
+    }
+
+    @Test
+    fun `북마크를 취소하면 북마크를 취소했다고 안내한다`() = runActivityTest { repository, _, viewModel, events ->
+        showTab(repository, viewModel, activity("b1", "post-1", ActivityType.BOOKMARK))
+        selectAndDelete(viewModel, "b1")
+
+        assertEquals(listOf("post-1"), repository.removedBookmarkPostIds)
+        assertEquals(listOf<CommunityActivityEvent>(CommunityActivityEvent.ShowToast("북마크를 취소했어요.")), events)
+    }
+
+    @Test
+    fun `좋아요 취소가 일부 실패하면 실패 개수와 함께 취소에 실패했다고 안내한다`() = runActivityTest { repository, _, viewModel, events ->
+        repository.removeLikeResultByPostId = mapOf("post-2" to Result.Failure(AppError.Network()))
+        showTab(
+            repository, viewModel,
+            activity("l1", "post-1", ActivityType.LIKE),
+            activity("l2", "post-2", ActivityType.LIKE),
+            activity("l3", "post-3", ActivityType.LIKE)
+        )
+        selectAndDelete(viewModel, "l1", "l2", "l3")
+
+        assertTrue(viewModel.uiState.value.isSelectionMode)
+        assertEquals(listOf<CommunityActivityEvent>(CommunityActivityEvent.ShowToast("3개 중 1개 좋아요 취소에 실패했어요.")), events)
+    }
+
+    @Test
+    fun `북마크 취소가 실패하면 취소에 실패했다고 안내한다`() = runActivityTest { repository, _, viewModel, events ->
+        repository.removeBookmarkResult = Result.Failure(AppError.Network())
+        showTab(repository, viewModel, activity("b1", "post-1", ActivityType.BOOKMARK))
+        selectAndDelete(viewModel, "b1")
+
+        assertEquals(listOf<CommunityActivityEvent>(CommunityActivityEvent.ShowToast("1개 중 1개 북마크 취소에 실패했어요.")), events)
+    }
+
+    // 게시글이 이미 없는 활동으로 확인한다 (유형별 문구만 보므로 댓글 삭제 경로는 거치지 않음)
+    @Test
+    fun `댓글 활동은 성공과 실패 모두 삭제로 안내한다`() = runActivityTest { repository, _, viewModel, events ->
+        repository.isPostExistResult = Result.Success(false)
+        repository.deleteActivityResult = Result.Failure(AppError.Network())
+        showTab(repository, viewModel, activity("c1", "post-1", ActivityType.COMMENT))
+        selectAndDelete(viewModel, "c1")
+
+        // 실패하면 선택이 유지되므로 그대로 다시 시도한다
+        repository.deleteActivityResult = Result.Success(Unit)
+        viewModel.deleteSelected()
+        runCurrent()
+
+        assertEquals(
+            listOf<CommunityActivityEvent>(
+                CommunityActivityEvent.ShowToast("1개 중 1개 삭제에 실패했어요."),
+                CommunityActivityEvent.ShowToast("삭제되었어요.")
+            ),
+            events
+        )
+    }
+
+    @Test
+    fun `세션이 만료되면 취소 실패를 안내하지 않는다`() = runActivityTest(user = null) { repository, _, viewModel, events ->
+        showTab(repository, viewModel, activity("l1", "post-1", ActivityType.LIKE))
+        selectAndDelete(viewModel, "l1")
+
+        assertFalse(viewModel.uiState.value.isDeleting)
+        assertTrue(repository.removedLikePostIds.isEmpty())
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun `처리 중 탭이 바뀌어도 처리한 항목의 유형으로 안내한다`() = runActivityTest { repository, _, viewModel, events ->
+        val gate = CompletableDeferred<Unit>()
+        repository.deletePostGate = gate
+        selectAndDelete(viewModel, "a1")
+
+        viewModel.onSelectedChange(ActivityType.LIKE)
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(ActivityType.LIKE, viewModel.uiState.value.selected)
+        assertEquals(listOf<CommunityActivityEvent>(CommunityActivityEvent.ShowToast("삭제되었어요.")), events)
     }
 
     @Test
@@ -273,6 +363,17 @@ class CommunityActivityViewModelTest {
 
     // ---------- 도우미 ----------
 
+    /** 활동들을 넣고 첫 활동의 유형 탭으로 바꾼다 */
+    private fun TestScope.showTab(
+        repository: FakeCommunityRepository,
+        viewModel: CommunityActivityViewModel,
+        vararg activities: CommunityActivity
+    ) {
+        repository.activities.value = activities.toList()
+        viewModel.onSelectedChange(activities.first().type)
+        runCurrent()
+    }
+
     private fun TestScope.selectAndDelete(viewModel: CommunityActivityViewModel, vararg activityIds: String) {
         viewModel.toggleSelectionMode()
         activityIds.forEach { viewModel.toggleItemSelection(it) }
@@ -281,6 +382,7 @@ class CommunityActivityViewModelTest {
     }
 
     private fun runActivityTest(
+        user: User? = User.create().copy(uid = "uid-1"),
         block: suspend TestScope.(
             FakeCommunityRepository,
             RecordingPostUpdateNotifier,
@@ -299,7 +401,7 @@ class CommunityActivityViewModelTest {
                 deleteActivitiesUseCase = DeleteActivitiesUseCase(
                     repository = repository,
                     ensureCurrentUserUseCase = EnsureCurrentUserUseCase(
-                        FakeUserRepository(User.create().copy(uid = "uid-1")),
+                        FakeUserRepository(user),
                         object : SessionExpiredNotifier {
                             override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
                         }

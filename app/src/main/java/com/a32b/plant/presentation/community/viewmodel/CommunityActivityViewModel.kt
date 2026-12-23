@@ -129,7 +129,13 @@ class CommunityActivityViewModel @Inject constructor(
             withContext(NonCancellable) { deleteActivitiesUseCase(toDelete) }
                 .onSuccess {
                     _uiState.update { it.copy(isDeleting = false, isSelectionMode = false, selectedIds = emptySet()) }
-                    sendToast("삭제되었어요.")
+                    // 끝난 시점의 탭(selected)이 아니라 처리한 항목의 유형으로 정한다. 목록은 탭 하나의 유형만 담으므로 첫 항목으로 충분하다 (#1000)
+                    sendToast(
+                        when (val type = toDelete.first().type) {
+                            ActivityType.LIKE, ActivityType.BOOKMARK -> "${type}를 취소했어요."
+                            else -> "삭제되었어요."
+                        }
+                    )
                 }
                 .onFailure { e ->
                     _uiState.update { it.copy(isDeleting = false) }

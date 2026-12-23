@@ -60,6 +60,7 @@ class ToastLineFitCaptureTest {
         "구글 로그인에 실패했어요.\n다시 시도해주세요.",
         // DeleteActivitiesUseCase — 개수가 큰 경우
         "100개 중 100개 삭제에 실패했어요.",
+        "100개 중 100개 좋아요 취소에 실패했어요.",
         // SignInViewModel — 닉네임 최대 10자
         "가나다라마바사아자차님 환영해요.",
     )
