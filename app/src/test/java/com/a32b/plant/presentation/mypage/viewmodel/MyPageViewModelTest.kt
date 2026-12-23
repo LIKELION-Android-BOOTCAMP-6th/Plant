@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -480,6 +481,36 @@ class MyPageViewModelTest {
             assertEquals(listOf(true), users.darkModeUpdates)
             assertEquals(listOf<MyPageEvent>(darkModeSaveErrorToast), events)
             assertFalse(viewModel.uiState.value.isDarkModeUpdating)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // 주소는 hosting/public의 가이드 파일 이름과 같아야 한다 (#845)
+    @Test
+    fun `guide button opens web page once when tapped repeatedly`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        try {
+            Dispatchers.setMain(dispatcher)
+            val viewModel = createViewModel(FakeUserRepository(testUser()))
+            val events = collectEvents(viewModel, dispatcher)
+            val openGuide = MyPageEvent.OpenUrl("https://plant-82b09.web.app/guide.html")
+
+            viewModel.onGuideClick()
+            viewModel.onGuideClick()
+            advanceTimeBy(MyPageViewModel.GUIDE_REOPEN_DELAY_MS - 1)
+            viewModel.onGuideClick()
+            runCurrent()
+            assertEquals(listOf(openGuide), events)
+
+            // 돌아와서 다시 누르면 열린다
+            advanceTimeBy(2)
+            viewModel.onGuideClick()
+            runCurrent()
+            assertEquals(listOf(openGuide, openGuide), events)
+
+            // 남은 지연을 끝내 Main 복원 뒤 실행되지 않게 한다
+            advanceTimeBy(MyPageViewModel.GUIDE_REOPEN_DELAY_MS + 1)
         } finally {
             Dispatchers.resetMain()
         }

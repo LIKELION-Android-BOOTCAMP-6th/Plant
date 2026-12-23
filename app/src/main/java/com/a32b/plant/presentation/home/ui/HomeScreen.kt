@@ -1072,8 +1072,17 @@ fun HomeItemBoxSection(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp.compactIf(compact))
+                // "?" 줄이 위쪽 여백을 겸해 위는 아래보다 좁게 둔다 (#845)
+                .padding(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = 4.dp.compactIf(compact),
+                    bottom = 10.dp.compactIf(compact)
+                )
         ) {
+            // 재료 얻는 방법 안내 (#845) — 박스 칸 누름과 섞이지 않게 아이템 줄과 겹치지 않는 자리에 둔다
+            MaterialGuideButton(modifier = Modifier.align(Alignment.TopEnd))
+
             val density = LocalDensity.current
             val gapPx = with(density) { ITEM_GAP.roundToPx() }
             // px 단위로 내림해서 6칸 + 간격 합이 폭을 넘지 않게 한다 (반올림 오차로 1px짜리 스크롤이 생기는 것 방지)
@@ -1085,7 +1094,10 @@ fun HomeItemBoxSection(
             val itemWidth = maxOf(with(density) { fitWidthPx.toDp() }, ITEM_MIN_WIDTH, labelWidth)
             val scrollState = rememberScrollState()
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp.compactIf(compact))) {
+            Column(
+                modifier = Modifier.padding(top = MATERIAL_GUIDE_BUTTON_SIZE),
+                verticalArrangement = Arrangement.spacedBy(6.dp.compactIf(compact))
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

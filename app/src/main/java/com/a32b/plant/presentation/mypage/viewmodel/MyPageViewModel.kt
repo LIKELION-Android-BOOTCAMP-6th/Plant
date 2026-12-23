@@ -2,6 +2,7 @@ package com.a32b.plant.presentation.mypage.viewmodel
 
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.core.base.BaseViewModel
+import com.a32b.plant.core.util.GuideUrls
 import com.a32b.plant.core.util.TimeFormatter.formatToHoursMinutes
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.result.onFailure
@@ -15,6 +16,7 @@ import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.presentation.studying.session.StudySessionController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -50,6 +52,7 @@ data class MyPageUiState(
 sealed class MyPageEvent {
     object NavigateToSignIn : MyPageEvent()// 로그인화면 보내기용 ************
     data class ShowToast(val message: String, val isLong: Boolean) : MyPageEvent()
+    data class OpenUrl(val url: String) : MyPageEvent()
 }
 
 @HiltViewModel
@@ -68,6 +71,9 @@ class MyPageViewModel @Inject constructor(
 
     private val _eventChannel = Channel<MyPageEvent>(Channel.BUFFERED)
     val events = _eventChannel.receiveAsFlow()
+
+    // 앱 이용 가이드를 방금 열었는지 — 연타로 브라우저가 두 번 열리지 않게 한다 (#845)
+    private var isGuideOpening = false
 
     init {
         ensureCurrentUserUseCase { user ->
@@ -151,6 +157,18 @@ class MyPageViewModel @Inject constructor(
         }
     }
 
+    // 브라우저로 넘어가는 동안 이 화면은 STARTED로 남아 dropUnlessStarted로는 연타를 막지 못하므로,
+    // 연 뒤 GUIDE_REOPEN_DELAY_MS 동안 누른 것을 무시한다. 브라우저가 없어 열지 못했어도 그 뒤 다시 누를 수 있다 (#845)
+    fun onGuideClick() {
+        if (isGuideOpening) return
+        isGuideOpening = true
+        viewModelScope.launch {
+            _eventChannel.send(MyPageEvent.OpenUrl(GuideUrls.APP_GUIDE))
+            delay(GUIDE_REOPEN_DELAY_MS)
+            isGuideOpening = false
+        }
+    }
+
     fun openProfileDialog() {
         resetNicknameError()
         getImageLevelList()
@@ -219,5 +237,10 @@ class MyPageViewModel @Inject constructor(
             signOutUseCase.invokeWithTokenClear()
             _eventChannel.send(MyPageEvent.NavigateToSignIn)
         }
+    }
+
+    companion object {
+        /** 앱 이용 가이드를 연 뒤 다시 열 수 있을 때까지의 시간 */
+        const val GUIDE_REOPEN_DELAY_MS = 1_000L
     }
 }

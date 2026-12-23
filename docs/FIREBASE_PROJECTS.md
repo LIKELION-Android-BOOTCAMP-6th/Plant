@@ -48,7 +48,7 @@ develop을 아직 받지 않은 작업 브랜치나 release 머지 전의 main�
 
 규칙·색인·함수는 **개발 프로젝트에 먼저 배포해 확인한 뒤** 운영에 배포한다.
 
-법률 문서 Hosting은 개발 프로젝트를 거치지 않고 [LEGAL_HOSTING.md](LEGAL_HOSTING.md) 절차대로 운영에 배포한다. 앱은 debug 빌드에서도 운영 Hosting 주소를 열어(`LegalUrls`) 개발 프로젝트에 올려도 앱으로 확인할 방법이 없기 때문이다 (이슈 #846의 "규칙·색인·Functions·Hosting은 dev에 먼저 배포해 확인"과 다르게 정함).
+법률 문서와 앱 이용 가이드 Hosting은 개발 프로젝트를 거치지 않고 [LEGAL_HOSTING.md](LEGAL_HOSTING.md) 절차대로 운영에 배포한다. 앱은 debug 빌드에서도 운영 Hosting 주소를 열어(`LegalUrls`, `GuideUrls`) 개발 프로젝트에 올려도 앱으로 확인할 방법이 없기 때문이다 (이슈 #846의 "규칙·색인·Functions·Hosting은 dev에 먼저 배포해 확인"과 다르게 정함).
 
 ```bash
 # 1) 지금 어느 프로젝트를 보고 있는지 확인 (배포 전 매번)
@@ -157,6 +157,6 @@ develop(`bf26854a`, #916 머지 커밋)의 함수를 개발 프로젝트에 배�
 ## 운영 프로젝트에서 그대로인 것
 
 - release 빌드, Play 스토어 배포, Crashlytics(release에서만 수집), Play Integrity App Check
-- 법률 문서 주소(`https://plant-82b09.web.app/...`)는 debug 빌드에서도 운영 Hosting 주소를 연다 (`LegalUrls`)
+- 법률 문서와 앱 이용 가이드 주소(`https://plant-82b09.web.app/...`)는 debug 빌드에서도 운영 Hosting 주소를 연다 (`LegalUrls`, `GuideUrls`)
 - 운영 데이터를 다루는 문서([FIRESTORE_BACKUP.md](FIRESTORE_BACKUP.md), [ACCOUNT_DELETION_REQUEST.md](ACCOUNT_DELETION_REQUEST.md), [LEGAL_HOSTING.md](LEGAL_HOSTING.md))에서 운영을 대상으로 하는 명령(firebase 명령, 계정 삭제 스크립트 `deleteAccountByEmail.js`)은 `--project plant-82b09`를 명시한다. 에뮬레이터 명령은 `--project demo-plant`다. 그동안 `--project`가 빠져 있던 `FIRESTORE_BACKUP.md`의 `firestore:databases:list` 한 곳에 붙였고, "프로젝트가 하나뿐"·"`.firebaserc` 기본값이 운영"이라는 안내 문구를 고쳤다
 - 강제 업데이트(`config/app`)를 debug로 확인하는 절차는 개발 프로젝트 기준으로 바꿨다 ([FORCE_UPDATE.md](FORCE_UPDATE.md))
