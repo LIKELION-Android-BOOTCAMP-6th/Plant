@@ -185,6 +185,11 @@ fun HomeScreen(
         )
     }
 
+    // 박스 창은 앱이 종료됐다가 복원될 때도 다시 나타나므로, 스플래시가 끝나고 복구·출석 창이 없을 때만 표시한다 (#613)
+    // 조건이 안 맞는 동안 숨기기만 한다. 복구·출석이 끝나면 다시 나타난다
+    val canShowBoxDialog = isSplashFinished && recoverySession == null && !showAttendanceDialog &&
+        attendanceUiState.reward == null
+
     attendanceUiState.reward?.let { reward ->
         ConfirmDialog(
             text = reward.announceText(),
@@ -323,8 +328,7 @@ fun HomeScreen(
                     )
                 }
                 //수량 선택 다이얼로그 (별도 창이라 본문 배치와 무관해 HomeBodyLayout 밖에 둔다)
-                // 앱이 종료됐다가 복원될 때 스플래시 위에 뜨지 않게 스플래시가 끝난 뒤에만 표시한다 (#613)
-                if (showOpenDialog && isSplashFinished) {
+                if (showOpenDialog && canShowBoxDialog) {
                     BonusBoxOpenDialog(
                         ownedCount = userItem.box,
                         maxCount = userItem.box.coerceAtMost(OpenBonusBoxUseCase.MAX_OPEN_COUNT),
@@ -364,16 +368,15 @@ fun HomeScreen(
         if (uiState.isLoading){
             LoadingDialog()
         }
-        bonusBoxResult?.takeIf { isSplashFinished }?.let { items ->
+        bonusBoxResult?.takeIf { canShowBoxDialog }?.let { items ->
             BonusBoxResultDialog(
                 items = items,
                 onDismiss = { bonusBoxResult = null }
             )
         }
         // 쌓인 학습 보상 (오프라인에서 저장한 세션, 결과 화면을 못 본 세션) — 서버가 지급한 뒤 합쳐서 한 번에 표시 (#453)
-        // 복구·출석·박스 결과 창과 겹치지 않도록 다른 창이 없을 때만 띄운다
-        val canShowStudyReward = isSplashFinished && recoverySession == null && !showAttendanceDialog &&
-            attendanceUiState.reward == null && bonusBoxResult == null
+        // 복구·출석·박스 창과 겹치지 않도록 다른 창이 없을 때만 띄운다
+        val canShowStudyReward = canShowBoxDialog && !showOpenDialog && bonusBoxResult == null
         unseenStudyReward?.takeIf { canShowStudyReward }?.let { reward ->
             BonusBoxResultDialog(
                 items = reward.toItemList(),
