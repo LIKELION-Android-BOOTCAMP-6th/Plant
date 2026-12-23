@@ -37,7 +37,7 @@ import org.junit.runner.RunWith
 
 /**
  * 글 상세의 닉네임 + 날짜 줄 (#880)
- * - 폭 320dp = 360dp 화면 - 목록 좌우 여백 20dp씩
+ * - 폭 300dp = 360dp 화면 - 카드 바깥 여백 10dp씩 - 목록 좌우 여백 20dp씩 (CommunityDetailScreen)
  * - 댓글: 날짜·아이콘은 항상 다 보이고, 자리가 모자라면 닉네임만 말줄임
  * - 글 머리: 한 줄에 안 들어가면 날짜가 통째로 다음 줄
  */
@@ -47,13 +47,14 @@ class NicknameDateRowTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun forEachFont(content: @Composable () -> Unit, check: (Float) -> Unit) {
+    /** [density]가 null이면 기기 밀도 */
+    private fun forEachFont(density: Float? = null, content: @Composable () -> Unit, check: (Float) -> Unit) {
         var fontScale by mutableStateOf(FONT_SCALES.first())
         composeRule.setContent {
             key(fontScale) {
-                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                CompositionLocalProvider(LocalDensity provides Density(density ?: LocalDensity.current.density, fontScale)) {
                     PlantTheme(darkTheme = false) {
-                        Box(Modifier.requiredWidth(320.dp).testTag(TAG)) { content() }
+                        Box(Modifier.requiredWidth(300.dp).testTag(TAG)) { content() }
                     }
                 }
             }
@@ -139,22 +140,33 @@ class NicknameDateRowTest {
         }
     }
 
-    /** 짧은 닉네임·글꼴 1.0: 수정 전처럼 날짜가 같은 줄 오른쪽 끝 */
-    @Test
-    fun postAuthor_shortNickname_dateAtEndOfSameLine() {
-        forEachFont(content = { PostAuthorRow("새싹", "0", EDITED_DATE) }) { scale ->
+    private fun assertDateAtEndOfSameLine(nickname: String, date: String, density: Float? = null) {
+        forEachFont(density, content = { PostAuthorRow(nickname, "0", date) }) { scale ->
             if (scale != 1f) return@forEachFont
             val row = composeRule.onNodeWithTag(TAG).getUnclippedBoundsInRoot()
-            val date = boundsOf(EDITED_DATE)
-            assertTrue("같은 줄", date.top < boundsOf("새싹").bottom)
-            assertEquals("오른쪽 끝", row.right.value, date.right.value, 1f)
+            assertWholeInOneLine("닉네임", nickname)
+            assertWholeInOneLine("날짜", date)
+            assertTrue("같은 줄", boundsOf(date).top < boundsOf(nickname).bottom)
+            assertEquals("오른쪽 끝", row.right.value, boundsOf(date).right.value, 1f)
         }
     }
+
+    /** 짧은 닉네임·글꼴 1.0: 수정 전처럼 날짜가 같은 줄 오른쪽 끝 */
+    @Test
+    fun postAuthor_shortNickname_dateAtEndOfSameLine() = assertDateAtEndOfSameLine("새싹", EDITED_DATE)
+
+    /**
+     * 닉네임 10자라도 "(수정됨)"이 없으면 글꼴 1.0에서 한 줄
+     * 남는 폭이 밀도에 따라 달라(글자 폭 px 반올림) 가장 빠듯했던 밀도 2.0으로 확인한다 — 사이에 여백 6dp가 있으면 다음 줄로 내려간다
+     */
+    @Test
+    fun postAuthor_longNickname_uneditedDateStaysOnSameLine() = assertDateAtEndOfSameLine(LONG_NICKNAME, DATE, density = 2f)
 
     private companion object {
         const val TAG = "row"
         const val LONG_NICKNAME = "가나다라마바사아자차"
-        const val EDITED_DATE = "2026년 12월 23일 14:05 (수정됨)"
+        const val DATE = "2026년 12월 23일 14:05"
+        const val EDITED_DATE = "$DATE (수정됨)"
         const val CREATED_AT = 1_798_000_000_000L
         val FONT_SCALES = listOf(1f, 1.3f, 1.5f, 2f)
     }

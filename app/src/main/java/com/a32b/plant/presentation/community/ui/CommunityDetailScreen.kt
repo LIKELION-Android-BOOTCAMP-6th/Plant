@@ -633,8 +633,7 @@ internal fun PostAuthorRow(nickname: String, profileImg: String, dateText: Strin
                 nickname,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 6.dp)
+                overflow = TextOverflow.Ellipsis
             )
             Text(dateText, style = MaterialTheme.typography.labelMedium)
         }

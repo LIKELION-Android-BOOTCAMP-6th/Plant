@@ -6,11 +6,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,7 +21,7 @@ import com.a32b.plant.presentation.report.viewmodel.ReportTab
 import com.a32b.plant.presentation.report.viewmodel.ReportUiState
 import com.a32b.plant.presentation.theme.PlantTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,14 +69,16 @@ class ReportTabsTest {
         composeRule.runOnIdle { assertEquals("48dp 밖", 2, selected.size) }
     }
 
-    /** 글꼴 2.0에서 글자가 칩 안에 들어감 */
+    /** 글꼴 2.0에서 글자가 잘리지 않음 — 높이가 고정이면 Text도 그 높이로 눌려, 위치가 아니라 글자 높이로 확인한다 */
     @Test
     fun tabText_fitsAtMaxFont() {
         setContent(2f)
         for (text in listOf("일간", "월간")) {
-            val chip = composeRule.onNodeWithText(text).getUnclippedBoundsInRoot()
-            val label = composeRule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
-            assertTrue("$text: $label 이(가) $chip 밖", label.top >= chip.top && label.bottom <= chip.bottom)
+            val results = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+                .config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+            val r = results.first()
+            assertFalse("$text: 높이 넘침 ${r.multiParagraph.height}/${r.size.height}px", r.didOverflowHeight)
         }
     }
 

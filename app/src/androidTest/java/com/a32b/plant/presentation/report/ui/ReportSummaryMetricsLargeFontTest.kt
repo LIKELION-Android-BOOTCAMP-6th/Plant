@@ -78,7 +78,7 @@ class ReportSummaryMetricsLargeFontTest {
         val r = layoutOf(text)
         assertFalse("$label: 줄 수 제한에 걸려 잘림", r.multiParagraph.didExceedMaxLines)
         assertEquals("$label: 배치되지 않은 글자 있음", text.length, r.getLineEnd(r.lineCount - 1, visibleEnd = true))
-        // 칩 높이를 IntrinsicSize.Min으로 정하므로, 받은 높이보다 글자가 높으면 아래가 잘림
+        // 값이 높이 제한을 받으면 여기서 걸린다. 지금은 제한 없이 재므로(#880) 칩 안에 있는지는 assertInside로 따로 확인한다
         assertFalse("$label: 높이 넘침 ${r.multiParagraph.height}/${r.size.height}px", r.didOverflowHeight)
     }
 
@@ -104,6 +104,8 @@ class ReportSummaryMetricsLargeFontTest {
                 // 화면 글자는 단어 안에 WORD JOINER가 들어간 문자열
                 val shown = keepWordsTogether(text)
                 assertNotClipped("$label [$text]", shown)
+                val card = composeRule.onNodeWithContentDescription("총 시간, $text").getUnclippedBoundsInRoot()
+                assertInside("$label [$text]", textBounds(shown), card)
                 val r = layoutOf(shown)
                 if (fontScale == 1.0f) assertEquals("$label [$text]: 줄 수", 1, r.lineCount)
                 // 두 줄이면 시간과 분 사이(띄어쓰기)에서 나뉘어야 한다 — 숫자·단위 중간에서 쪼개지지 않음

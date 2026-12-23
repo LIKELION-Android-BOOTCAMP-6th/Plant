@@ -245,7 +245,7 @@ private fun ReportTabs(selected: ReportTab, onTabSelected: (ReportTab) -> Unit) 
 @Composable
 private fun ReportTabButton(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val background = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-    // 보이는 높이는 36dp(큰 글꼴이면 늘어남), 터치 영역은 48dp (#880)
+    // 보이는 높이는 36dp(글자가 더 높으면 늘어남), 터치 영역은 48dp (#880)
     // 48dp보다 작은 clickable은 Compose가 터치 영역을 위아래로 넓혀 준다. 칩 위아래 간격(16dp)이 넓힌 6dp보다 커서 옆 요소와 겹치지 않는다
     Box(
         modifier = modifier
