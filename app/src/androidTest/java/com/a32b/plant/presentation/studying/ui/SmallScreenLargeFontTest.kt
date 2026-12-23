@@ -375,6 +375,8 @@ class SmallScreenLargeFontTest {
             val label = "폭 $width"
             assertEquals("$label: 공부 시간이 닉네임 바로 뒤", nickname.right.value, time.left.value, TOLERANCE.value)
             assertEquals("$label: 공부 시간 줄 수", 1, layoutOf(" 1분 째 공부중!").lineCount)
+            // 같은 글자 스타일이라 위 끝이 같으면 글자 높이도 맞는다. 예전에는 닉네임에만 위 여백 3dp가 있어 아래로 처졌음 (#880)
+            assertEquals("$label: 닉네임과 공부 시간 위 끝", nickname.top.value, time.top.value, TOLERANCE.value)
         }
     }
 

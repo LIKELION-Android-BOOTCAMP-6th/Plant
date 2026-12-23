@@ -56,6 +56,14 @@ class TimeFormatterTest {
         assertEquals("38시간 25분", TimeFormatter.formatToHoursMinutes(38 * HOUR + 25 * MINUTE))
     }
 
+    /** 댓글 작성 시각 (#880): 연도는 두 자리, 월·일은 앞에 0을 붙이지 않음 */
+    @Test
+    fun 댓글_작성_시각은_짧은_형식으로_쓴다() {
+        fun millis(dateTime: LocalDateTime) = dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        assertEquals("26.12.3 14:05", TimeFormatter.formatShortDateTime(millis(LocalDateTime.of(2026, 12, 3, 14, 5))))
+        assertEquals("27.1.23 00:00", TimeFormatter.formatShortDateTime(millis(LocalDateTime.of(2027, 1, 23, 0, 0))))
+    }
+
     @Test
     fun 요약_시간_음수는_0분() {
         assertEquals("0분", TimeFormatter.formatToHoursMinutes(-MINUTE))

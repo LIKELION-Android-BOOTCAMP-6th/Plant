@@ -9,9 +9,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,6 +89,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -401,21 +404,12 @@ fun CommunityDetailScreen(
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    ProfileImage(currentPost.author.profileImg, 24)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        currentPost.author.nickname,
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    Text(
-                                        TimeFormatter.formatTimeWithClock(currentPost.createdAt ?: 0) +
-                                                if (currentPost.updatedAt != null) " (수정됨)" else "",
-                                        style = MaterialTheme.typography.labelMedium,
-    //                                fontSize = 12.sp
-                                    )
-                                }
+                                PostAuthorRow(
+                                    nickname = currentPost.author.nickname,
+                                    profileImg = currentPost.author.profileImg,
+                                    dateText = TimeFormatter.formatTimeWithClock(currentPost.createdAt ?: 0) +
+                                            if (currentPost.updatedAt != null) " (수정됨)" else ""
+                                )
 
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(modifier = Modifier.offset(x = (-3).dp)) {
@@ -620,6 +614,33 @@ fun CommunityDetailScreen(
     }
 }
 
+/**
+ * 글 상세 머리의 작성자 줄: 닉네임은 왼쪽, 날짜는 오른쪽 끝
+ * 한 줄에 안 들어가면 날짜를 통째로 다음 줄로 내린다 (#880, 학습 화면 사용자 목록 #736과 같은 방식)
+ * 닉네임을 줄이는 방식(댓글)은 쓰지 않는다 — 날짜 형식이 길어, 큰 글꼴에서 날짜가 폭을 다 쓰면 닉네임이 사라진다
+ */
+@Composable
+internal fun PostAuthorRow(nickname: String, profileImg: String, dateText: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ProfileImage(profileImg, 24)
+        Spacer(modifier = Modifier.width(6.dp))
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                nickname,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 6.dp)
+            )
+            Text(dateText, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
 // CommentRow에 인라인 편집 모드 + 수정/삭제 아이콘 추가
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -716,16 +737,20 @@ fun CommentRow(
         Spacer(Modifier.width(5.dp))
         Column(modifier = Modifier.weight(1f)) {
                 val isCommentBlind = comment.isBlind
-                // 닉네임 + 작성 시간을 한 줄에 표시
+                // 닉네임 + 작성 시간을 한 줄에 표시 — 닉네임은 날짜·아이콘을 뺀 폭만 쓰고, 넘치면 말줄임 (#880)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         comment.user.nickname,
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (isPending) "등록 중" else comment.createdAt?.let { TimeFormatter.formatTimeWithClock(it) } ?: "",
-                        style = MaterialTheme.typography.labelMedium
+                        text = if (isPending) "등록 중" else comment.createdAt?.let { TimeFormatter.formatShortDateTime(it) } ?: "",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
                     )
                     if (!isOwner && !isEditing && !isCommentBlind && !isPending) {
                         Spacer(Modifier.width(6.dp))

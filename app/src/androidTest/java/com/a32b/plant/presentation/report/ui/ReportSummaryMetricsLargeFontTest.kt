@@ -137,6 +137,8 @@ class ReportSummaryMetricsLargeFontTest {
                 assertNotClipped("$label [${chip.second}]", value)
                 assertInside("$label [${chip.second}]", textBounds(value), card)
                 assertInside("$label [${chip.third}]", textBounds(chip.third), card)
+                // 아이콘 → 이름 → 값 순서 (#880)
+                assertTrue("$label [${chip.third}]: 이름이 값보다 위", textBounds(chip.third).bottom <= textBounds(value).top)
             }
         }
     }

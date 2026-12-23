@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -92,20 +93,22 @@ private fun ReportSummaryMetricChip(
                 modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurface
             )
-            val valueStyle = MaterialTheme.typography.titleMedium
-            BasicText(
-                text = keepWordsTogether(value),
-                style = valueStyle.copy(textAlign = TextAlign.Center),
-                // 큰 글꼴에서 긴 시간이 잘리지 않게 두 줄까지 허용 (#649, 한 줄일 때 360dp 화면·글꼴 2.0에서 "23시간 59분"의 끝 글자가 잘렸음)
-                maxLines = 2,
-                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = valueStyle.fontSize)
-            )
             Text(
                 label,
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+            val valueStyle = MaterialTheme.typography.titleMedium
+            BasicText(
+                text = keepWordsTogether(value),
+                // 마지막에 재는 글자는 칩의 남은 높이만 받는데, 큰 글꼴에서 1px 모자라 값이 잘렸다 → 필요한 높이를 그대로 쓴다 (#880)
+                modifier = Modifier.wrapContentHeight(unbounded = true),
+                style = valueStyle.copy(textAlign = TextAlign.Center),
+                // 큰 글꼴에서 긴 시간이 잘리지 않게 두 줄까지 허용 (#649, 한 줄일 때 360dp 화면·글꼴 2.0에서 "23시간 59분"의 끝 글자가 잘렸음)
+                maxLines = 2,
+                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = valueStyle.fontSize)
             )
         }
     }
