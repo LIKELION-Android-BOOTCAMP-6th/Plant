@@ -17,14 +17,14 @@ users
     ├── lastSelectedPotId: String
     ├── isFirstLogin: Boolean?           ← 가입 시 true, 첫 로그인 완료(닉네임 설정 + 필수 동의)에서 false. true → false로만 바꿀 수 있음 (#661)
     ├── consentedAt: Timestamp?          ← 필수 항목(만 14세 이상·이용약관·개인정보처리방침) 동의 시각, 서버 시각. isFirstLogin을 false로 바꾸는 쓰기에서 한 번만 생기고 이후 바꿀 수 없음. 앱은 읽지 않음 (#661)
-    ├── activeSessionToken: String?      ← 마지막으로 로그인한 기기의 세션 토큰. 이 기기의 토큰이 아닌 다른 토큰으로 바뀌면 다른 기기에서 로그인한 것으로 보고 로그아웃. 로그아웃하면 null로 바꾸며, null은 다른 기기 로그인으로 보지 않음
+    ├── activeSessionToken: String?      ← 마지막으로 로그인한 기기의 세션 토큰. 이 기기의 토큰이 아닌 다른 토큰으로 바뀌면 다른 기기에서 로그인한 것으로 보고 로그아웃. 사용자가 직접 로그아웃하면 null로 바꾸고, 세션 만료로 로그아웃될 때는 그대로 둠. null은 다른 기기 로그인으로 보지 않음
     ├── totalStudyTime: Long             ← 학습 기록 저장 batch에서만 증가 (#453), 기록 삭제·화분 삭제 batch에서만 감소 (#455)
     ├── lastStudyEndedAt: Timestamp?     ← 마지막 저장 세션의 startedAt + 학습 시간 (세션 겹침 검증, #453)
     ├── lastStudyPotId: String?          ← 마지막 저장 세션의 화분 ID (#453)
     ├── lastStudySessionId: String?      ← 마지막 저장 세션 ID (#453)
-    ├── gold: Int                        ← 서버(보상·출석·박스·상점 함수)만 씀, 앱은 가입 시 0으로 생성만 (#532). 상점 구매로 줄고 매일 골드로 늘어남 (#890)
+    ├── gold: Int                        ← 서버(출석·박스·상점 함수)만 씀, 앱은 가입 시 0으로 생성만 (#532). 상점 구매로 줄고 출석·박스·매일 골드로 늘어남 (#890)
     ├── dailyGoldClaimedDate: String?    ← 상점 매일 골드를 마지막으로 받은 날, 서버 시각 기준 KST "yyyy-MM-dd". functions claimDailyGold만 씀(앱 수정은 규칙이 거부), 앱은 상점 버튼 표시에만 읽음·회원가입 때 null (#890)
-    ├── completedPotsCount: Int          ← write-only. 화분 완료 batch에서 +1, 완료된 화분 삭제 batch에서 -1 (#455), 완료 되돌리기 batch에서 -1 (0 이하면 거부, #887)
+    ├── completedPotsCount: Int          ← write-only. 가입 때는 없고 첫 화분 완료 때 생김 (없으면 0으로 봄). 화분 완료 batch에서 +1, 완료된 화분 삭제 batch에서 -1 (#455), 완료 되돌리기 batch에서 -1 (0 이하면 거부, #887)
     ├── lastCompletedPotId: String?      ← 마지막으로 완료한 화분 ID (완료 수 +1 검증, #455). 완료 되돌리기 batch에서 ""로 비움 (#887)
     ├── lastRestoredPotId: String?       ← 마지막으로 완료를 되돌린 화분 ID (완료 수 -1 검증, #887)
     ├── lastDeletedPotId: String?        ← 마지막 기록 삭제·화분 삭제의 화분 ID (학습 시간 차감 검증, #455)
@@ -113,7 +113,7 @@ activities
     ├── comment: String?
     ├── commentId: String?
     ├── targetId: String
-    └── createAt: Timestamp
+    └── createAt: Timestamp       ← 서버 시각
 ```
 - 게시글이 지워지면 그 글을 가리키는(`targetId`) activity는 다른 사용자의 댓글·좋아요·북마크까지 트리거(functions `onPostDeleted`)가 모두 지운다 (#980). 앱은 작성자 본인의 게시물·댓글 activity만 바로 지운다 (남의 activity는 보안 규칙상 게시글이 지워진 뒤 지울 수 없음)
 - 게시글·댓글이 숨겨지면 함수가 `title`·`comment`를 숨김 문구로 바꾸고, 숨김을 풀면 원래 내용으로 되돌린다 (#635)
@@ -133,15 +133,15 @@ posts
     │   ├── name: String
     │   ├── parentId: String       ← 대분류는 빈 값. 새 앱은 쓰지 않지만, 1.0.2 이하 글 수정 화면은 태그 전체(id·name·parentId·no)가 같아야 선택된 칩을 표시하므로 이전할 때 빈 값·표의 no로 맞춘다
     │   └── no: Int
-    ├── commentCount: Int          ← 앱은 쓰지 않음, 댓글 생성·삭제 트리거(functions)가 댓글 수를 세어 저장 (#528)
+    ├── commentCount: Int          ← 앱은 글을 만들 때 0만 넣고, 이후에는 댓글 생성·삭제 트리거(functions)가 댓글 수를 세어 저장 (#528)
     ├── likeCount: Int
     ├── likedBy: List<String>
     ├── bookmarkCount: Int
     ├── bookmarkedBy: List<String>
-    ├── createdAt: Timestamp
+    ├── createdAt: Timestamp       ← 서버 시각
     ├── activityId: String
     ├── isShared: Boolean?
-    ├── updatedAt: Timestamp?      ← 작성자가 글을 수정한 시각 (기기 시각). 수정한 적이 없으면 없음. 값이 있으면 화면에 "(수정됨)" 표시
+    ├── updatedAt: Timestamp?      ← 작성자가 글을 수정한 시각 (기기 시각). 수정한 적이 없으면 null. 값이 있으면 화면에 "(수정됨)" 표시
     ├── reportCount: Int           ← 기각하지 않은 신고 수. 신고할 때 앱이 +1, 이후 트리거가 신고 문서를 세어 맞춤 (#635)
     ├── isHidden: Boolean          ← 신고 누적 또는 운영진이 숨긴 글이면 true (#635)
     ├── studyLogs: List<Map>?      ← 공유한 학습 기록의 사본 (아래)
@@ -233,7 +233,7 @@ studying
     ├── profileImg: String
     └── updatedAt: Timestamp       # 마지막 갱신 서버 시각 (#525)
 ```
-- 앱이 타이머 시작·재개 시와 공부 중 10분마다 문서 전체를 다시 쓰고, 일시정지·종료하면 지운다 (학습 목표 입력 중처럼 타이머가 멈춘 동안에는 등록하지 않음)
+- 앱이 타이머 시작·재개 시와 공부 중 10분마다 문서 전체를 다시 쓰고, 일시정지하면 10초 뒤(화면이 안 보이면 바로), 종료하면 바로 지운다 (학습 목표 입력 중처럼 타이머가 멈춘 동안에는 등록하지 않음)
 - 예약 함수 `cleanUpStaleStudying`이 10분마다 `updatedAt`이 25분보다 오래된 문서(없는 문서 포함)를 지운다 (강제 종료 등으로 남은 문서 정리, #615)
 - 공부 화면 목록: `tag ==` 내 분류, `studyingTime` 내림차순 (색인 tag ASC + studyingTime DESC). 카드는 5명 + "더 보기"를 보일지 판단할 1명(6명), "더 보기" 창은 20명. 유령을 걸러내려고 7개씩 더 받아 쿼리는 13개·27개 (#893)
 - 전체 인원: 개수 세기(`count()`, 서버) `tag ==` 내 분류 그리고 `updatedAt >` (지금 − 25분) (색인 tag ASC + updatedAt ASC). 목록에 보이는 사람이 바뀔 때, 그리고 같은 사람이면 마지막으로 센 뒤 30초가 지나고 목록이 올 때 다시 센다. 목록은 1분 주기와 구독 갱신 때 오므로 보통 1분마다 센다 (#893)

@@ -76,7 +76,7 @@ Repository Impl
   │
   ▼
 ViewModel
-  │ .stateIn(viewModelScope) or .collectLatest { }
+  │ .collect { }로 UiState 갱신, 또는 .stateIn(viewModelScope)
   │
   ▼
 UI (자동 리컴포지션)
@@ -180,7 +180,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
   │
   ├─ 성공, 또는 Auth 계정이 이미 없음 → 기기 정리 → 로그인 화면
   ├─ 실패, 유저 문서는 지워지고 Auth 계정은 남음 → 세션을 끊어 둔 채 같은 화면에서 다시 시도 (#904)
-  └─ 그 밖의 실패 → startUserSession()으로 되돌리고 안내
+  └─ 그 밖의 실패 → startUserSession()으로 되돌리고 안내 (유저 문서가 지워진 뒤 다시 시도한 경우에는 세션을 끊어 둔 채 안내)
 ```
 
 서버의 삭제 순서 (`functions/accountDeletion.js`). 모든 단계는 다시 실행해도 안전하고, 이미 지운 단계는 건너뛴다.
@@ -201,7 +201,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
 
 #### EnsureCurrentUser 가드
 
-`currentUser`가 필요한 UseCase는 실행 전 `EnsureCurrentUserUseCase`를 호출해 세션이 살아 있는지 확인한다.
+`currentUser`가 필요한 UseCase는 대부분 실행 전 `EnsureCurrentUserUseCase`를 호출해 세션이 살아 있는지 확인한다. ViewModel이 직접 부르기도 한다. 차단 목록 구독은 유저가 없으면 만료를 알리지 않고 빈 목록을 내보낸다.
 
 - `currentUser != null` → 계속 실행
 - `currentUser == null` → `notifySessionExpired()`로 만료를 알리고 `AppError.UnknownUser` 반환 → 로그인 화면 이동 + 만료 안내
@@ -235,8 +235,8 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
                  │
                  ├─ 저장됨 → 로컬 백업 삭제 → 결과 화면
                  ├─ 오프라인 등으로 미확인 → 로컬 백업 유지 → 결과 화면
-                 ├─ 저장할 수 없는 기록 (규칙 거부 등) → 로컬 백업 삭제 → 안내
-                 └─ 그 밖의 실패 → 로컬 백업 유지 → 안내 (홈 복구 창에서 다시 저장)
+                 ├─ 저장할 수 없다고 확인된 기록 (삭제·완료된 화분, 시작한 지 7일 경과, 이전 기록과 시간 겹침 등) → 로컬 백업 삭제 → 안내
+                 └─ 그 밖의 실패 (사유를 알 수 없는 규칙 거부 포함) → 로컬 백업 유지 → 안내 (홈 복구 창에서 다시 저장)
 
 서버: logs 생성 → grantStudyReward 트리거 → 보상 지급 (2-6)
 ```
@@ -252,7 +252,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
 | 동작 | 앱이 하는 쓰기 | 서버(트리거) |
 |------|---------------|-------------|
 | 게시글 작성 | batch: `posts` + `activities`(게시물) | - |
-| 게시글 수정 | `posts`의 제목·본문·태그·`updatedAt`, 이어서 활동 기록의 제목 | - |
+| 게시글 수정 | `posts`의 제목·본문·태그(공유 글은 제외)·`updatedAt`, 이어서 활동 기록의 제목 | - |
 | 게시글 삭제 | batch: 댓글 + 게시글, 이어서 작성자 본인의 활동 기록 | `onPostDeleted`: 다른 사용자의 활동 기록과 숨김 보관 문서 삭제 (#980) |
 | 댓글 작성 | batch: `comments` + `activities`(댓글) | 댓글 수를 세어 `commentCount`에 저장 (#528) |
 | 댓글 수정 | batch: `comments` + 활동 기록의 댓글 내용 | - |
@@ -298,7 +298,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
 
 ```
 홈 → AttendanceCheckDialog
-  │   · 상단바 출석 아이콘을 누르거나, 오늘 아직 출석하지 않았으면 자동으로 열림
+  │   · 상단바 출석 아이콘을 누르거나, 오늘 출석할 수 있으면 자동으로 열림 (이번 달 28번을 채웠으면 열리지 않음)
   │
   ▼ [출석하기]
   ├─ 오프라인 → 요청하지 않고 안내
@@ -315,7 +315,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
        └─ 골드 또는 성장 아이템 (보상이 있는 칸만)
 
 응답
-  ├─ SUCCESS → 출석판 갱신 + 보상 창
+  ├─ SUCCESS → 출석판 갱신 + 보상 창 (보상이 있는 칸만)
   ├─ ALREADY_CHECKED, MONTH_COMPLETED → 버튼 완료 표시 + 안내
   └─ 연결 끊김, 20초 동안 응답 없음 → 네트워크 안내 (출석판은 users 문서 구독 값으로 갱신)
 ```
@@ -423,7 +423,7 @@ sealed class Result<out T>
 
 ```
 DataSource (Firebase 호출)
-  │ 순수 통신 — 예외를 그대로 throw (AppError 변환하지 않음)
+  │ 순수 통신 — Firebase 예외는 그대로 throw (오프라인에서 글 목록이 비었거나 로그인 정보가 없으면 AppError를 직접 던짐)
   │
   ▼
 Repository
@@ -478,7 +478,7 @@ UI
 
 | 사유 | 알리는 경우 | 안내 |
 |------|------------|------|
-| `USER_NOT_FOUND` | 유저 문서가 삭제됨, 기기의 로그인이 풀림(서버에서 계정이 삭제된 경우 등), 현재 유저 없이 UseCase 실행 | 로그인한 유저의 정보를 찾을 수 없어요. 다시 로그인해 주세요. |
+| `USER_NOT_FOUND` | 유저 문서가 삭제됨, 기기의 로그인이 풀림(서버에서 계정이 삭제된 경우 등), 현재 유저 없이 화면 진입·UseCase 실행 | 로그인한 유저의 정보를 찾을 수 없어요. 다시 로그인해 주세요. |
 | `DUPLICATE_LOGIN` | 다른 기기에서 로그인함 | 다른 기기에서 로그인되었어요. 보안을 위해 자동 로그아웃돼요. |
 
 MainActivity는 학습 타이머 정리 → `signOutUseCase()` → 로그인 화면 이동 → 안내 창 순서로 처리한다. 이미 로그인 화면이면 무시한다.

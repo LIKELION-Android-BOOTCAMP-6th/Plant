@@ -39,7 +39,7 @@ Plant는 학습 시간을 바탕으로 나만의 식물을 키우며 학습하�
 - **학습 보상**: 공부 시간에 따라 성장 아이템과 보너스박스를 획득하고, 상점에서 Gold로 성장 아이템과 새로운 화분 종류를 구매할 수 있습니다.
 - **출석체크**: 하루 한 번 출석하면 출석 횟수에 따라 Gold나 성장 아이템을 받습니다.
 - **리포트**: 달력과 일간·월간 통계로 공부한 날과 시간을 확인할 수 있습니다.
-- **개별 학습 기록 확인**: 날짜·과목별 학습 시간과 누적 기록을 시각적으로 확인하여 자신의 성장 과정을 한눈에 파악할 수 있습니다.
+- **개별 학습 기록 확인**: 날짜별·화분별 학습 시간과 누적 기록을 시각적으로 확인하여 자신의 성장 과정을 한눈에 파악할 수 있습니다.
  
 ### 3. 공유 (Sharing & Community)
  
@@ -179,12 +179,14 @@ Plant 프로젝트는 코드의 구조를 명확하게 나누고 유지보수를
 - **UI Layer**: Jetpack Compose를 사용해 구성하였으며, 화면에 필요한 데이터는 ViewModel에서 StateFlow를 통해 관리합니다.
 - **ViewModel**: 앱의 상태를 관리하고 비즈니스 로직을 처리하는 역할을 수행하며, UI는 이 상태를 관찰하여 데이터가 변경될 때 자동으로 화면이 갱신되도록 구성하였습니다.
 - **DataSource**: Firebase(Firestore, Authentication) 등 외부 데이터 소스와의 실제 통신을 담당합니다. Remote/Local 등 원천별로 분리하여 구현하였으며, 각 DataSource는 단일 데이터 출처에 대한 접근만을 책임집니다.
-- **Repository**: 하나 이상의 DataSource를 조합하여 도메인에 필요한 데이터를 제공하는 역할을 수행합니다. 이를 통해 상위 계층(ViewModel)은 데이터가 어디서 오는지 알 필요 없이 Repository 인터페이스에만 의존하게 되어, 데이터 접근 로직과 비즈니스 로직이 분리되고 유지보수성과 테스트 용이성이 향상되었습니다.
+- **Repository**: 하나 이상의 DataSource를 조합하여 도메인에 필요한 데이터를 제공하는 역할을 수행합니다. 이를 통해 상위 계층(UseCase·ViewModel)은 데이터가 어디서 오는지 알 필요 없이 Repository 인터페이스에만 의존하게 되어, 데이터 접근 로직과 비즈니스 로직이 분리되고 유지보수성과 테스트 용이성이 향상되었습니다.
 - **Hilt (DI)**: `Hilt`를 사용하여 의존성 주입을 관리합니다. `@HiltViewModel`, `@Inject`, `@Module`/`@InstallIn` 등을 통해 Repository, DataSource 등 각 계층의 객체 생성과 주입을 자동화하였으며, 이를 통해 객체 간 결합도를 낮추고 테스트 용이성과 유지보수성을 향상시켰습니다.
  
 ```
-UI (Composable) → ViewModel → Repository → DataSource (Firebase)
+UI (Composable) → ViewModel → UseCase → Repository → DataSource (Firebase, DataStore)
 ```
+
+단순한 조회·저장은 ViewModel이 UseCase 없이 Repository를 직접 부르기도 합니다.
  
 ## ⚙️ 환경 설정
  
@@ -194,7 +196,7 @@ UI (Composable) → ViewModel → Repository → DataSource (Firebase)
   - 새 팀원·새 PC는 debug SHA-1을 개발 프로젝트의 Android 앱과 개발 프로젝트 Android API 키 앱 제한 두 곳에 추가해야 합니다 ([docs/FIREBASE_PROJECTS.md](docs/FIREBASE_PROJECTS.md#팀원이-처음-받을-때-pc마다-한-번), 등록하지 않았을 때의 실패는 운영 프로젝트에서 확인한 동작). 운영 프로젝트에도 debug SHA-1을 등록하는 것은 #846 이전 브랜치의 debug 빌드를 쓸 때만 필요합니다 ([docs/API_KEY_OAUTH.md](docs/API_KEY_OAUTH.md#새-팀원새-pc가-생기면)). 그런 브랜치를 빌드할 때의 주의점은 [docs/FIREBASE_PROJECTS.md](docs/FIREBASE_PROJECTS.md#846이-들어가지-않은-브랜치를-빌드할-때)에 있습니다.
 - 로컬 키는 커밋하지 않고 별도 설정 파일로 관리합니다.
 - Firestore 색인은 `firestore.indexes.json`, 보안 규칙은 `firestore.rules`로 관리합니다. 콘솔에서 직접 만들지 않고 파일을 고쳐 배포합니다 ([배포 순서](docs/FIREBASE_PROJECTS.md#서버-배포-순서)).
-- Cloud Functions 코드는 `functions/`, 보안 규칙 테스트는 `rules-test/`에 있습니다. Node.js 24를 쓰며, 로컬 실행과 테스트는 [docs/FIREBASE_EMULATOR.md](docs/FIREBASE_EMULATOR.md)를 봅니다.
+- Cloud Functions 코드는 `functions/`, 보안 규칙 테스트는 `rules-test/`에 있습니다. Node.js 24(규칙 테스트는 24.12 이상)를 쓰며, 로컬 실행과 테스트는 [docs/FIREBASE_EMULATOR.md](docs/FIREBASE_EMULATOR.md)를 봅니다.
  
 ---
  
