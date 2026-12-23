@@ -198,8 +198,10 @@ class MyPageViewModel @Inject constructor(
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { e ->
+                    // isDarkMode는 저장된 값을 구독해 바뀌므로, 실패하면 스위치는 원래 상태로 남는다 (#1011)
                     _uiState.update { it.copy(isDarkModeUpdating = false) }
+                    _eventChannel.send(MyPageEvent.ShowToast(e.message, isLong = false))
                 }
         }
     }
