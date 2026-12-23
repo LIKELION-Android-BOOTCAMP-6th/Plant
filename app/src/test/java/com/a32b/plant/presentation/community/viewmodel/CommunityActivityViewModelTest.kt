@@ -34,6 +34,7 @@ import org.junit.Test
  * '내 활동' 선택 삭제 중 화면을 나가도 목록에 삭제 신호가 가는지 확인한다 (#712).
  * 화면 이탈은 ViewModel이 정리될 때처럼 viewModelScope를 취소해 재현한다.
  * 선택 모드 해제(exitSelectionMode)가 모드를 끄기만 하는지도 확인한다 (#748).
+ * 삭제 중 선택 모드를 푼 뒤 삭제가 실패하면 선택을 되살리고, 성공·세션 만료·탭 전환이면 되살리지 않는지 확인한다 (#769).
  * 삭제 중 로딩 표시가 목록 도착·탭 로딩과 섞이지 않고 삭제가 끝날 때까지 유지되는지 확인한다 (#754).
  * 탭을 바꾸면 새 탭 목록이 오기 전까지, 그리고 새 탭 구독이 목록 없이 끝나도 이전 탭 목록이 상태에 남지 않는지 확인한다 (#827).
  * 결과 안내가 처리한 항목의 유형에 맞는지(게시물·댓글은 삭제, 좋아요·북마크는 취소) 확인한다 (#1000).
@@ -357,6 +358,115 @@ class CommunityActivityViewModelTest {
     fun `선택 모드가 꺼진 상태에서 해제해도 다시 켜지지 않는다`() = runActivityTest { _, _, viewModel, _ ->
         viewModel.exitSelectionMode()
 
+        assertFalse(viewModel.uiState.value.isSelectionMode)
+        assertTrue(viewModel.uiState.value.selectedIds.isEmpty())
+    }
+
+    @Test
+    fun `삭제 중 선택 모드를 풀어도 삭제가 실패하면 선택을 되살리고 바로 다시 시도할 수 있다`() = runActivityTest { repository, _, viewModel, events ->
+        val gate = CompletableDeferred<Unit>()
+        repository.deletePostGate = gate
+        repository.deletePostResult = Result.Failure(AppError.Network())
+        repository.activities.value = listOf(activity("a1", "post-1"), activity("a2", "post-2"), activity("a3", "post-3"))
+        runCurrent()
+        selectAndDelete(viewModel, "a1", "a2")
+
+        viewModel.exitSelectionMode()   // 시스템 뒤로가기
+        // 결과가 나오기 전에는 뒤로가기대로 풀려 있다 (#748)
+        assertFalse(viewModel.uiState.value.isSelectionMode)
+        assertTrue(viewModel.uiState.value.selectedIds.isEmpty())
+        gate.complete(Unit)
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isDeleting)
+        assertTrue(viewModel.uiState.value.isSelectionMode)
+        assertEquals(setOf("a1", "a2"), viewModel.uiState.value.selectedIds)
+        assertEquals(listOf<CommunityActivityEvent>(CommunityActivityEvent.ShowToast("2개 중 2개 삭제에 실패했어요.")), events)
+
+        repository.deletedPostIds.clear()
+        repository.deletePostResult = Result.Success(Unit)
+        viewModel.deleteSelected()
+        runCurrent()
+
+        assertEquals(listOf("post-1", "post-2"), repository.deletedPostIds)
+        assertFalse(viewModel.uiState.value.isSelectionMode)
+    }
+
+    @Test
+    fun `일부만 실패해 되살린 선택은 목록에 남은 항목만 세고 다시 처리한다`() = runActivityTest { repository, _, viewModel, _ ->
+        val gate = CompletableDeferred<Unit>()
+        repository.removeLikeGate = gate
+        repository.removeLikeResultByPostId = mapOf("post-2" to Result.Failure(AppError.Network()))
+        showTab(
+            repository, viewModel,
+            activity("l1", "post-1", ActivityType.LIKE),
+            activity("l2", "post-2", ActivityType.LIKE)
+        )
+        selectAndDelete(viewModel, "l1", "l2")
+
+        viewModel.exitSelectionMode()
+        // 로컬에서 먼저 모두 빠졌다가, 실패가 나온 뒤에 거절된 항목이 다시 나타나는 순서
+        repository.activities.value = emptyList()
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSelectionMode)
+        assertEquals(0, viewModel.uiState.value.selectedCount)
+
+        repository.activities.value = listOf(activity("l2", "post-2", ActivityType.LIKE))
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.selectedCount)
+
+        repository.removedLikePostIds.clear()
+        viewModel.deleteSelected()
+        runCurrent()
+        assertEquals(listOf("post-2"), repository.removedLikePostIds)
+    }
+
+    @Test
+    fun `삭제 중 선택 모드를 푼 뒤 삭제가 성공하면 선택을 되살리지 않는다`() = runActivityTest { repository, _, viewModel, events ->
+        val gate = CompletableDeferred<Unit>()
+        repository.deletePostGate = gate
+        selectAndDelete(viewModel, "a1")
+
+        viewModel.exitSelectionMode()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isDeleting)
+        assertFalse(viewModel.uiState.value.isSelectionMode)
+        assertTrue(viewModel.uiState.value.selectedIds.isEmpty())
+        assertEquals(listOf<CommunityActivityEvent>(CommunityActivityEvent.ShowToast("삭제되었어요.")), events)
+    }
+
+    @Test
+    fun `삭제 중 선택 모드를 푼 뒤 세션이 만료되면 선택을 되살리지 않는다`() = runActivityTest { repository, _, viewModel, events ->
+        val gate = CompletableDeferred<Unit>()
+        repository.deletePostGate = gate
+        repository.deletePostResult = Result.Failure(AppError.UnknownUser())
+        selectAndDelete(viewModel, "a1")
+
+        viewModel.exitSelectionMode()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isDeleting)
+        assertFalse(viewModel.uiState.value.isSelectionMode)
+        assertTrue(viewModel.uiState.value.selectedIds.isEmpty())
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun `삭제 중 탭이 바뀌었으면 삭제가 실패해도 새 탭에 선택을 되살리지 않는다`() = runActivityTest { repository, _, viewModel, _ ->
+        val gate = CompletableDeferred<Unit>()
+        repository.deletePostGate = gate
+        repository.deletePostResult = Result.Failure(AppError.Network())
+        selectAndDelete(viewModel, "a1")
+
+        viewModel.onSelectedChange(ActivityType.LIKE)
+        gate.complete(Unit)
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isDeleting)
         assertFalse(viewModel.uiState.value.isSelectionMode)
         assertTrue(viewModel.uiState.value.selectedIds.isEmpty())
     }

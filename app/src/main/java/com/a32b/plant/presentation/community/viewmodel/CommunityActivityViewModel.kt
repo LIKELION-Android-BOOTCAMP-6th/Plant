@@ -118,6 +118,7 @@ class CommunityActivityViewModel @Inject constructor(
         val toDelete = _uiState.value.activities.filter { it.id in _uiState.value.selectedIds }
         // 삭제가 겹쳐 시작되면 먼저 끝난 쪽이 isDeleting을 풀어 버리므로, 진행 중이면 새로 시작하지 않는다 (#754)
         if (toDelete.isEmpty() || _uiState.value.isDeleting) return
+        val deletingTab = _uiState.value.selected
 
         // 위의 진행 중 확인과 같은 흐름에서 바로 켜지도록 launch 밖에 둔다
         _uiState.update { it.copy(isDeleting = true) }
@@ -138,7 +139,18 @@ class CommunityActivityViewModel @Inject constructor(
                     )
                 }
                 .onFailure { e ->
-                    _uiState.update { it.copy(isDeleting = false) }
+                    _uiState.update { state ->
+                        // 삭제 중 뒤로가기로 선택 모드를 풀었으면(#748) 다시 고르지 않아도 되도록 되살린다 (#769).
+                        // 이미 지워진 항목도 함께 넣는다: 목록에서 빠져 selectedCount와 다음 삭제 대상에 들어가지 않으므로 뒤로가기 없이 실패한 때와 같다.
+                        // 세션 만료는 로그인 화면으로 가고, 탭이 바뀌었으면 다른 목록이라 되살리지 않는다
+                        val shouldRestoreSelection =
+                            e !is AppError.UnknownUser && !state.isSelectionMode && state.selected == deletingTab
+                        if (shouldRestoreSelection) {
+                            state.copy(isDeleting = false, isSelectionMode = true, selectedIds = toDelete.map { it.id }.toSet())
+                        } else {
+                            state.copy(isDeleting = false)
+                        }
+                    }
                     when (e) {
                         is AppError.UnknownUser -> Unit // UseCase 내부 ensureCurrentUserUseCase에서 이미 세션 만료 알림 발송
                         else -> sendToast(e.message)
