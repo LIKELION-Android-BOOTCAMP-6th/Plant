@@ -70,7 +70,8 @@ fun ConfirmDialog(
     ) {
         // 다이얼로그는 별도 창이라 화면의 LoadingBox가 위에 그려지지 않으므로 다이얼로그 안에 겹쳐 표시
         Box {
-            Card(shape = RoundedCornerShape(30.dp),
+            Card(modifier = Modifier.hideFromAccessibilityWhileLoading(isLoading),
+                shape = RoundedCornerShape(30.dp),
                 colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer),
                 elevation = CardDefaults.cardElevation(3.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,

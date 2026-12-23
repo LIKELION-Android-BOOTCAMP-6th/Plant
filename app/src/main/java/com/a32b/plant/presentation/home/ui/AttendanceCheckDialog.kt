@@ -49,6 +49,7 @@ import com.a32b.plant.R
 import com.a32b.plant.domain.model.AttendanceReward
 import com.a32b.plant.domain.model.AttendanceRewardTable
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.home.viewmodel.AttendanceUiState
 import com.a32b.plant.presentation.theme.PlantTheme
@@ -87,7 +88,9 @@ internal fun AttendanceDialogContent(
     ) {
         Box {
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                modifier = Modifier
+                    .hideFromAccessibilityWhileLoading(uiState.isChecking)
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // weight(fill = false): 화면이 충분하면 내용 높이만큼만, 짧으면 버튼 두 개를 놓고 남은 높이까지만 차지해서

@@ -30,6 +30,7 @@ import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.component.StudyGoalPreview
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.util.PotNameRule
@@ -215,6 +216,7 @@ fun StudyPlanDetailScreen(
                             Box {
                                 // 공용 다이얼로그와 동일한 모양의 Card 생성
                                 Card(
+                                    modifier = Modifier.hideFromAccessibilityWhileLoading(isRenaming),
                                     shape = RoundedCornerShape(30.dp),
                                     colors = CardDefaults.cardColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer),
