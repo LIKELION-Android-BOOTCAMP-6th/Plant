@@ -1,7 +1,9 @@
 ## 📐 데이터 모델
 
 > **최초 작성일**: 2026-09-09
-> **최종 수정일**: 2026-12-20
+>
+> Firestore 컬렉션·필드 설명의 원본이다. 다른 문서에는 필드를 다시 적지 않고 이 문서를 링크한다.
+> 접근 권한은 `firestore.rules`, 함수가 쓰는 시점은 [SYSTEM_FLOW.md](SYSTEM_FLOW.md#2-7-cloud-functions-목록)를 본다.
 
 ### users
 ```
@@ -13,7 +15,9 @@ users
     ├── unlockedProfileLevels: Map<String, Int>?  ← 기본 외 종류의 프로필 해금 최고 레벨 0~6 (키: 종류 id, 없는 키는 0). 그 종류 화분이 레벨업하면 같은 트리거가 같은 계산으로 갱신. 가입 시 null (배포된 1.0.2 이하 앱으로 가입했으면 필드 없음), 앱은 수정 불가 (#889)
     ├── ownedPotTypes: List<String>?     ← 산 화분 종류 id (기본 종류 "default"는 넣지 않음, 없으면 빈 목록). 상점 구매 함수(#890)만 씀. 가입 시 null (배포된 1.0.2 이하 앱으로 가입했으면 필드 없음), 앱은 수정 불가 (#889)
     ├── lastSelectedPotId: String
-    ├── isFirstLogin: Boolean?
+    ├── isFirstLogin: Boolean?           ← 가입 시 true, 첫 로그인 완료(닉네임 설정 + 필수 동의)에서 false. true → false로만 바꿀 수 있음 (#661)
+    ├── consentedAt: Timestamp?          ← 필수 항목(만 14세 이상·이용약관·개인정보처리방침) 동의 시각, 서버 시각. isFirstLogin을 false로 바꾸는 쓰기에서 한 번만 생기고 이후 바꿀 수 없음. 앱은 읽지 않음 (#661)
+    ├── activeSessionToken: String?      ← 마지막으로 로그인한 기기의 세션 토큰. 이 기기의 토큰과 달라지면 다른 기기에서 로그인한 것으로 보고 로그아웃. 로그아웃하면 null
     ├── totalStudyTime: Long             ← 학습 기록 저장 batch에서만 증가 (#453), 기록 삭제·화분 삭제 batch에서만 감소 (#455)
     ├── lastStudyEndedAt: Timestamp?     ← 마지막 저장 세션의 startedAt + 학습 시간 (세션 겹침 검증, #453)
     ├── lastStudyPotId: String?          ← 마지막 저장 세션의 화분 ID (#453)
@@ -52,15 +56,20 @@ users
     │       ├── cost: Int                 ← 뺀 골드
     │       └── createdAt: Timestamp
     │
+    ├── blocks                            ← 차단한 사용자 (#660). 본인만 읽기·쓰기
+    │   └── {blockedUid}                  ← 차단한 사용자의 uid. 자기 자신은 차단할 수 없음
+    │       ├── blockedUid: String        ← 문서 ID와 같은 값 (탈퇴할 때 남의 차단 목록에서 찾는 용도)
+    │       ├── nickname: String          ← 차단 시점 값, 50자 이하
+    │       ├── profileImg: String        ← 차단 시점 값, 20자 이하
+    │       └── createdAt: Timestamp      ← 서버 시각
+    │
     └── pots
         └── {potsId}
-            ├── id: String
             ├── tag_id: String                ← 대분류 id (예: category_high). 예전 세부 태그는 콘솔에서 직접 대분류로 옮긴다 (#893, 아래 "Tags")
             ├── tag_name: String
             ├── name: String                  ← 1~15자(UTF-16 단위), 앞뒤 공백·줄바꿈 없음 — 생성·이름 변경 시 규칙 검사 (#532). batch 검증 없이 앱이 바꿀 수 있는 화분 필드는 이것과 goalPresets뿐
-            ├── imageUrl: String
             ├── potTotalStudyingTime: Long    ← 학습 기록 저장 batch에서만 증가 (#453), 기록 삭제 batch에서만 감소 (#455)
-            ├── createdAt: Timestamp?
+            ├── createdAt: Timestamp?         ← 서버 시각
             ├── completedAt: Timestamp?       ← 화분 완료 batch에서 서버 시각 (#455), 완료 되돌리기 batch에서 null (#887)
             ├── isCompleted: Boolean          ← 화분 완료 batch에서 false → true (#455), 완료 되돌리기 batch에서 true → false (#887)
             ├── lastStudiedAt: Timestamp?     ← 학습 기록 저장 시 서버 시각 (최근 학습순 정렬용)
@@ -73,18 +82,26 @@ users
             └── logs                          ← 화분을 삭제하면 onPotDeleted 트리거가 함께 삭제 (#455)
                 └── {logId}                   ← 학습 세션 ID (같은 세션은 한 번만 저장, #453)
                     ├── uid: String           ← #453부터 (쌓인 보상 collectionGroup 조회용)
-                    ├── title: String
-                    ├── contents: List<String>
-                    ├── completedContents: List<Boolean>
-                    ├── studyingTime: Long
-                    ├── startedAt: Timestamp
-                    ├── createAt: Timestamp
+                    ├── title: String         ← 100자 이하
+                    ├── contents: List<String>          ← 학습 목표. 최대 10개, 각 100자 이하
+                    ├── completedContents: List<Boolean> ← 목표별 완료 여부. contents와 개수가 같음
+                    ├── studyingTime: Long    ← 밀리초. 1 이상, 24시간 이하
+                    ├── startedAt: Timestamp  ← 학습 시작 시각
+                    ├── createAt: Timestamp   ← 저장 시각 (createdAt이 아님)
                     ├── rewardStatus: String  ← "pending" | "granted" | "none" — 앱은 "pending"으로만 생성 (#453)
                     ├── reward                ← 보상 트리거(functions grantStudyReward)만 씀
                     │   ├── items: List<String>   ← users.item 필드 키
                     │   └── box: Int
                     └── rewardSeen: Boolean   ← 앱이 기록에서 바꿀 수 있는 유일한 필드 (보상을 보여줬으면 true)
 ```
+
+**문서 ID는 필드로 저장하지 않는다.** 앱 모델의 `users.uid`, `pots.id`, `logs.id`, `posts.postId`, `comments.commentId`는 문서 ID를 읽어 채운 값이다.
+
+**logs 저장 제한** (`firestore.rules`)
+- 앱은 학습 기록을 화분·유저 누적 시간과 같은 batch로만 만들 수 있다. 값 제한은 위 표시와 같고, 시간은 아래를 함께 본다 (글자 수는 UTF-16 단위)
+- 시작한 지 7일이 지난 기록은 저장할 수 없다. 오프라인으로 저장한 기록도 서버에 닿는 시각으로 판단한다 (#633)
+- 종료 시각(`startedAt` + `studyingTime`)은 서버 시각보다 5분 넘게 뒤일 수 없다
+- 이전에 저장한 세션과 시간이 겹치면 거부한다 (`users.lastStudyEndedAt` 기준, #453)
  
 ### activities
 ```
@@ -124,7 +141,10 @@ posts
     ├── createdAt: Timestamp
     ├── activityId: String
     ├── isShared: Boolean?
-    ├── studyLogs: List<StudyLog>?
+    ├── updatedAt: Timestamp?      ← 작성자가 글을 수정한 시각. 수정한 적이 없으면 없음. 값이 있으면 화면에 "(수정됨)" 표시
+    ├── reportCount: Int           ← 기각하지 않은 신고 수. 신고할 때 앱이 +1, 이후 트리거가 신고 문서를 세어 맞춤 (#635)
+    ├── isHidden: Boolean          ← 신고 누적 또는 운영진이 숨긴 글이면 true (#635)
+    ├── studyLogs: List<Map>?      ← 공유한 학습 기록의 사본 (아래)
     │
     └── comments
         └── {commentId}
@@ -132,13 +152,29 @@ posts
             │   ├── uid: String
             │   ├── nickname: String
             │   └── profileImg: String
-            ├── content: String
+            ├── content: String        ← 100자 이하
             ├── activityId: String
-            └── createdAt: Timestamp
+            ├── createdAt: Timestamp   ← 서버 시각
+            ├── reportCount: Int       ← 게시글과 같음
+            └── isHidden: Boolean      ← 게시글과 같음
 ```
+- 제목은 50자, 본문은 1,000자 이하다. 공유 글은 `content`에 추가 내용이 들어가고, 입력하지 않으면 비어 있다
+- `studyLogs`의 항목은 앱의 `StudyLogEmbedDto`다. `logs` 문서와 달리 시각이 `Timestamp`가 아니라 밀리초(`Long`)다
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `id` | String | 원본 학습 기록 ID |
+| `title` | String | 기록 제목 |
+| `contents` | List&lt;String&gt; | 학습 목표 |
+| `completedContents` | List&lt;Boolean&gt; | 목표별 완료 여부 |
+| `studyingTime` | Long | 학습 시간 (밀리초) |
+| `startedAt` | Long | 시작 시각 (epoch 밀리초) |
+| `createAt` | Long? | 저장 시각 (epoch 밀리초) |
+| `selected` | Boolean | 앱의 기록 선택 상태가 함께 저장된 값 |
+
 - `author`·`user`의 `nickname`·`profileImg`는 쓸 때의 `users` 값을 복사한 것이다. 프로필을 바꾸면 트리거(functions `syncProfileOnUserUpdate`)가 예전 글·댓글과 `studying/{uid}`의 사본을 지금 `users` 값으로 맞춘다 (#670). 글·댓글은 앱이 다시 불러올 때 바뀐 값이 보인다. 공부 화면의 공부 중 카드는 실시간 구독이라 다시 불러오지 않아도 바뀐다
 - 차단 목록(`users/{uid}/blocks`)의 `nickname`·`profileImg`는 차단 시점 값이라 바뀌지 않는다
-- 게시글·댓글에는 `reportCount: Int`(기각하지 않은 신고 수)와 `isHidden: Boolean`이 있다. 숨긴 글은 공개 문서의 내용이 비어 있고 원래 내용은 `moderation`에 있다 (#635)
+- 숨긴 글(`isHidden = true`)은 공개 문서의 내용이 비어 있고 원래 내용은 `moderation`에 있다 (#635)
 
 ### moderation
 ```
@@ -152,8 +188,41 @@ moderation
     └── hiddenComments
         └── {commentId}            ← 숨긴 댓글. 필드는 같고 original에는 content만 있다
 ```
-- 앱은 쓰지 못한다. 함수가 만들고 지우며, 운영진은 콘솔에서 `hiddenBy`만 바꾼다. 처리 방법과 운영 방법은 `docs/MODERATION.md` (#635)
+- 앱은 쓰지 못한다. 함수가 만들고 지우며, 운영진은 콘솔에서 `hiddenBy`만 바꾼다. 처리 방법과 운영 방법은 [MODERATION.md](MODERATION.md) (#635)
  
+### reports
+```
+reports
+└── {신고자 uid}_{대상 ID}          ← 같은 대상을 두 번 신고할 수 없음. 신고자가 탈퇴하면 자동 ID 문서로 옮김
+    ├── targetType: String         ← "post" | "comment"
+    ├── targetId: String           ← 게시글 또는 댓글 ID
+    ├── parentPostId: String?      ← 댓글 신고면 그 댓글이 달린 게시글 ID
+    ├── reporterId: String         ← 신고자 uid
+    ├── reason: String             ← "abuse"(욕설/비방) | "spam"(스팸/광고) | "inappropriate"(부적절한 콘텐츠) | "copyright"(저작권 등 권리 침해) | "other"(기타)
+    ├── detail: String?            ← 상세 내용, 200자 이하
+    ├── createdAt: Timestamp       ← 서버 시각
+    └── status: String             ← "pending"으로 생성. 운영진이 콘솔에서 기각하면 "dismissed"
+```
+- 앱은 본인이 쓴 신고만 읽고, 수정·삭제할 수 없다. 신고 문서 생성과 대상의 `reportCount` +1을 batch 하나로 보낸다
+
+### feedbacks
+```
+feedbacks
+└── {자동 ID}
+    ├── type: String               ← "bug"(버그 제보) | "improvement"(개선 사항 제안)
+    ├── reporterId: String
+    ├── category: String           ← bug: "ui_bug" | "feature_error" | "other"
+    │                                 improvement: "ui_improvement" | "new_feature" | "convenience" | "other"
+    ├── description: String        ← 1~1,000자
+    ├── reproductionSteps: String? ← 재현 경로, 1,000자 이하
+    ├── deviceModel: String?
+    ├── androidVersion: String?
+    ├── appVersion: String
+    ├── createdAt: Timestamp       ← 서버 시각
+    └── status: String             ← "pending"으로 생성
+```
+- 앱은 만들 수만 있고 읽지 못한다 (운영진이 콘솔에서 확인). `?` 필드는 값이 없으면 넣지 않는다
+
 ### studying
 ```
 studying
@@ -226,7 +295,42 @@ nicknames
 ```
 config
 └── app
-    ├── minVersionCode: Number     # 이보다 낮은 versionCode는 업데이트 안내 (#662)
-    └── message: String            # 업데이트 안내 문구 (선택)
+    ├── minVersionCode: Number
+    └── message: String?
 ```
-- 로그인 전에도 읽기 가능, 앱에서 쓰기 불가 (Firebase 콘솔에서만 수정). 운영 순서는 [FORCE_UPDATE.md](FORCE_UPDATE.md)
+- 최소 지원 버전 확인용이다 (#662). 필드 설명·앱 동작·값을 올리는 순서는 [FORCE_UPDATE.md](FORCE_UPDATE.md)
+
+### 색인
+
+원본은 `firestore.indexes.json`이다. 새 색인이 필요하면 이 파일에 추가하고 배포한다.
+
+**복합 색인 (7개)**
+
+| 컬렉션 | 필드 | 쓰는 곳 |
+|---|---|---|
+| `activities` | `type` ↑, `uid` ↑, `createAt` ↓ | 내 활동 목록 |
+| `logs` (컬렉션 그룹) | `uid` ↑, `rewardStatus` ↑, `rewardSeen` ↑ | 홈의 쌓인 학습 보상 |
+| `posts` | `isShared` ↑, `createdAt` ↓ | 글 목록 (공유글만) |
+| `posts` | `tag.id` ↑, `createdAt` ↓ | 글 목록 (태그) |
+| `posts` | `isShared` ↑, `tag.id` ↑, `createdAt` ↓ | 글 목록 (공유글만 + 태그) |
+| `studying` | `tag` ↑, `studyingTime` ↓ | 함께 공부하는 사용자 목록 |
+| `studying` | `tag` ↑, `updatedAt` ↑ | 함께 공부하는 전체 인원 수 |
+
+**컬렉션 그룹 단일 필드 색인 (3개)**
+
+| 컬렉션 그룹 | 필드 | 쓰는 곳 |
+|---|---|---|
+| `logs` | `rewardStatus` | 지급되지 않은 보상 다시 처리 (`retryPendingStudyRewards`) |
+| `comments` | `user.uid` | 내 댓글 찾기 (`deleteAccount`, `syncProfileOnUserUpdate`) |
+| `blocks` | `blockedUid` | 남의 차단 목록에서 탈퇴한 사용자 찾기 (`deleteAccount`) |
+
+### 회원 탈퇴 시 남는 데이터
+
+탈퇴하면 본인 데이터는 지우고, 아래 문서만 작성자를 알 수 없게 바꿔 남긴다. 삭제 순서는 [SYSTEM_FLOW.md](SYSTEM_FLOW.md#회원-탈퇴).
+
+| 문서 | 남기는 값 |
+|---|---|
+| 남의 글에 쓴 댓글 | `content` = `"- 삭제된 댓글입니다. -"`, `user` = `{uid: "", nickname: "(알 수 없음)", profileImg: ""}` |
+| 그 댓글이 숨겨져 있을 때의 `moderation` 보관 문서 | `original.content`도 같은 문구, `authorId` = `""` |
+| 내가 한 신고 (`reports`) | 자동 ID 문서로 옮기고 `reporterId` = `""` |
+| 내가 보낸 제보 (`feedbacks`) | `reporterId` = `""`, `deviceModel`·`androidVersion` 삭제 |
