@@ -14,16 +14,22 @@ import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.usecase.pot.ObserveSelectablePotTypesUseCase
 import com.a32b.plant.domain.util.PotNameRule
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 internal const val POT_CREATED_MESSAGE = "화분을 만들었어요."
+
+sealed class NewBornTreeEvent {
+    data class ShowToast(val message: String) : NewBornTreeEvent()
+}
 
 @HiltViewModel
 class NewBornTreeViewModel @Inject constructor(
@@ -40,8 +46,9 @@ class NewBornTreeViewModel @Inject constructor(
     private val _isUploading = MutableStateFlow(false)
     val isUploading = _isUploading.asStateFlow()
 
-    private val _errorMessage = MutableStateFlow<String>("")
-    val errorMessage = _errorMessage.asStateFlow()
+    // 실패 안내는 같은 문구가 이어져도 매번 한 번씩만 보여야 해서 StateFlow가 아닌 Channel로 보낸다 (#1005)
+    private val _event = Channel<NewBornTreeEvent>(Channel.BUFFERED)
+    val event = _event.receiveAsFlow()
 
     //3. 화분 종류 (#889): 기본 + 산 종류 중에서 고른다
     val selectablePotTypes: StateFlow<List<PotType>> = observeSelectablePotTypesUseCase()
@@ -76,7 +83,7 @@ class NewBornTreeViewModel @Inject constructor(
         // 저장 중 연타 무시 (#672). 화면 버튼의 enabled는 화면이 다시 그려져야 반영되므로 ViewModel에서도 막는다
         if (_isUploading.value) return
         if(currentUid.isEmpty()){
-            _errorMessage.value = "사용자 정보가 없어요. 다시 로그인해주세요."
+            sendToast("사용자 정보가 없어요. 다시 로그인해주세요.")
             return
         }
         _isUploading.value = true
@@ -90,8 +97,12 @@ class NewBornTreeViewModel @Inject constructor(
             }
                 .onFailure { exception ->
                     val msg = exception.message ?: "화분 생성에 실패했어요. 다시 시도해주세요"
-                    _errorMessage.emit(msg)
+                    sendToast(msg)
                 }
         }
+    }
+
+    private fun sendToast(message: String) {
+        viewModelScope.launch { _event.send(NewBornTreeEvent.ShowToast(message)) }
     }
 }
