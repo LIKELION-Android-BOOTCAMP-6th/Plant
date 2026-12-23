@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
 plugins {
@@ -98,13 +99,19 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    kotlinOptions {
-        jvmTarget = "11"
-    }
     buildFeatures {
         compose = true
         // 스플래시의 최소 지원 버전 확인에서 BuildConfig.VERSION_CODE를 읽는다 (#662)
         buildConfig = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_11
+        // 생성자 프로퍼티의 어노테이션(@ApplicationContext 등)을 파라미터와 프로퍼티(없으면 필드)에 함께 붙인다 (#654)
+        // 앞으로 Kotlin 기본값이 될 동작을 미리 켜서, 대상이 바뀐다는 컴파일 경고를 없앤다
+        freeCompilerArgs.add("-Xannotation-default-target=param-property")
     }
 }
 
