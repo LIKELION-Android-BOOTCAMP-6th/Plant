@@ -39,7 +39,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -479,7 +479,7 @@ private fun MaterialPurchaseDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit
 ) {
-    var quantity by remember { mutableIntStateOf(1) }
+    var quantity by rememberSaveable { mutableIntStateOf(1) }
     val maxQuantity = dialog.maxQuantity
 
     // 열린 사이 골드·보유 수가 바뀌어 최대 수량이 줄면 고른 수량도 줄인다

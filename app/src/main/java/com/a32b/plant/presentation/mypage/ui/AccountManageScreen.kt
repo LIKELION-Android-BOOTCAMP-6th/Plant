@@ -13,10 +13,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -38,6 +36,7 @@ import com.a32b.plant.presentation.core.component.LoadingDialog
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.mypage.viewmodel.DeleteAccountEvent
 import com.a32b.plant.presentation.mypage.viewmodel.DeleteAccountViewModel
+import com.a32b.plant.presentation.mypage.viewmodel.DeleteConfirmStep
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 import com.a32b.plant.presentation.theme.deleteAccountButtonContentDark
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -56,9 +55,6 @@ fun AccountManageScreen(
     val coroutineScope = rememberCoroutineScope()
     val webClientId = stringResource(R.string.default_web_client_id)
     val credentialManager = remember { CredentialManager.create(context) }
-
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var isDeleteSecondConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         deleteViewModel.events.collect { event ->
@@ -119,24 +115,14 @@ fun AccountManageScreen(
         }
     }
 
-    if (showDeleteDialog) {
+    deleteUiState.confirmStep?.let { step ->
+        val isDeleteSecondConfirm = step == DeleteConfirmStep.SECOND
         ConfirmDialog(
             text = if (isDeleteSecondConfirm) "정말로 탈퇴하시겠습니까?" else "탈퇴 하시겠습니까?",
             semiText = if (isDeleteSecondConfirm) "탈퇴 시 모든 학습 기록이 삭제되며 복구할 수 없습니다."
             else "계정을 삭제하시려면 '예'를 눌러주세요.",
-            onDismiss = {
-                showDeleteDialog = false
-                isDeleteSecondConfirm = false
-            },
-            onConfirm = {
-                if (isDeleteSecondConfirm) {
-                    showDeleteDialog = false
-                    isDeleteSecondConfirm = false
-                    deleteViewModel.requestDeleteAccount()
-                } else {
-                    isDeleteSecondConfirm = true
-                }
-            },
+            onDismiss = deleteViewModel::dismissDeleteConfirm,
+            onConfirm = deleteViewModel::onDeleteConfirmClick,
             // 2차 확인에서만 빨간 "탈퇴" 버튼으로 강조 (#647). 1차는 안내 문구("'예'를 눌러주세요")와 맞춰 일반 "예" 유지
             confirmBtnText = if (isDeleteSecondConfirm) "탈퇴" else stringResource(R.string.common_yes),
             isDestructive = isDeleteSecondConfirm
@@ -176,10 +162,7 @@ fun AccountManageScreen(
                 } else {
                     MaterialTheme.colorScheme.error
                 },
-                onClick = {
-                    isDeleteSecondConfirm = false
-                    showDeleteDialog = true
-                }
+                onClick = deleteViewModel::openDeleteConfirm
             )
         }
     }

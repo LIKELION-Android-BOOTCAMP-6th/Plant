@@ -27,6 +27,7 @@ import com.a32b.plant.presentation.community.ui.CommunityActivityScreen
 import com.a32b.plant.presentation.community.ui.CommunityDetailScreen
 import com.a32b.plant.presentation.community.ui.CommunityListScreen
 import com.a32b.plant.presentation.community.ui.CommunityPostScreen
+import com.a32b.plant.presentation.core.component.WidthLimitedScreen
 import com.a32b.plant.presentation.feedback.ui.BugReportScreen
 import com.a32b.plant.presentation.feedback.ui.ImprovementSuggestionScreen
 import com.a32b.plant.presentation.home.ui.HomeScreen
@@ -65,44 +66,50 @@ fun PlantAppNavigation(navController: NavHostController, viewModel: SplashViewMo
             shouldDiscardBackStack = viewModel::onNavHostStarting
         ) {
 
-            composable<Routes.HomeMain> {
+            widthLimitedComposable<Routes.HomeMain> {
                 HomeScreen(
                     navController,
                     isSplashFinished = splashUiState.isFirstScreenReady && splashUiState.isSplashExitFinished
                 )
             }
-            composable<Routes.Mypage> { MyPageScreen(navController) }
-            composable<Routes.FeedbackMenu> { FeedbackMenuScreen(navController) }
-            composable<Routes.TermsAndPolicies> { TermsAndPoliciesScreen(navController) }
-            composable<Routes.AccountManage> { AccountManageScreen(navController) }
-            composable<Routes.OpenSourceLicense> { OpenSourceLicenseScreen(navController) }
-            composable<Routes.BlockedUsers> { BlockedUsersScreen(navController) }
+            widthLimitedComposable<Routes.Mypage> { MyPageScreen(navController) }
+            widthLimitedComposable<Routes.FeedbackMenu> { FeedbackMenuScreen(navController) }
+            widthLimitedComposable<Routes.TermsAndPolicies> { TermsAndPoliciesScreen(navController) }
+            widthLimitedComposable<Routes.AccountManage> { AccountManageScreen(navController) }
+            widthLimitedComposable<Routes.OpenSourceLicense> { OpenSourceLicenseScreen(navController) }
+            widthLimitedComposable<Routes.BlockedUsers> { BlockedUsersScreen(navController) }
 
-            composable<Routes.CommunityList> {
+            widthLimitedComposable<Routes.CommunityList> {
                 CommunityListScreen(navController)
             }
 
-            composable<Routes.CommunityPost> { CommunityPostScreen(navController) }
+            widthLimitedComposable<Routes.CommunityPost> { CommunityPostScreen(navController) }
 
-            composable<Routes.CommunityDetail> {
+            widthLimitedComposable<Routes.CommunityDetail> {
                 CommunityDetailScreen(navController)
             }
 
-            composable<Routes.Studying> { StudyingScreen(navController) }
-            composable<Routes.StudyResult> { StudyResultScreen(navController) }
+            widthLimitedComposable<Routes.Studying> { StudyingScreen(navController) }
+            widthLimitedComposable<Routes.StudyResult> { StudyResultScreen(navController) }
+            // 배경색이 화면 전체를 채워야 해서 폭 제한은 화면 안의 카드에만 둔다 (#613)
             composable<Routes.SignIn> { SignInScreen(navController) }
-            composable<Routes.NewBornTree> { NewBornTreeScreen(navController) }
-            composable<Routes.StudyPlanDetail> { StudyPlanDetailScreen(navController = navController) }
-            composable<Routes.GoalPresets> { GoalPresetsScreen(navController) }
+            widthLimitedComposable<Routes.NewBornTree> { NewBornTreeScreen(navController) }
+            widthLimitedComposable<Routes.StudyPlanDetail> { StudyPlanDetailScreen(navController = navController) }
+            widthLimitedComposable<Routes.GoalPresets> { GoalPresetsScreen(navController) }
 
-            composable<Routes.PotList> { PotListScreen(navController = navController) }
-            composable<Routes.Report> { ReportScreen(navController) }
-            composable<Routes.CommunityActivity> { CommunityActivityScreen(navController) }
-            composable<Routes.BugReport> { BugReportScreen(navController) }
-            composable<Routes.ImprovementSuggestion> { ImprovementSuggestionScreen(navController) }
-            composable<Routes.Shop> { ShopScreen(navController) }
+            widthLimitedComposable<Routes.PotList> { PotListScreen(navController = navController) }
+            widthLimitedComposable<Routes.Report> { ReportScreen(navController) }
+            widthLimitedComposable<Routes.CommunityActivity> { CommunityActivityScreen(navController) }
+            widthLimitedComposable<Routes.BugReport> { BugReportScreen(navController) }
+            widthLimitedComposable<Routes.ImprovementSuggestion> { ImprovementSuggestionScreen(navController) }
+            widthLimitedComposable<Routes.Shop> { ShopScreen(navController) }
         }
     }
+}
+
+/** 넓은 화면에서 내용 폭을 제한하는 화면 (#613). 새 화면은 배경을 화면 전체에 칠해야 하는 경우가 아니면 이 함수로 등록한다 */
+private inline fun <reified T : Routes> NavGraphBuilder.widthLimitedComposable(noinline content: @Composable () -> Unit) {
+    composable<T> { WidthLimitedScreen(content) }
 }
 
 /**

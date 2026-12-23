@@ -49,6 +49,7 @@ import com.a32b.plant.presentation.auth.viewmodel.SignInViewModel
 import com.a32b.plant.presentation.auth.viewmodel.SignUpConsent
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.SCREEN_MAX_WIDTH
 import com.a32b.plant.presentation.core.component.announceLoading
 import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
@@ -394,6 +395,7 @@ private fun SignInCard(
 ) {
     Surface(
         modifier = Modifier
+            .widthIn(max = SCREEN_MAX_WIDTH) // 태블릿 등 넓은 화면에서 카드가 과하게 늘어나지 않게 (#613)
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         shape = RoundedCornerShape(24.dp),
