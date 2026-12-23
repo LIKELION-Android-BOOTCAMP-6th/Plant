@@ -2,7 +2,7 @@
 
 > **최초 작성일**: 2026-09-09
 >
-> Firestore 컬렉션·필드 설명의 원본이다. 다른 문서에는 필드를 다시 적지 않고 이 문서를 링크한다.
+> Firestore 컬렉션·필드 설명의 원본이다. PRD·SYSTEM_FLOW·USER_FLOW에는 필드 목록을 다시 적지 않고 이 문서를 링크한다. [POT_TYPES.md](POT_TYPES.md)·[MODERATION.md](MODERATION.md)·[FORCE_UPDATE.md](FORCE_UPDATE.md)에는 그 기능의 필드 설명이 있으므로 필드를 바꾸면 함께 고친다.
 > 접근 권한은 `firestore.rules`, 함수가 쓰는 시점은 [SYSTEM_FLOW.md](SYSTEM_FLOW.md#2-7-cloud-functions-목록)를 본다.
 
 ### users
@@ -10,14 +10,14 @@
 users
 └── {uid}
     ├── nickname: String
-    ├── profileImg: String               ← 고른 프로필 이미지. 기본 화분은 레벨 "0"~"6" (숫자 문자열), 다른 종류는 "<종류 id>:<0~6>" (예: "cactus1:3", #889). 가입 시 ""(선택 전)로만 생성. 바꿀 때만 규칙 검사: 기본은 unlockedProfileLevel(없으면 0) 이하 (#602), 다른 종류는 ownedPotTypes에 있고 unlockedProfileLevels[id](없으면 0) 이하. 예전 형식 "lv.N"은 화면에서 읽기만 함. 게시글·댓글·공부 중 표시·차단 목록에 복사된 값은 해금 레벨을 검사하지 않음 (공부 중 표시는 문자열인지만, 차단 목록은 20자 이하, 게시글·댓글은 검사 없음). 형식은 POT_TYPES.md
+    ├── profileImg: String               ← 고른 프로필 이미지. 기본 화분은 레벨 "0"~"6" (숫자 문자열), 다른 종류는 "<종류 id>:<0~6>" (예: "cactus1:3", #889). 가입 시 ""(선택 전)로만 생성. 바꿀 때만 규칙 검사: 기본은 unlockedProfileLevel(없으면 0) 이하 (#602), 다른 종류는 ownedPotTypes에 있고 unlockedProfileLevels[id](없으면 0) 이하. 예전 형식 "lv.N"은 화면에서 읽기만 함. 게시글·댓글·공부 중 표시·차단 목록에 복사된 값은 해금 레벨을 따로 검사하지 않음. 게시글·댓글을 만들 때와 공부 중 표시를 쓸 때는 내 users 문서의 값과 같아야 하고 (#624), 차단 목록은 20자 이하 문자열인지만 검사. 형식은 POT_TYPES.md
     ├── unlockedProfileLevel: Int       ← 기본 화분의 프로필 이미지 해금 최고 레벨 0~6. 가입 시 0, 필드가 없으면 0으로 읽음 (#475). 기본 화분 레벨업 시 트리거(functions unlockProfileLevelOnPotLevelUp)가 min(max(기존 값, 새 레벨), 6)으로 갱신, 내려가지 않음 (#598). 앱은 수정 불가 (#532)
     ├── unlockedProfileLevels: Map<String, Int>?  ← 기본 외 종류의 프로필 해금 최고 레벨 0~6 (키: 종류 id, 없는 키는 0). 그 종류 화분이 레벨업하면 같은 트리거가 같은 계산으로 갱신. 가입 시 null (배포된 1.0.2 이하 앱으로 가입했으면 필드 없음), 앱은 수정 불가 (#889)
     ├── ownedPotTypes: List<String>?     ← 산 화분 종류 id (기본 종류 "default"는 넣지 않음, 없으면 빈 목록). 상점 구매 함수(#890)만 씀. 가입 시 null (배포된 1.0.2 이하 앱으로 가입했으면 필드 없음), 앱은 수정 불가 (#889)
     ├── lastSelectedPotId: String
     ├── isFirstLogin: Boolean?           ← 가입 시 true, 첫 로그인 완료(닉네임 설정 + 필수 동의)에서 false. true → false로만 바꿀 수 있음 (#661)
     ├── consentedAt: Timestamp?          ← 필수 항목(만 14세 이상·이용약관·개인정보처리방침) 동의 시각, 서버 시각. isFirstLogin을 false로 바꾸는 쓰기에서 한 번만 생기고 이후 바꿀 수 없음. 앱은 읽지 않음 (#661)
-    ├── activeSessionToken: String?      ← 마지막으로 로그인한 기기의 세션 토큰. 이 기기의 토큰과 달라지면 다른 기기에서 로그인한 것으로 보고 로그아웃. 로그아웃하면 null
+    ├── activeSessionToken: String?      ← 마지막으로 로그인한 기기의 세션 토큰. 이 기기의 토큰이 아닌 다른 토큰으로 바뀌면 다른 기기에서 로그인한 것으로 보고 로그아웃. 로그아웃하면 null로 바꾸며, null은 다른 기기 로그인으로 보지 않음
     ├── totalStudyTime: Long             ← 학습 기록 저장 batch에서만 증가 (#453), 기록 삭제·화분 삭제 batch에서만 감소 (#455)
     ├── lastStudyEndedAt: Timestamp?     ← 마지막 저장 세션의 startedAt + 학습 시간 (세션 겹침 검증, #453)
     ├── lastStudyPotId: String?          ← 마지막 저장 세션의 화분 ID (#453)
@@ -34,7 +34,7 @@ users
     │   ├── count: Int                   ← 이번 달 출석 수 (0~28, 달이 바뀐 뒤 첫 출석에서 1로 다시 시작)
     │   ├── lastCheckedDate: String?     ← 마지막 출석일, 서버 시각 기준 KST "yyyy-MM-dd". "오늘 출석했나"·"같은 달인가"는 이 값으로 판단 (#531)
     │   └── lastCheckedAt: Timestamp?    ← 마지막 출석 시각 (기록용, 판단에는 쓰지 않음)
-    ├── item                             ← 증가는 서버(보상·출석·박스·상점 함수)만, heart~nutrient(성장 아이템) 감소는 화분 레벨업 batch에서만 (#456). 앱은 가입 시 0으로 생성, box는 수정 불가 (#532). 지급은 종류별 9,999개까지, 넘는 양은 버림. 이미 넘은 값은 줄이지 않음 (#886)
+    ├── item                             ← 증가는 서버(보상·출석·박스·상점 함수)만, heart~nutrient(성장 아이템) 감소는 화분 레벨업 batch에서만 (#456). 앱은 가입 시 0으로 생성, box는 수정 불가 (#532). 종류별 9,999개까지. 학습 보상·출석·박스는 넘는 양을 버리고, 상점은 넘는 구매를 거절함. 이미 넘은 값은 줄이지 않음 (#886)
     │   ├── heart: Int
     │   ├── sun: Int
     │   ├── water: Int
@@ -86,16 +86,16 @@ users
                     ├── contents: List<String>          ← 학습 목표. 최대 10개, 각 100자 이하
                     ├── completedContents: List<Boolean> ← 목표별 완료 여부. contents와 개수가 같음
                     ├── studyingTime: Long    ← 밀리초. 1 이상, 24시간 이하
-                    ├── startedAt: Timestamp  ← 학습 시작 시각
-                    ├── createAt: Timestamp   ← 저장 시각 (createdAt이 아님)
+                    ├── startedAt: Timestamp  ← 학습 시작 시각 (기기 시각)
+                    ├── createAt: Timestamp   ← 저장 시각 (기기 시각. 필드 이름이 createdAt이 아님)
                     ├── rewardStatus: String  ← "pending" | "granted" | "none" — 앱은 "pending"으로만 생성 (#453)
-                    ├── reward                ← 보상 트리거(functions grantStudyReward)만 씀
+                    ├── reward                ← 보상 트리거(functions grantStudyReward)만 씀. 보상이 지급된 기록(rewardStatus "granted")에만 있음
                     │   ├── items: List<String>   ← users.item 필드 키
                     │   └── box: Int
                     └── rewardSeen: Boolean   ← 앱이 기록에서 바꿀 수 있는 유일한 필드 (보상을 보여줬으면 true)
 ```
 
-**문서 ID는 필드로 저장하지 않는다.** 앱 모델의 `users.uid`, `pots.id`, `logs.id`, `posts.postId`, `comments.commentId`는 문서 ID를 읽어 채운 값이다.
+**앱 모델에서 `@DocumentId`가 붙은 값(`users.uid`, `pots.id`, `posts.postId` 등)은 필드로 저장하지 않는다.** 문서 ID를 읽어 채운 값이다. `blocks.blockedUid`는 문서 ID와 같은 값을 따로 저장하는 필드다.
 
 **logs 저장 제한** (`firestore.rules`)
 - 앱은 학습 기록을 화분·유저 누적 시간과 같은 batch로만 만들 수 있다. 값 제한은 위 표시와 같고, 시간은 아래를 함께 본다 (글자 수는 UTF-16 단위)
@@ -141,7 +141,7 @@ posts
     ├── createdAt: Timestamp
     ├── activityId: String
     ├── isShared: Boolean?
-    ├── updatedAt: Timestamp?      ← 작성자가 글을 수정한 시각. 수정한 적이 없으면 없음. 값이 있으면 화면에 "(수정됨)" 표시
+    ├── updatedAt: Timestamp?      ← 작성자가 글을 수정한 시각 (기기 시각). 수정한 적이 없으면 없음. 값이 있으면 화면에 "(수정됨)" 표시
     ├── reportCount: Int           ← 기각하지 않은 신고 수. 신고할 때 앱이 +1, 이후 트리거가 신고 문서를 세어 맞춤 (#635)
     ├── isHidden: Boolean          ← 신고 누적 또는 운영진이 숨긴 글이면 true (#635)
     ├── studyLogs: List<Map>?      ← 공유한 학습 기록의 사본 (아래)
@@ -201,7 +201,7 @@ reports
     ├── reason: String             ← "abuse"(욕설/비방) | "spam"(스팸/광고) | "inappropriate"(부적절한 콘텐츠) | "copyright"(저작권 등 권리 침해) | "other"(기타)
     ├── detail: String?            ← 상세 내용, 200자 이하
     ├── createdAt: Timestamp       ← 서버 시각
-    └── status: String             ← "pending"으로 생성. 운영진이 콘솔에서 기각하면 "dismissed"
+    └── status: String             ← "pending"으로 생성. 운영진이 콘솔에서 기각하거나, 운영진이 글·댓글의 숨김을 풀면 함수가 남은 신고를 "dismissed"로 바꿈
 ```
 - 앱은 본인이 쓴 신고만 읽고, 수정·삭제할 수 없다. 신고 문서 생성과 대상의 `reportCount` +1을 batch 하나로 보낸다
 

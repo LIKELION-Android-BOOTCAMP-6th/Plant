@@ -72,7 +72,7 @@ RemoteDataSource
   │
   ▼
 Repository Impl
-  │ Flow<List<DTO>> → Flow<List<DomainModel>>  (Mapper 적용)
+  │ Flow<List<DTO>> → Flow<Result<List<DomainModel>>>  (Mapper 적용. 공부 중 사용자·학습 보상은 Result로 감싸지 않음)
   │
   ▼
 ViewModel
@@ -86,7 +86,7 @@ UI (자동 리컴포지션)
 
 | 데이터 | 구독 메서드 | 사용 화면 |
 |--------|-----------|----------|
-| 화분 목록 | `PotRepository.getPots()` | 홈, 내 화분, 화분 상세, 자주 쓰는 목표, 게시글 작성(공부 기록 불러오기) |
+| 화분 목록 | `PotRepository.getPots()` | 홈, 내 화분, 자주 쓰는 목표, 게시글 작성(공부 기록 불러오기) |
 | 학습 기록 | `StudyLogRepository.getStudyLogs()` | 화분 상세, 게시글 작성(공부 기록 불러오기) |
 | 함께 공부하는 사용자 | `StudyingRepository.observeStudyingUser()` | 학습 |
 | 방금 저장한 학습의 보상 | `StudyingRepository.observeStudyReward()` | 학습 결과 |
@@ -104,7 +104,7 @@ UI (자동 리컴포지션)
 | 방식 | 하는 일 | 오프라인 |
 |------|---------|----------|
 | 앱의 batch + 보안 규칙 | 학습 기록 저장·삭제, 화분 완료·다시 키우기·삭제·레벨업 | 기기에 먼저 반영되고 연결되면 서버로 전송 |
-| 앱의 단일 쓰기 + 보안 규칙 | 화분 만들기·이름 변경, 자주 쓰는 목표, 대표 화분, 차단 | 위와 같음 |
+| 앱의 단일 쓰기 + 보안 규칙 | 화분 만들기·이름 변경, 자주 쓰는 목표, 대표 화분, 차단, 제보·제안 | 위와 같음 |
 | Firestore 트리거 | 학습 보상, 프로필 이미지 해금, 댓글 수, 신고 누적 숨김, 사본·하위 데이터 정리 | 쓰기가 서버에 도착하면 실행 |
 | Callable 함수 | 출석, 보너스박스 개봉, 상점 구매, 매일 골드, 회원 탈퇴 | 사용 불가 (안내) |
 | 앱의 트랜잭션 | 첫 로그인 완료, 프로필 변경, 좋아요·북마크, 댓글 삭제 | 사용 불가 |
@@ -147,6 +147,7 @@ UI (자동 리컴포지션)
        ▼
 2. 자동 로그인 확인 (CheckAutoLoginUseCase)
   ├─ NotLoggedIn (로그인 정보 없음 / 유저 문서 없음 / 첫 로그인 미완료) → 로그인 화면
+  ├─ 유저 정보 조회 실패 → 로그인 화면
   ├─ SessionExpired → 로그인 화면 + 만료 안내
   └─ LoggedIn → startUserSession(user) → 홈
        │
@@ -162,7 +163,7 @@ UI (자동 리컴포지션)
 
 #### 중복 로그인 감지
 
-한 계정은 한 기기에서만 쓴다. 로그인하거나 온라인에서 자동 로그인할 때마다 새 토큰을 `users.activeSessionToken`에 쓰고, 유저 문서 구독이 이 기기의 토큰과 다른 값을 받으면 `DUPLICATE_LOGIN`으로 세션을 만료시킨다. 토큰 저장에 실패하면 로그인은 허용하고 그 세션의 감지만 끈다.
+한 계정은 한 기기에서만 쓴다. 로그인하거나 온라인에서 자동 로그인할 때마다 새 토큰을 `users.activeSessionToken`에 쓰고, 유저 문서 구독이 이 기기의 토큰이 아닌 다른 토큰을 받으면(null 제외) `DUPLICATE_LOGIN`으로 세션을 만료시킨다. 토큰 저장에 실패하면 로그인은 허용하고 그 세션의 감지만 끈다.
 
 #### 회원 탈퇴
 
@@ -224,24 +225,25 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
   │
   ├─ 일시정지 → 바로 로컬 백업, 10초 뒤 studying/{uid} 삭제 (화면이 안 보이면 바로)
   │
-  └─ [학습 종료] → 목표 확인 창 → [종료] → FinishStudyingUseCase
+  └─ [학습 종료] → 목표 확인 창 → [종료]
        │
-       ├─ studying/{uid} 삭제 요청
-       └─ batch 하나 (#453)
+       ├─ StudySessionController.finish(): 타이머 정리, 종료 상태로 로컬 백업, studying/{uid} 삭제 요청
+       └─ FinishStudyingUseCase: batch 하나 (#453)
             ├─ logs/{sessionId} 생성 (rewardStatus = "pending")
             ├─ pots: 누적 학습 시간, 최근 학습 시각, 마지막 세션 ID
             └─ users: 총 학습 시간, 마지막 세션의 종료 시각·화분 ID·세션 ID
                  │
                  ├─ 저장됨 → 로컬 백업 삭제 → 결과 화면
                  ├─ 오프라인 등으로 미확인 → 로컬 백업 유지 → 결과 화면
-                 └─ 규칙이 거부 → 안내
+                 ├─ 저장할 수 없는 기록 (규칙 거부 등) → 로컬 백업 삭제 → 안내
+                 └─ 그 밖의 실패 → 로컬 백업 유지 → 안내 (홈 복구 창에서 다시 저장)
 
 서버: logs 생성 → grantStudyReward 트리거 → 보상 지급 (2-6)
 ```
 
 - **세션 ID가 기록의 문서 ID다.** 같은 세션을 여러 번 보내도 기록은 하나만 생긴다
 - **`StudySessionController`** (싱글톤)가 세션 상태를 들고 있고, 학습 화면·알림 버튼·타이머 서비스가 모두 이것을 부른다. 화면을 벗어나도 세션이 이어진다 (#883)
-- **`StudyingTimerService`** 는 타이머가 도는 동안만 떠 있는 포그라운드 서비스다 (타입 `specialUse`). 알림에서 일시정지·재생할 수 있고, 일시정지하면 서비스는 멈추고 재생 버튼이 있는 알림만 남는다. 이 알림은 30분 뒤 사라진다
+- **`StudyingTimerService`** 는 타이머가 도는 동안만 떠 있는 포그라운드 서비스다 (타입 `specialUse`). 알림에서 일시정지·재생할 수 있고, 일시정지하면 서비스는 멈추고 재생 버튼이 있는 알림만 남는다. 이 알림은 30분 뒤 사라진다. 24시간에 도달해 멈추면 재생 버튼이 없는 도달 안내 알림을 띄운다
 - 로컬 백업은 화면이 가려질 때와 학습 목표를 바꿀 때도 저장한다. 앱이 꺼졌다가 다시 켜지면 홈의 복구 창이 이 백업으로 저장하거나 폐기한다. 시작한 지 7일이 지난 세션은 저장할 수 없다 (#633)
 - 앱이 강제 종료돼 남은 `studying` 문서는 예약 함수 `cleanUpStaleStudying`이 지운다
 
@@ -254,14 +256,14 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
 | 게시글 삭제 | batch: 댓글 + 게시글, 이어서 작성자 본인의 활동 기록 | `onPostDeleted`: 다른 사용자의 활동 기록과 숨김 보관 문서 삭제 (#980) |
 | 댓글 작성 | batch: `comments` + `activities`(댓글) | 댓글 수를 세어 `commentCount`에 저장 (#528) |
 | 댓글 수정 | batch: `comments` + 활동 기록의 댓글 내용 | - |
-| 댓글 삭제 | 트랜잭션: 댓글 (+ 본인 댓글이면 활동 기록) | 댓글 수 다시 세기, 숨김 보관 문서 삭제 |
+| 댓글 삭제 | 트랜잭션: 댓글 + 활동 기록 (본인 댓글만 삭제 가능) | 댓글 수 다시 세기, 숨김 보관 문서 삭제 |
 | 좋아요·북마크 | 트랜잭션: 목록과 개수, 이어서 활동 기록 생성·삭제 | - |
 | 신고 | batch: `reports` + 대상의 `reportCount` +1 | `onReportWritten`: 신고 수를 다시 세고 5건 이상이면 숨김 (#635) |
 | 차단·해제 | `users/{uid}/blocks/{blockedUid}` 생성·삭제 | - |
 
 - **글 목록**: 최신순 커서 페이지네이션. 태그와 "공유글만 보기"는 서버 쿼리로 거른다
 - **검색**: 지금 고른 태그·공유 조건에 맞는 글을 서버에서 모두 받은 뒤, 앱에서 제목·본문에 검색어가 들어 있는 글만 남긴다 (영문 대소문자 무시)
-- **숨김**: 숨긴 글의 원래 내용은 작성자만 읽을 수 있는 `moderation`으로 옮기고 공개 문서는 비운다. 신고를 기각해 5건 미만이 되면 되돌린다. 운영진이 콘솔에서 직접 숨길 수도 있다. 운영 방법은 [MODERATION.md](MODERATION.md)
+- **숨김**: 숨긴 글의 원래 내용은 작성자만 읽을 수 있는 `moderation`으로 옮기고 공개 문서는 비운다. 신고로 숨긴 글은 신고를 기각해 5건 미만이 되면 되돌린다. 운영진이 콘솔에서 직접 숨길 수도 있으며, 이때는 직접 풀 때까지 숨김을 유지한다. 운영 방법은 [MODERATION.md](MODERATION.md)
 - **차단**: 데이터는 그대로 두고 내 화면에서만 차단한 사용자의 글·댓글을 뺀다 (#660). 차단 목록을 받지 못하면 글 대신 다시 시도 안내를 보여 준다 (#873)
 - **욕설 검사**: 게시글을 올리거나 수정할 때 앱이 검사해 막는다 (#891)
 - **프로필 변경**: 예전 글·댓글과 공부 중 표시에 복사된 닉네임·이미지는 `syncProfileOnUserUpdate`가 새 값으로 맞춘다 (#670)
@@ -273,7 +275,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
 학습 저장 → pots.potTotalStudyingTime 증가
   │
   ▼
-홈: 다음 레벨의 필요 시간과 재료를 채웠는지 확인 (CheckLevelUpConditionUseCase)
+홈: 다음 레벨의 필요 학습 시간을 채웠는지 확인 (CheckLevelUpConditionUseCase). 재료는 레벨업 창에서 확인
   │
   ▼
 [레벨업] → LevelUpDialog (필요 재료·학습 시간, 보유량)
@@ -368,7 +370,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
 | `syncCommentCountOnCreate` | 댓글 생성 | 댓글 수 다시 세기 |
 | `syncCommentCountOnDelete` | 댓글 삭제 | 댓글 수 다시 세기 |
 | `onPostDeleted` | 게시글 삭제 | 그 글의 활동 기록과 숨김 보관 문서 삭제 |
-| `onReportWritten` | 신고 생성·수정·삭제 | 신고 수 다시 세기, 5건 이상이면 숨김·미만이면 되돌림 |
+| `onReportWritten` | 신고 생성·수정·삭제 | 신고 수 다시 세기, 5건 이상이면 숨김, 신고로 숨긴 글이 5건 미만이 되면 되돌림 |
 | `onPostHiddenChanged` | 게시글 수정 (`isHidden`이 바뀌었을 때) | 원래 내용 옮기기 또는 되돌리기 |
 | `onCommentHiddenChanged` | 댓글 수정 (`isHidden`이 바뀌었을 때) | 원래 내용 옮기기 또는 되돌리기 |
 | `cleanUpModerationOnCommentDelete` | 댓글 삭제 | 그 댓글의 숨김 보관 문서 삭제 |
@@ -481,6 +483,7 @@ UI
 
 MainActivity는 학습 타이머 정리 → `signOutUseCase()` → 로그인 화면 이동 → 안내 창 순서로 처리한다. 이미 로그인 화면이면 무시한다.
 
+- 앱 프로세스가 종료됐다가 돌아와 이전 화면을 복원해야 하는데 자동 로그인이 되지 않으면, 이 경로가 아니라 `SplashViewModel`이 만료 안내를 띄우고 로그인 화면에서 시작한다 (#626)
 - `Channel`을 써서 화면이 없는 동안 생긴 이벤트도 다음 수집 때 한 번 전달된다
 - 앱 화면만 종료된 상태에서 감지한 만료는 `UserRepository`가 사유를 남겨 두고, 다음 자동 로그인이 `SessionExpired`로 이어받는다 (#509)
 - `SessionExpiredEvent`(Data) 하나가 `SessionExpiredNotifier`와 `SessionExpiredObserver`(Domain) 두 인터페이스를 구현하며, Hilt가 같은 싱글톤을 넣어 준다
