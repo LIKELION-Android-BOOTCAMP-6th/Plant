@@ -32,7 +32,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -205,12 +204,13 @@ class CommunityPostViewModelShareTest {
         assertEquals(emptyList<Pot>(), noPot.state.picker?.pots)
         assertFalse(noPot.state.picker!!.isPotsFailed)
 
-        // 실제 저장소는 구독 실패를 로그로 남기고 목록 없이 끝낸다
-        potRepository.pots = emptyFlow<List<Pot>>()
+        // 첫 목록 전에 구독이 실패한 경우
+        potRepository.potsFailure = Result.Failure(AppError.Permission())
         val failed = create()
         failed.onPickerOpen()
         assertTrue(failed.state.picker!!.isPotsFailed)
 
+        potRepository.potsFailure = null
         potRepository.pots = flowOf(listOf(potA))
         studyLogRepository.logsFailure = Result.Failure(AppError.Network())
         val logsFailed = create("potId" to "potA")

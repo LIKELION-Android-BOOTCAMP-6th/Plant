@@ -126,7 +126,7 @@ class CommunityPostScreenShareTest {
             createPostUseCase = CreatePostUseCase(community, ensureCurrentUser),
             postCooldownManager = PostCooldownManager(),
             ensureCurrentUserUseCase = ensureCurrentUser,
-            getPotListUseCase = GetPotListUseCase(fake<PotRepository>("getPots" to flowOf(listOf(pot)))),
+            getPotListUseCase = GetPotListUseCase(fake<PotRepository>("getPots" to flowOf(Result.Success(listOf(pot))))),
             getStudyLogsUseCase = GetStudyLogsUseCase(logs),
             getSelectedStudyLogUseCase = GetSelectedStudyLogUseCase(logs),
             postUpdateNotifier = fake<PostUpdateNotifier>(),

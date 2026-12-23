@@ -535,7 +535,7 @@ class HomeViewModel @Inject constructor(
                 Log.e("HomeViewModel", "화분 목록 처리 실패", throwable)
             }
             _isPotLoadFailed.value = !hasReceivedPots
-            // 방출 없이 끝났거나(조회 실패, uid 없음) 예외로 끝난 경우의 해제
+            // 목록을 받지 못하고 끝났거나(조회 실패, uid 없음) 예외로 끝난 경우의 해제
             loaded()
         }
     }
