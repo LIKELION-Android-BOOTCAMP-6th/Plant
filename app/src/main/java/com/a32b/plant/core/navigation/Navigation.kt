@@ -120,7 +120,7 @@ internal fun PlantNavHost(
 ) {
     // NavHost를 만들기 전에는 저장된 백스택 내용을 볼 수 없어 화면 종류를 따로 저장해 둔다
     var isSignedInScreen by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    // 이동한 뒤에 버리면 이전 화면이 먼저 만들어져 세션 만료를 또 알릴 수 있으므로 NavHost보다 앞에서 처리한다
+    // 이동한 뒤에 버리면 이전 화면이 먼저 만들어져 잠깐 보이거나 필요 없는 조회를 시작할 수 있으므로 NavHost보다 앞에서 처리한다
     remember(navController) {
         shouldDiscardBackStack(isSignedInScreen).also { if (it) navController.discardRestoredBackStack() }
     }

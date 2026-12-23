@@ -151,7 +151,7 @@ class SplashViewModel @Inject constructor(
         if (startsSignedIn) {
             _event.trySend(SplashEvent.DismissSessionExpired)
         } else if (!isSessionExpiredSent) {
-            // 만료 사유 없이 로그인 화면으로 온 경우(유저 문서 없음·조회 실패)에도 보던 화면이 사라진 이유를 안내한다
+            // 만료 사유 없이 로그인 화면으로 온 경우(유저 문서 없음·조회 실패·이미 로그아웃된 채로 켜짐)에도 보던 화면이 사라진 이유를 안내한다
             sendSessionExpired(SessionExpiredReason.USER_NOT_FOUND)
         }
         return true

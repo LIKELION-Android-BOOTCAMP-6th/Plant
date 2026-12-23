@@ -125,6 +125,19 @@ class SplashViewModelBackStackTest {
         assertEquals(listOf(SplashEvent.ShowSessionExpired(SessionExpiredReason.USER_NOT_FOUND)), events)
     }
 
+    // 백그라운드에서 로그아웃된 뒤 프로세스도 종료돼, 켜질 때 이미 로그아웃돼 있는 경우
+    @Test
+    fun alreadySignedOutAtLaunchDiscardsBackStackAndNotifiesOnce() = runTest {
+        auth.uid = null
+        auth.uidAtLaunch = null
+        val viewModel = createViewModel()
+        val events = collectEvents(viewModel)
+
+        assertTrue(viewModel.onNavHostStarting(wasSignedInScreen = true))
+        assertEquals(Routes.SignIn, viewModel.destination.value)
+        assertEquals(listOf(SplashEvent.ShowSessionExpired(SessionExpiredReason.USER_NOT_FOUND)), events)
+    }
+
     // 로그인 화면에서 프로세스가 종료됐는데 자동 로그인에 성공한 경우
     @Test
     fun loggedInAtSignInScreenDiscardsBackStackAndDismissesNotice() = runTest {
