@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.compose.rememberNavController
@@ -126,7 +127,7 @@ class ProcessingSpinnerAnnounceTest {
                 return Result.Failure(AppError.Network())
             }
         }
-        val viewModel = NewBornTreeViewModel(potRepository, ObserveSelectablePotTypesUseCase(userRepository))
+        val viewModel = NewBornTreeViewModel(SavedStateHandle(), potRepository, ObserveSelectablePotTypesUseCase(userRepository))
             .also { createdViewModel = it }
         setThemedContent { NewBornTreeScreen(rememberNavController(), viewModel) }
         composeRule.onNode(hasText(TagCategory.ALL.first().name)).performClick()

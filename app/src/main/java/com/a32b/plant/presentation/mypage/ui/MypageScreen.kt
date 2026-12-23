@@ -120,8 +120,17 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
         )
     }
 
+    // 입력 중인 값은 화면이 회전해도 유지하고, 창을 새로 열면 현재 프로필에서 시작한다 (#613)
+    // 창 안으로 옮기지 말 것: 창을 띄운 채 앱이 종료됐다가 복원되면 창은 닫혀 있고, 저장된 입력값이 다음에 여는 창에 나온다
+    var newUserName by rememberSaveable(uiState.isProfileDialogShown) { mutableStateOf(uiState.nickname) }
+    var selectedImageLevel by rememberSaveable(uiState.isProfileDialogShown) { mutableStateOf(uiState.profileImg) }
+
     if (uiState.isProfileDialogShown) {
         ProfileDialog(
+            newUserName = newUserName,
+            onUserNameChange = { newUserName = NicknameRule.limitInput(previous = newUserName, input = it) },
+            selectedImageLevel = selectedImageLevel,
+            onImageLevelChange = { selectedImageLevel = it },
             onDismiss = viewModel::closeProfileDialog,
             uiState = uiState,
             viewModel = viewModel
@@ -440,15 +449,15 @@ private fun SetImageRow(
 
 @Composable
 fun ProfileDialog(
+    newUserName: String,
+    onUserNameChange: (String) -> Unit,
+    selectedImageLevel: String,
+    onImageLevelChange: (String) -> Unit,
     onDismiss: () -> Unit,
     uiState: MyPageUiState,
     viewModel: MyPageViewModel
 ) {
     val maxLength = NicknameRule.MAX_LENGTH
-
-    // 다이얼로그 안에서만 임시로 쓸 상태들 (입력 중인 값)
-    var newUserName by rememberSaveable { mutableStateOf(uiState.nickname) }
-    var selectedImageLevel by rememberSaveable { mutableStateOf(uiState.profileImg) }
 
     // 저장 중에는 바깥 터치·뒤로가기로 닫히지 않게 한다 (저장 대기는 최대 10초 제한으로 끝나 로딩이 풀림)
     Dialog(onDismissRequest = {
@@ -480,7 +489,7 @@ fun ProfileDialog(
                         textStyle = MaterialTheme.typography.bodyMedium,
                         value = newUserName,
                         onValueChange = {
-                            newUserName = NicknameRule.limitInput(previous = newUserName, input = it)
+                            onUserNameChange(it)
                             viewModel.resetNicknameError()
                         },
                         placeholder = {
@@ -528,7 +537,7 @@ fun ProfileDialog(
                     SetImages(
                         levelList = uiState.levelList,
                         selectedImageLevel = selectedImageLevel,
-                        onImageClick = { selectedImageLevel = it }
+                        onImageClick = onImageLevelChange
                     )
                 }
 

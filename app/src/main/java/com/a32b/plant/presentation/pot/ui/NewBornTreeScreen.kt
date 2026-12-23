@@ -81,11 +81,16 @@ fun NewBornTreeScreen(navController: NavController,
     var selectedTagId by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedTag = tags.find { it.id == selectedTagId }
     var potName by rememberSaveable { mutableStateOf("") }
-    //실패
+    // 완료·실패
     LaunchedEffect(Unit) {
         viewModel.event.collect { event ->
             when (event) {
                 is NewBornTreeEvent.ShowToast -> context.showToast(event.message, Toast.LENGTH_LONG)
+                is NewBornTreeEvent.Created -> {
+                    context.showToast(event.notice)
+                    // 결과를 기다리는 중 뒤로가기로 이미 닫혔으면 아래 화면까지 닫지 않도록 이 화면만 대상으로 pop (#385와 같은 방식)
+                    navController.popBackStack<Routes.NewBornTree>(inclusive = true)
+                }
             }
         }
     }
@@ -117,13 +122,7 @@ fun NewBornTreeScreen(navController: NavController,
                     Button(
                         // 저장이 끝나 화면이 닫히는 전환 중에 다시 눌러도 무시한다 (#672). 저장 중 연타는 ViewModel이 막는다
                         onClick = dropUnlessStarted {
-                            selectedTag?.let { tag ->
-                                viewModel.createPot(tag, potName) { notice ->
-                                    context.showToast(notice)
-                                    // 결과를 기다리는 중 뒤로가기로 이미 닫혔으면 아래 화면까지 닫지 않도록 이 화면만 대상으로 pop (#385와 같은 방식)
-                                    navController.popBackStack<Routes.NewBornTree>(inclusive = true)
-                                }
-                            }
+                            selectedTag?.let { tag -> viewModel.createPot(tag, potName) }
                         },
                         enabled = checkEnable(selectedTag,potName,isUploading),
                         modifier = Modifier.fillMaxSize(),
