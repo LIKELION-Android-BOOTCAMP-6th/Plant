@@ -157,7 +157,8 @@ class NicknameDateRowTest {
 
     /**
      * 닉네임 10자라도 "(수정됨)"이 없으면 글꼴 1.0에서 한 줄
-     * 남는 폭이 밀도에 따라 달라(글자 폭 px 반올림) 가장 빠듯했던 밀도 2.0으로 확인한다 — 사이에 여백 6dp가 있으면 다음 줄로 내려간다
+     * 남는 폭이 밀도에 따라 달라(글자 폭 px 반올림), 플립3(3.0)에서는 사이에 여백 6dp를 넣어도 한 줄에 들어간다
+     * → 여백 6dp가 들어가지 않는 밀도 2.0으로 확인한다
      */
     @Test
     fun postAuthor_longNickname_uneditedDateStaysOnSameLine() = assertDateAtEndOfSameLine(LONG_NICKNAME, DATE, density = 2f)
