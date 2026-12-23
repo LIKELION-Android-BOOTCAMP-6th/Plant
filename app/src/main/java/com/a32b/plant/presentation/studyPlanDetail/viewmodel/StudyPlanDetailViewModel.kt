@@ -205,9 +205,7 @@ class StudyPlanDetailViewModel @Inject constructor(
                 // 오프라인(Pending)이어도 기기 캐시에는 이미 반영됐으므로 다시 불러오면 줄어든 시간이 보인다
                 dismissDeleteDialog()
                 loadPotDetail()
-                if (result == SaveResult.Pending) {
-                    _event.send(StudyPlanDetailEvent.ShowToast(NETWORK_SLOW_MESSAGE))
-                }
+                _event.send(StudyPlanDetailEvent.ShowToast(result.noticeOrNull() ?: STUDY_LOG_DELETED_MESSAGE))
             }
         )
     }
@@ -239,10 +237,10 @@ class StudyPlanDetailViewModel @Inject constructor(
 
     /**
      * 화분 삭제. 차감할 학습 시간은 화면 값이 아니라 저장된 화분에서 읽는다 (Repository, #455).
-     * [onDeleted]: 화면을 닫기 전에 보여줄 안내(오프라인이면 [NETWORK_SLOW_MESSAGE], 아니면 null).
+     * [onDeleted]: 화면을 닫기 전에 보여줄 안내(오프라인이면 [NETWORK_SLOW_MESSAGE], 아니면 [POT_DELETED_MESSAGE]).
      * 화면을 닫으면 이벤트를 받을 수 없으므로 이벤트 대신 콜백으로 넘긴다
      */
-    fun confirmDeleteEntirePot(onDeleted: (notice: String?) -> Unit){
+    fun confirmDeleteEntirePot(onDeleted: (message: String) -> Unit){
         if (potId.isEmpty()) return
         if (blockIfStudying()) return setPotDeleteDialogShown(false)
 
@@ -250,7 +248,7 @@ class StudyPlanDetailViewModel @Inject constructor(
             write = { writeUnlessUnfinished { deleteEntirePotUseCase(potId) } },
             onSaved = { result ->
                 setPotDeleteDialogShown(false)
-                onDeleted(result.noticeOrNull())
+                onDeleted(result.noticeOrNull() ?: POT_DELETED_MESSAGE)
             }
         )
     }
@@ -272,7 +270,7 @@ class StudyPlanDetailViewModel @Inject constructor(
 
     /**
      * 화분 완료 (#455). 이미 완료된 화분이면 다시 보내지 않고 성공 처리된다 (UseCase·Repository).
-     * [onCompleted]: [confirmDeleteEntirePot]과 같은 이유로 안내를 콜백으로 넘긴다
+     * [onCompleted]: [confirmDeleteEntirePot]과 같은 이유로 안내를 콜백으로 넘긴다 (오프라인이면 [NETWORK_SLOW_MESSAGE], 아니면 null)
      */
     fun completeStudyPlan(onCompleted: (notice: String?) -> Unit){
         if (potId.isEmpty()) return
@@ -347,6 +345,8 @@ class StudyPlanDetailViewModel @Inject constructor(
 
     private companion object {
         const val POT_NAME_SAVED_MESSAGE = "화분 이름을 저장했어요."
+        const val STUDY_LOG_DELETED_MESSAGE = "학습 기록을 삭제했어요."
+        const val POT_DELETED_MESSAGE = "화분을 삭제했어요."
         const val STUDYING_POT_MESSAGE = "공부 중인 화분이에요. 학습을 종료한 뒤 다시 시도해 주세요."
         const val UNFINISHED_STUDY_MESSAGE = "저장하지 않은 학습 기록이 있는 화분이에요. 홈에서 먼저 처리해 주세요."
     }

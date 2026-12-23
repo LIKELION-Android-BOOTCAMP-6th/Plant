@@ -37,15 +37,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** 화분 이름을 바꾼 결과에 맞는 안내를 한 번만 띄우는지 확인한다 (#768) */
+/** 화분 이름 변경·학습 기록 삭제·화분 삭제 결과에 맞는 안내를 한 번만 하는지 확인한다 (#768) */
 @OptIn(ExperimentalCoroutinesApi::class)
-class StudyPlanDetailViewModelRenameTest {
+class StudyPlanDetailViewModelNoticeTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val users = FakeUserRepository(User.create().copy(uid = "uid-1"))
     private val pots = FakePotRepository().apply {
         userPotResult = Result.Success(Pot.EMPTY.copy(id = "pot-1", name = "영어"))
     }
+    private val logs = FakeStudyLogRepository()
     private val toasts = mutableListOf<String>()
 
     @Before
@@ -54,12 +55,10 @@ class StudyPlanDetailViewModelRenameTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    /** 이름 변경 창을 열고 [newName]으로 바꾼 뒤 확인한다 */
-    private fun rename(newName: String, check: (StudyPlanDetailViewModel) -> Unit) = runTest(dispatcher) {
+    private fun runVmTest(block: (StudyPlanDetailViewModel) -> Unit) = runTest(dispatcher) {
         val ensureUser = EnsureCurrentUserUseCase(users, object : SessionExpiredNotifier {
             override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
         })
-        val logs = FakeStudyLogRepository()
         val viewModel = StudyPlanDetailViewModel(
             savedStateHandle = SavedStateHandle(mapOf("potId" to "pot-1")),
             getPotDetailUseCase = GetPotDetailUseCase(pots),
@@ -71,22 +70,37 @@ class StudyPlanDetailViewModelRenameTest {
             restoreCompletedPotUseCase = RestoreCompletedPotUseCase(pots, ensureUser),
             ensureCurrentUserUseCase = ensureUser,
             studySessionController = createStudySessionController(
-                repository = FakeStudyingRepository(), users = users, clock = FakeDeviceClock(), scope = backgroundScope
+                repository = FakeStudyingRepository().apply { readLocalSessionResult = Result.Success(null) }, users = users, clock = FakeDeviceClock(), scope = backgroundScope
             )
         )
         backgroundScope.launch {
             viewModel.event.collect { toasts += (it as StudyPlanDetailEvent.ShowToast).message }
         }
-        viewModel.setEditDialogShown(true)
+        block(viewModel)
+    }
 
-        viewModel.updatePotName(newName)
+    /** 이름 변경 창을 열고 [newName]으로 바꾼 뒤 확인한다 */
+    private fun rename(newName: String, check: (StudyPlanDetailViewModel) -> Unit) = runVmTest { vm ->
+        vm.setEditDialogShown(true)
+        vm.updatePotName(newName)
 
-        assertFalse(viewModel.isRenaming.value)
-        check(viewModel)
+        assertFalse(vm.isRenaming.value)
+        check(vm)
+    }
+
+    /** 기록 삭제 창을 열고 [result]로 끝난 뒤 확인한다 */
+    private fun deleteLog(result: Result<SaveResult>, check: (StudyPlanDetailViewModel) -> Unit) = runVmTest { vm ->
+        logs.deleteStudyLogResult = result
+        vm.showDeleteDialog("log-1")
+        vm.confirmDelete()
+
+        assertEquals(listOf(Triple("uid-1", "pot-1", "log-1")), logs.deletedLogs)
+        assertFalse(vm.isWriting.value)
+        check(vm)
     }
 
     @Test
-    fun `저장되면 창을 닫고 저장했다고 안내한다`() = rename("수학") { vm ->
+    fun `이름이 저장되면 창을 닫고 저장했다고 안내한다`() = rename("수학") { vm ->
         assertEquals(listOf(Triple("uid-1", "pot-1", "수학")), pots.updates)
         assertFalse(vm.isEditDialogShown.value)
         assertEquals(listOf("화분 이름을 저장했어요."), toasts)
@@ -100,7 +114,7 @@ class StudyPlanDetailViewModelRenameTest {
     }
 
     @Test
-    fun `오프라인이면 창을 닫고 네트워크 안내만 한다`() {
+    fun `이름 저장이 오프라인이면 창을 닫고 네트워크 안내만 한다`() {
         pots.updatePotNameResult = Result.Success(SaveResult.Pending)
         rename("수학") { vm ->
             assertFalse(vm.isEditDialogShown.value)
@@ -109,11 +123,52 @@ class StudyPlanDetailViewModelRenameTest {
     }
 
     @Test
-    fun `실패하면 창을 그대로 두고 실패 안내만 한다`() {
+    fun `이름 저장에 실패하면 창을 그대로 두고 실패 안내만 한다`() {
         pots.updatePotNameResult = Result.Failure(AppError.Permission())
         rename("수학") { vm ->
             assertTrue(vm.isEditDialogShown.value)
             assertEquals(listOf(AppError.Permission().message), toasts)
         }
+    }
+
+    @Test
+    fun `기록을 삭제하면 창을 닫고 삭제했다고 안내한다`() = deleteLog(Result.Success(SaveResult.Saved)) { vm ->
+        assertFalse(vm.isDeleteDialogShown.value)
+        assertEquals(listOf("학습 기록을 삭제했어요."), toasts)
+    }
+
+    @Test
+    fun `기록 삭제가 오프라인이면 창을 닫고 네트워크 안내만 한다`() = deleteLog(Result.Success(SaveResult.Pending)) { vm ->
+        assertFalse(vm.isDeleteDialogShown.value)
+        assertEquals(listOf(NETWORK_SLOW_MESSAGE), toasts)
+    }
+
+    @Test
+    fun `기록 삭제에 실패하면 창을 그대로 두고 실패 안내만 한다`() = deleteLog(Result.Failure(AppError.Permission())) { vm ->
+        assertTrue(vm.isDeleteDialogShown.value)
+        assertEquals(listOf(AppError.Permission().message), toasts)
+    }
+
+    // 화분을 삭제하면 화면이 닫혀 이벤트를 받을 수 없으므로 안내를 콜백으로 넘긴다
+    @Test
+    fun `화분을 삭제하면 결과에 맞는 안내를 콜백으로만 넘긴다`() = runVmTest { vm ->
+        val messages = mutableListOf<String>()
+        pots.deleteEntirePotResult = Result.Success(SaveResult.Saved)
+        vm.confirmDeleteEntirePot { messages += it }
+        pots.deleteEntirePotResult = Result.Success(SaveResult.Pending)
+        vm.confirmDeleteEntirePot { messages += it }
+
+        assertEquals(listOf("화분을 삭제했어요.", NETWORK_SLOW_MESSAGE), messages)
+        assertTrue(toasts.isEmpty())
+    }
+
+    @Test
+    fun `화분 삭제에 실패하면 화면을 닫지 않고 실패 안내만 한다`() = runVmTest { vm ->
+        pots.deleteEntirePotResult = Result.Failure(AppError.Permission())
+        vm.setPotDeleteDialogShown(true)
+        vm.confirmDeleteEntirePot { error("콜백이 불리면 화면이 닫힌다") }
+
+        assertTrue(vm.isPotDeleteDialogShown.value)
+        assertEquals(listOf(AppError.Permission().message), toasts)
     }
 }

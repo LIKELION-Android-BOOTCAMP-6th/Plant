@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.flowOf
 
 /**
  * 테스트 공용 [StudyLogRepository]. 화분 id별 기록을 [logsByPot]에 넣는다 (없는 화분은 빈 목록).
- * [logsFailure]를 넣으면 기록 목록 구독이 실패를 보낸다. 나머지 함수는 호출되면 실패한다.
+ * [logsFailure]를 넣으면 기록 목록 구독이 실패를 보낸다. [getPotLogs]는 호출되면 실패한다.
  */
 class FakeStudyLogRepository(
     val logsByPot: Map<String, MutableStateFlow<Result<List<StudyLog>>>> = emptyMap(),
@@ -26,5 +26,16 @@ class FakeStudyLogRepository(
     }
 
     override suspend fun getPotLogs(uid: String, potId: String): Result<List<StudyLog>> = error("Unused")
-    override suspend fun deleteStudyLog(uid: String, potId: String, logId: String): Result<SaveResult> = error("Unused")
+
+    /** deleteStudyLog 결과 — 넣지 않으면 호출 시 실패 */
+    var deleteStudyLogResult: Result<SaveResult>? = null
+
+    /** deleteStudyLog 호출 기록 (uid, potId, logId) */
+    val deletedLogs = mutableListOf<Triple<String, String, String>>()
+
+    override suspend fun deleteStudyLog(uid: String, potId: String, logId: String): Result<SaveResult> {
+        val result = deleteStudyLogResult ?: error("Unused")
+        deletedLogs += Triple(uid, potId, logId)
+        return result
+    }
 }
