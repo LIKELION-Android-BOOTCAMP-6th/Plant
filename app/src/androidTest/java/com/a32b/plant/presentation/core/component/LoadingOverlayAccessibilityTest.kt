@@ -2,6 +2,7 @@ package com.a32b.plant.presentation.core.component
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.os.SystemClock
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
@@ -92,6 +93,7 @@ import org.junit.runner.RunWith
  * TalkBack의 두 번 탭은 터치가 아니라 노드의 ACTION_CLICK을 실행하므로 덮개의 터치 막기로는 막히지 않는다.
  * - 공통 부품: 접근성 서비스가 쓰는 경로(AccessibilityNodeInfo)로 노드를 찾아 직접 ACTION_CLICK을 실행해 본다
  * - 덮개를 쓰는 화면·다이얼로그: 처리 중에는 덮개 아래 노드가 없고, 처리가 끝나면 다시 나타나는지 본다
+ * - 접근성 서비스가 받는 노드에 진행 안내(문구 + liveRegion)가 있는지 본다 (#768)
  * - 내 활동 화면은 CommunityActivityDeleteBlockTest(#753)가 확인한다
  */
 @RunWith(AndroidJUnit4::class)
@@ -178,6 +180,21 @@ class LoadingOverlayAccessibilityTest {
             info.flags = originalFlags
             uiAutomation.serviceInfo = info
         }
+    }
+
+    @Test
+    fun loadingBox_exposesPoliteLiveRegionWithMessage() {
+        setThemedContent { ButtonUnderOverlay(hide = true) {} }
+        assertNull("덮개가 뜨기 전에 진행 안내가 있음", findLoadingNode())
+
+        isLoading = true
+        composeRule.waitForIdle()
+        assertTrue("진행 안내 노드를 찾지 못함", waitUntil { findLoadingNode() != null })
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, findLoadingNode()!!.liveRegion)
+
+        isLoading = false
+        composeRule.waitForIdle()
+        assertTrue("덮개가 사라진 뒤에도 진행 안내가 남음", waitUntil { findLoadingNode() == null })
     }
 
     // ---------- 다이얼로그 ----------
@@ -384,6 +401,7 @@ class LoadingOverlayAccessibilityTest {
         composeRule.waitForIdle()
         assertDoesNotExist(*texts)
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertCountEquals(1)
+        composeRule.onNode(hasContentDescription(LOADING_MESSAGE)).assertExists()
 
         isLoading = false
         composeRule.waitForIdle()
@@ -408,10 +426,16 @@ class LoadingOverlayAccessibilityTest {
         return node
     }
 
+    private fun findLoadingNode(): AccessibilityNodeInfo? =
+        uiAutomation.rootInActiveWindow?.findFirst { it.contentDescription?.toString() == LOADING_MESSAGE }
+
     // 부분 일치가 아니라 글자가 정확히 같은 노드를 찾으려고 트리를 직접 훑는다
-    private fun AccessibilityNodeInfo.findByText(text: String): AccessibilityNodeInfo? {
-        if (this.text?.toString() == text) return this
-        for (i in 0 until childCount) getChild(i)?.findByText(text)?.let { return it }
+    private fun AccessibilityNodeInfo.findByText(text: String): AccessibilityNodeInfo? =
+        findFirst { it.text?.toString() == text }
+
+    private fun AccessibilityNodeInfo.findFirst(match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        if (match(this)) return this
+        for (i in 0 until childCount) getChild(i)?.findFirst(match)?.let { return it }
         return null
     }
 
@@ -441,6 +465,7 @@ class LoadingOverlayAccessibilityTest {
 
     private companion object {
         const val BUTTON = "덮개 아래 버튼"
+        const val LOADING_MESSAGE = "처리하고 있어요"
         const val GOOGLE_BUTTON = "Google로 계속하기"
         const val WAIT_MS = 5_000L
     }
