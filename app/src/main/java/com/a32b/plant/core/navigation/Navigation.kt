@@ -7,14 +7,21 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.a32b.plant.presentation.auth.ui.SignInScreen
 import com.a32b.plant.presentation.community.ui.CommunityActivityScreen
 import com.a32b.plant.presentation.community.ui.CommunityDetailScreen
@@ -52,7 +59,11 @@ fun PlantAppNavigation(navController: NavHostController, viewModel: SplashViewMo
     val splashUiState by viewModel.uiState.collectAsState()
     val destination by viewModel.destination.collectAsState()
     destination?.let { startRoute ->
-        PlantNavHost(navController = navController, startDestination = startRoute) {
+        PlantNavHost(
+            navController = navController,
+            startDestination = startRoute,
+            shouldDiscardBackStack = viewModel::onNavHostStarting
+        ) {
 
             composable<Routes.HomeMain> {
                 HomeScreen(
@@ -96,13 +107,28 @@ fun PlantAppNavigation(navController: NavHostController, viewModel: SplashViewMo
 
 /**
  * 앱 화면 전환 설정을 담은 NavHost. 전환 테스트가 같은 설정을 쓰도록 화면 목록([PlantAppNavigation])과 나눈다 (#879)
+ *
+ * [shouldDiscardBackStack]: NavHost를 만들기 직전에 한 번 불러, true면 저장된 백스택을 버리고 [startDestination]부터 시작한다 (#626).
+ * 저장 당시 로그인한 뒤의 화면(로그인 화면이 아닌 화면)이었는지를 넘긴다
  */
 @Composable
 internal fun PlantNavHost(
     navController: NavHostController,
     startDestination: Routes,
+    shouldDiscardBackStack: (wasSignedInScreen: Boolean) -> Boolean = { false },
     builder: NavGraphBuilder.() -> Unit
 ) {
+    // NavHost를 만들기 전에는 저장된 백스택 내용을 볼 수 없어 화면 종류를 따로 저장해 둔다
+    var isSignedInScreen by rememberSaveable { mutableStateOf(false) }
+    // 이동한 뒤에 버리면 이전 화면이 먼저 만들어져 세션 만료를 또 알리므로 NavHost보다 앞에서 처리한다
+    remember(navController) {
+        if (shouldDiscardBackStack(isSignedInScreen)) navController.discardRestoredBackStack()
+    }
+    val currentEntry by navController.currentBackStackEntryAsState()
+    LaunchedEffect(currentEntry) {
+        currentEntry?.let { isSignedInScreen = !it.destination.hasRoute<Routes.SignIn>() }
+    }
+
     NavHost(navController = navController,
         startDestination = startDestination,
         // 빼지 말 것: 전환이 막 끝나는 순간 다른 화면으로 이동하면 NavHost가 이전 화면을 먼저 비우고 크기 변화 효과를 붙여,
