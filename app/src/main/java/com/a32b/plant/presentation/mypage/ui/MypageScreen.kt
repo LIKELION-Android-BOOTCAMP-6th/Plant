@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -256,9 +258,18 @@ fun DarkModeToggleButton(
             defaultElevation = if (LocalIsDarkTheme.current) 0.dp else 2.dp
         )
     ) {
+        // 줄 전체가 스위치 — 글자를 눌러도 켜지고 꺼지고, TalkBack도 줄을 스위치 하나로 읽는다 (#880)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .toggleable(
+                    value = isDarkMode,
+                    enabled = isEnabled,
+                    role = Role.Switch,
+                    onValueChange = onToggle
+                )
+                // onCheckedChange가 null이면 Switch가 최소 터치 크기(48dp)를 차지하지 않아, 줄 높이를 직접 지킨다
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -276,7 +287,8 @@ fun DarkModeToggleButton(
                 checked = isDarkMode,
                 modifier = Modifier.scale(0.9f),
                 enabled = isEnabled,
-                onCheckedChange = onToggle,
+                // 누름은 줄이 받으므로 스위치는 상태 표시만 한다
+                onCheckedChange = null,
                 colors = SwitchDefaults.colors(
                     checkedTrackColor = MaterialTheme.colorScheme.primary,
                     uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,

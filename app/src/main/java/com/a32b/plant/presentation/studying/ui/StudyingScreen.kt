@@ -16,7 +16,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -198,107 +197,106 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
             color = MaterialTheme.colorScheme.background
         ) {
             // 내용이 화면보다 길면 스크롤 (#673)
-            // 최소 높이를 화면 높이로 잡아, 내용이 짧을 때는 weight 여백이 남은 공간을 채워 사용자 카드가 지금처럼 맨 아래에 붙음
+            // 내용이 짧으면 남는 공간은 사용자 카드 아래로 감 — 버튼과 카드 사이는 화면 크기와 상관없이 같은 간격 (#880)
             // 상단바가 없어서, 스크롤한 내용이 상태바 아이콘 바로 밑에서 잘리면 아이콘 뒤로 지나가는 것처럼 보임 (#847)
             // 맨 위 여백 중 일부를 스크롤 영역 밖에 둬서 아이콘과 틈을 두고 잘리게 함. 스크롤 전 위 여백(합 40dp)은 그대로
-            BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(top = SCROLL_TOP_GAP)) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .heightIn(min = maxHeight),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = SCROLL_TOP_GAP)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
 
-                    Spacer(modifier = Modifier.height(40.dp - SCROLL_TOP_GAP))
-                    StudyStatusBadge(uiState.tag, uiState.title)
+                Spacer(modifier = Modifier.height(40.dp - SCROLL_TOP_GAP))
+                StudyStatusBadge(uiState.tag, uiState.title)
 
-                    if (!uiState.isLocalSaved) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.errorContainer
-                        ) {
-                            Text(
-                                text = "자동 저장에 실패했어요. 앱 종료 시 학습 기록이 유실될 수 있어요.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(30.dp))
-                    // 저장되는 시작 시각(uiState.startedAt)을 표시 — 백업에서 복원한 세션·디버그 +1h도 기록과 같은 시각으로 보임
-                    // 첫 화면에서는 아직 0일 수 있어(그대로 그리면 1970-01-01 0시, 한국 시간 "09:00"이 깜빡임) 그때만 화면을 연 시각으로 표시
-                    Text("${TimeFormatter.formatToTimeOnly(uiState.startedAt.takeIf { it != 0L } ?: startTime)} ~", style = MaterialTheme.typography.bodySmall)
-                    SetTimer(
-                        time = uiState.timer,
-                        color = if (uiState.goalCheckMode == StudyingGoalCheckMode.FINISH) MaterialTheme.colorScheme.error else Color.Unspecified
-                    )
-
-                    PausedLabel(
-                        visible = !uiState.isStudying && uiState.goalCheckMode == null && !uiState.isGoalInputDialogShown
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Card(
-                        modifier = Modifier.padding(10.dp)
-                            .clickable{ viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.CHECK)},
-                        shape = RoundedCornerShape(10.dp),
-                        colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                if (!uiState.isLocalSaved) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.errorContainer
                     ) {
-                        val goalIconSize = 23.dp
-                        Box(modifier = Modifier.padding(vertical = 13.dp, horizontal = 13.dp).width(250.dp)) {
-                            Text(
-                                "오늘의 학습 목표",
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center,
-                                // 아이콘 너비 + 여백(8)을 양쪽에 똑같이 줘서 가운데 정렬 유지 + 큰 글꼴에서 아이콘과 겹침 방지
-                                modifier = Modifier.align(Alignment.Center).padding(horizontal = goalIconSize + 8.dp)
-                            )
-
-                            Icon(
-                                painter = painterResource(R.drawable.ic_right),
-                                contentDescription = null,
-                                modifier = Modifier.size(goalIconSize).align(Alignment.CenterEnd),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
+                        Text(
+                            text = "자동 저장에 실패했어요. 앱 종료 시 학습 기록이 유실될 수 있어요.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
                     }
-
-                    Spacer(modifier = Modifier.height(15.dp))
-
-                    Row {
-                        //일시정지/학습시작 버튼
-                        StateChangeButton(timerButtonText, timerButtonBack){ viewModel.onStudyingStatusChange()}
-                        StateChangeButton("학습종료", MaterialTheme.colorScheme.surface) {
-                            viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.FINISH)
-                        }
-                    }
-
-                    // [DEBUG] 보상 테스트용 — 디버그 빌드에서만 보인다. 사용자용(릴리즈) 빌드에서는 그리지 않는다 (#590)
-                    if (BuildConfig.DEBUG) {
-                        StateChangeButton("+1h [DEBUG]", MaterialTheme.colorScheme.errorContainer) {
-                            viewModel.addDebugTime()
-                        }
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    StudyingUserCard(
-                        users = studyingUsers,
-                        category = uiState.studyingCategory,
-                        count = uiState.studyingUserCount,
-                        hasOthers = uiState.hasOtherStudyingUsers,
-                        onMoreClick = viewModel::onMoreStudyingUsersClick
-                    )
                 }
+
+                Spacer(modifier = Modifier.height(30.dp))
+                // 저장되는 시작 시각(uiState.startedAt)을 표시 — 백업에서 복원한 세션·디버그 +1h도 기록과 같은 시각으로 보임
+                // 첫 화면에서는 아직 0일 수 있어(그대로 그리면 1970-01-01 0시, 한국 시간 "09:00"이 깜빡임) 그때만 화면을 연 시각으로 표시
+                Text("${TimeFormatter.formatToTimeOnly(uiState.startedAt.takeIf { it != 0L } ?: startTime)} ~", style = MaterialTheme.typography.bodySmall)
+                SetTimer(
+                    time = uiState.timer,
+                    color = if (uiState.goalCheckMode == StudyingGoalCheckMode.FINISH) MaterialTheme.colorScheme.error else Color.Unspecified
+                )
+
+                PausedLabel(
+                    visible = !uiState.isStudying && uiState.goalCheckMode == null && !uiState.isGoalInputDialogShown
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Card(
+                    modifier = Modifier.padding(10.dp)
+                        .clickable{ viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.CHECK)},
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    val goalIconSize = 23.dp
+                    Box(modifier = Modifier.padding(vertical = 13.dp, horizontal = 13.dp).width(250.dp)) {
+                        Text(
+                            "오늘의 학습 목표",
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                            // 아이콘 너비 + 여백(8)을 양쪽에 똑같이 줘서 가운데 정렬 유지 + 큰 글꼴에서 아이콘과 겹침 방지
+                            modifier = Modifier.align(Alignment.Center).padding(horizontal = goalIconSize + 8.dp)
+                        )
+
+                        Icon(
+                            painter = painterResource(R.drawable.ic_right),
+                            contentDescription = null,
+                            modifier = Modifier.size(goalIconSize).align(Alignment.CenterEnd),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                }
+
+                Spacer(modifier = Modifier.height(15.dp))
+
+                Row {
+                    //일시정지/학습시작 버튼
+                    StateChangeButton(timerButtonText, timerButtonBack){ viewModel.onStudyingStatusChange()}
+                    StateChangeButton("학습종료", MaterialTheme.colorScheme.surface) {
+                        viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.FINISH)
+                    }
+                }
+
+                // [DEBUG] 보상 테스트용 — 디버그 빌드에서만 보인다. 사용자용(릴리즈) 빌드에서는 그리지 않는다 (#590)
+                if (BuildConfig.DEBUG) {
+                    StateChangeButton("+1h [DEBUG]", MaterialTheme.colorScheme.errorContainer) {
+                        viewModel.addDebugTime()
+                    }
+                }
+                // 버튼 바깥 여백 10dp와 합쳐 35dp — 위쪽 목표 카드와 버튼 사이와 같은 간격 (#880)
+                Spacer(modifier = Modifier.height(25.dp))
+
+                StudyingUserCard(
+                    users = studyingUsers,
+                    category = uiState.studyingCategory,
+                    count = uiState.studyingUserCount,
+                    hasOthers = uiState.hasOtherStudyingUsers,
+                    onMoreClick = viewModel::onMoreStudyingUsersClick
+                )
             }
         }
         if (uiState.isMoreStudyingUsersShown) {
@@ -576,7 +574,7 @@ fun StudyingUserItem(user: StudyingUser){
             itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Text(text = user.nickname, style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 3.dp, start = 3.dp),
+                modifier = Modifier.padding(start = 3.dp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text = studyingUserTimeText(user.studyingTime), style = MaterialTheme.typography.titleMedium,)
         }

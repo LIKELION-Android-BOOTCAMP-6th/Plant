@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -61,7 +62,7 @@ fun ReportContent(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             ReportCalendar(
@@ -244,9 +245,11 @@ private fun ReportTabs(selected: ReportTab, onTabSelected: (ReportTab) -> Unit) 
 @Composable
 private fun ReportTabButton(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val background = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    // 보이는 높이는 36dp(글자가 더 높으면 늘어남), 터치 영역은 48dp (#880)
+    // 48dp보다 작은 clickable은 Compose가 터치 영역을 위아래로 넓혀 준다. 칩 위아래 간격(16dp)이 넓힌 6dp보다 커서 옆 요소와 겹치지 않는다
     Box(
         modifier = modifier
-            .height(48.dp)
+            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(background)
             .clickable(onClick = onClick),
