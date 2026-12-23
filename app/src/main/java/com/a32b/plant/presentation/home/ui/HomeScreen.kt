@@ -108,6 +108,7 @@ import com.a32b.plant.presentation.theme.PlantTheme
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.presentation.core.component.ConfettiOverlay
+import com.a32b.plant.presentation.core.component.announceLoading
 import com.a32b.plant.presentation.core.component.festiveConfettiParties
 import com.a32b.plant.presentation.core.component.LoadingDialog
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
@@ -1474,7 +1475,7 @@ fun BonusBoxResultDialog(
     }
 }
 @Composable
-private fun RecoveryDialog(
+internal fun RecoveryDialog(
     session: StudyingSession,
     isTooOldToSave: Boolean,
     isLoading: Boolean,
@@ -1536,7 +1537,11 @@ private fun RecoveryDialog(
                 }
                 if (isLoading) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .announceLoading(stringResource(R.string.loading_in_progress))
+                    )
                 }
             }
         },

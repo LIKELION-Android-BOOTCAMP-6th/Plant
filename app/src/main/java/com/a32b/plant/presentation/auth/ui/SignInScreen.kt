@@ -49,6 +49,7 @@ import com.a32b.plant.presentation.auth.viewmodel.SignInViewModel
 import com.a32b.plant.presentation.auth.viewmodel.SignUpConsent
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.announceLoading
 import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.core.extension.openUrl
@@ -184,35 +185,43 @@ fun SignInScreen(navController: NavController, viewModel: SignInViewModel = hilt
 
                     // 동의가 덜 됐으면 흐리게만 표시하고 누를 수는 있게 둔다 (누르면 ViewModel이 토스트로 안내)
                     // enabled = false로 막으면 onClick이 호출되지 않아 토스트를 띄울 수 없다
-                    Button(
-                        onClick = viewModel::confirmNickname,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .alpha(if (uiState.isAllConsented) 1f else DISABLED_LOOK_ALPHA),
-                        enabled = !uiState.isNicknameLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        elevation = ButtonDefaults.buttonElevation(
-                            defaultElevation = if (isDark) 0.dp else 4.dp,
-                            pressedElevation = if (isDark) 0.dp else 2.dp,
-                            disabledElevation = 0.dp
-                        )
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (uiState.isNicknameLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
+                        Button(
+                            onClick = viewModel::confirmNickname,
+                            modifier = Modifier.fillMaxSize(),
+                            enabled = !uiState.isNicknameLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(
+                                defaultElevation = if (isDark) 0.dp else 4.dp,
+                                pressedElevation = if (isDark) 0.dp else 2.dp,
+                                disabledElevation = 0.dp
                             )
-                        } else {
+                        ) {
                             Text(
                                 "설정 완료",
                                 style = MaterialTheme.typography.titleMedium,
+                                // 처리 중에도 글자를 지우지 않고 투명하게만 해서 TalkBack에 버튼 이름이 남게 한다 (#1001)
+                                color = if (uiState.isNicknameLoading) Color.Transparent else MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                        // 버튼 안에 넣으면 버튼 이름이 진행 안내로 바뀌어 읽히므로 버튼 위에 겹쳐 그린다 (#1001)
+                        if (uiState.isNicknameLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .announceLoading(stringResource(R.string.loading_in_progress)),
                                 color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
                             )
                         }
                     }

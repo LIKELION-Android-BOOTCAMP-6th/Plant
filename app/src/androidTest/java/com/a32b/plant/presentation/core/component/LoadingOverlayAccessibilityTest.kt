@@ -510,7 +510,7 @@ class LoadingOverlayAccessibilityTest {
 }
 
 /** 이 테스트에서 부르지 않는 메서드만 있는 저장소. 불리면 바로 실패시킨다 */
-private inline fun <reified T : Any> unused(): T =
+internal inline fun <reified T : Any> unused(): T =
     Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { proxy, method, args ->
         when (method.name) {
             "toString" -> "unused ${T::class.java.simpleName}"

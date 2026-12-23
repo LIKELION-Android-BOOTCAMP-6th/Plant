@@ -43,10 +43,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavController
+import com.a32b.plant.R
 import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.presentation.pot.viewmodel.NewBornTreeViewModel
 import androidx.compose.runtime.setValue
@@ -59,6 +61,7 @@ import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.FitOneLineText
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.TagSheet
+import com.a32b.plant.presentation.core.component.announceLoading
 import com.a32b.plant.domain.model.Tag
 import com.a32b.plant.domain.util.PotNameRule
 import com.a32b.plant.presentation.core.extension.showToast
@@ -101,35 +104,49 @@ fun NewBornTreeScreen(navController: NavController,
               },
             bottomBar = {
                 // 하단 버튼
-                Button(
-                    // 저장이 끝나 화면이 닫히는 전환 중에 다시 눌러도 무시한다 (#672). 저장 중 연타는 ViewModel이 막는다
-                    onClick = dropUnlessStarted {
-                        selectedTag?.let { tag ->
-                            viewModel.createPot(tag, potName) { notice ->
-                                // 오프라인이면 "연결되면 자동으로 처리돼요" 안내 후 닫기 (#640)
-                                notice?.let { context.showToast(it) }
-                                // 결과를 기다리는 중 뒤로가기로 이미 닫혔으면 아래 화면까지 닫지 않도록 이 화면만 대상으로 pop (#385와 같은 방식)
-                                navController.popBackStack<Routes.NewBornTree>(inclusive = true)
-                            }
-                        }
-                    },
-                    enabled = checkEnable(selectedTag,potName,isUploading),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(20.dp)
                         .height(60.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    shape = RoundedCornerShape(16.dp)
+                    contentAlignment = Alignment.Center
                 ) {
-                    if(isUploading){
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
-                    }else{
-                        Text("완료", style = MaterialTheme.typography.titleMedium)
+                    Button(
+                        // 저장이 끝나 화면이 닫히는 전환 중에 다시 눌러도 무시한다 (#672). 저장 중 연타는 ViewModel이 막는다
+                        onClick = dropUnlessStarted {
+                            selectedTag?.let { tag ->
+                                viewModel.createPot(tag, potName) { notice ->
+                                    context.showToast(notice)
+                                    // 결과를 기다리는 중 뒤로가기로 이미 닫혔으면 아래 화면까지 닫지 않도록 이 화면만 대상으로 pop (#385와 같은 방식)
+                                    navController.popBackStack<Routes.NewBornTree>(inclusive = true)
+                                }
+                            }
+                        },
+                        enabled = checkEnable(selectedTag,potName,isUploading),
+                        modifier = Modifier.fillMaxSize(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            "완료",
+                            style = MaterialTheme.typography.titleMedium,
+                            // 저장 중에도 글자를 지우지 않고 투명하게만 해서 TalkBack에 버튼 이름이 남게 한다 (#1001)
+                            color = if (isUploading) Color.Transparent else Color.Unspecified
+                        )
+                    }
+                    // 버튼 안에 넣으면 버튼 이름이 진행 안내로 바뀌어 읽히므로 버튼 위에 겹쳐 그린다 (#1001)
+                    if (isUploading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .announceLoading(stringResource(R.string.loading_in_progress)),
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
                     }
                 }
             }

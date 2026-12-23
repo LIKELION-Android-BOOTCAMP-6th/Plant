@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+internal const val POT_CREATED_MESSAGE = "화분을 만들었어요."
+
 @HiltViewModel
 class NewBornTreeViewModel @Inject constructor(
     private val potRepository: PotRepository,
@@ -65,12 +67,12 @@ class NewBornTreeViewModel @Inject constructor(
 
     /**
      * DB -> 새 화분 생성.
-     * [onCreated]에는 화면을 닫으면서 보여줄 안내 문구를 넘긴다 (없으면 null).
+     * [onCreated]에는 화면을 닫으면서 보여줄 안내 문구를 넘긴다: 저장됐으면 완료 안내(#1001), 오프라인이면 네트워크 안내만.
      * 오프라인(Pending)이어도 기기 캐시에 이미 반영됐으므로 화면을 닫는다 — 같은 화면에서 다시 누를 수 없게 하기 위함 (#640)
      * 단, 기다리는 사이 Activity가 다시 만들어지면 콜백이 예전 화면의 navController를 불러 화면이 닫히지 않을 수 있다
      * (미확인, 화분 삭제·완료 콜백과 같은 한계 — #629)
      */
-    fun createPot(tag: Tag, name: String, onCreated: (notice: String?) -> Unit){
+    fun createPot(tag: Tag, name: String, onCreated: (notice: String) -> Unit){
         // 저장 중 연타 무시 (#672). 화면 버튼의 enabled는 화면이 다시 그려져야 반영되므로 ViewModel에서도 막는다
         if (_isUploading.value) return
         if(currentUid.isEmpty()){
@@ -84,7 +86,7 @@ class NewBornTreeViewModel @Inject constructor(
             _isUploading.value = false
 
             result.onSuccess { saveResult ->
-                onCreated(if (saveResult == SaveResult.Pending) NETWORK_SLOW_MESSAGE else null)
+                onCreated(if (saveResult == SaveResult.Pending) NETWORK_SLOW_MESSAGE else POT_CREATED_MESSAGE)
             }
                 .onFailure { exception ->
                     val msg = exception.message ?: "화분 생성에 실패했어요. 다시 시도해주세요"
