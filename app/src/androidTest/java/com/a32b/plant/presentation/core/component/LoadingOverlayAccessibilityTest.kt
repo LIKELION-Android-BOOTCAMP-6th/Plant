@@ -292,7 +292,7 @@ class LoadingOverlayAccessibilityTest {
 
     @Test
     fun blockedUsersScreen_showsOneOverlayAtATime_whileUnblocking() {
-        // 확인 창과 화면에 덮개가 함께 뜨면 TalkBack이 진행 안내를 읽지 않는다 (#768)
+        // 확인 창과 화면에 덮개가 함께 떴을 때 Z Flip 3 삼성 TalkBack 15.1이 진행 안내를 읽지 않았다 (#768)
         val user = BlockedUser.create("u1", "첫째", "0")
         val users = MutableStateFlow(listOf(user))
         val blockRepository = object : BlockRepository by unused() {
