@@ -306,8 +306,8 @@ class SmallScreenLargeFontTest {
             val label = "폭 $width, 글꼴 $fontScale"
             assertTrue("$label: 카드 높이 200dp 미만", height(card) >= 200f - TOLERANCE.value)
             users.forEachIndexed { index, user ->
-                // StudyingUserItem의 공부 시간 글자 (studyingUserTimeText: 60_000ms × n → " n분 째 공부중!")
-                val timeText = " ${index + 1}분 째 공부중!"
+                // StudyingUserItem의 공부 시간 글자 (studyingUserTimeText: 60_000ms × n → " n분째 공부 중!")
+                val timeText = " ${index + 1}분째 공부 중!"
                 for (text in listOf(user.nickname, timeText)) {
                     assertInside("$label $text", textBounds(text), card)
                     assertNotClipped("$label $text", text)
@@ -371,10 +371,10 @@ class SmallScreenLargeFontTest {
         forEachCombo(content = { StudyingUserCard(listOf(user), "면접") }) { width, fontScale ->
             if (fontScale != 1.0f) return@forEachCombo
             val nickname = textBounds(user.nickname)
-            val time = textBounds(" 1분 째 공부중!")
+            val time = textBounds(" 1분째 공부 중!")
             val label = "폭 $width"
             assertEquals("$label: 공부 시간이 닉네임 바로 뒤", nickname.right.value, time.left.value, TOLERANCE.value)
-            assertEquals("$label: 공부 시간 줄 수", 1, layoutOf(" 1분 째 공부중!").lineCount)
+            assertEquals("$label: 공부 시간 줄 수", 1, layoutOf(" 1분째 공부 중!").lineCount)
             // 같은 글자 스타일이라 위 끝이 같으면 글자 높이도 맞는다. 예전에는 닉네임에만 위 여백 3dp가 있어 아래로 처졌음 (#880)
             assertEquals("$label: 닉네임과 공부 시간 위 끝", nickname.top.value, time.top.value, TOLERANCE.value)
         }
@@ -426,7 +426,7 @@ class SmallScreenLargeFontTest {
         const val MENU_TEXT = "오픈소스 라이선스"
         // 긴 문구 확인용: 시간·분이 모두 두 자리 (#649)
         const val LONG_TIME_MS = (10 * 60 + 59) * 60_000L
-        const val LONG_TIME_TEXT = " 10시간 59분 째 공부중!"
+        const val LONG_TIME_TEXT = " 10시간 59분째 공부 중!"
         const val DEBUG_TEXT = "+1h [DEBUG]"
         const val ONE_HOUR_MS = 3_600_000L
         const val TEN_HOURS_MS = 36_000_000L

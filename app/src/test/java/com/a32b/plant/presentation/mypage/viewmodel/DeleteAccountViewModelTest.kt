@@ -73,7 +73,7 @@ class DeleteAccountViewModelTest {
 
             assertEquals(
                 listOf(
-                    DeleteAccountEvent.ShowToast("회원탈퇴가 완료되었어요."),
+                    DeleteAccountEvent.ShowToast("회원 탈퇴가 완료되었어요."),
                     DeleteAccountEvent.NavigateToSignIn
                 ),
                 events
@@ -156,7 +156,7 @@ class DeleteAccountViewModelTest {
 
             assertEquals(
                 listOf(
-                    DeleteAccountEvent.ShowToast("회원탈퇴가 완료되었어요."),
+                    DeleteAccountEvent.ShowToast("회원 탈퇴가 완료되었어요."),
                     DeleteAccountEvent.NavigateToSignIn
                 ),
                 events
@@ -202,7 +202,7 @@ class DeleteAccountViewModelTest {
 
             assertEquals(
                 listOf(
-                    DeleteAccountEvent.ShowToast("회원탈퇴가 완료되었어요."),
+                    DeleteAccountEvent.ShowToast("회원 탈퇴가 완료되었어요."),
                     DeleteAccountEvent.NavigateToSignIn
                 ),
                 events

@@ -25,7 +25,7 @@ Play Console > 스토어 등록정보 > **기본 스토어 등록정보**(한국
 |------|----------|------|
 | Google 로그인, 만 14세 이상·약관·처리방침 동의, 닉네임 설정 | "[필수] 만 14세 이상이에요", "닉네임 설정" | `presentation/auth/ui/SignInScreen.kt` |
 | 화분 만들기 (태그 고르기 + 이름) | "새 화분 만들기", "태그 선택", "화분 이름" | `presentation/pot/ui/NewBornTreeScreen.kt` |
-| 스톱워치 (일시정지·재개·종료) | "일시정지", "학습하기", "학습종료" | `presentation/studying/ui/StudyingScreen.kt` |
+| 스톱워치 (일시정지·재개·종료) | "일시정지", "학습하기", "학습 종료" | `presentation/studying/ui/StudyingScreen.kt` |
 | 오늘의 학습 목표 (선택, 공부 중 체크) | "오늘의 학습 목표" | `StudyingGoalInputDialog.kt`, `StudyingGoalCheckDialog.kt` |
 | 공부 타이머 알림 (경과 시간 표시, 알림에서 일시정지·다시 시작) | "Plant 학습 중", "학습 일시정지" | `presentation/studying/service/StudyingNotifications.kt` |
 | 실시간 학습 현황 (학습 화면 아래 카드: 같은 대분류로 지금 공부 중인 사람(나도 포함) 중 공부 시간이 긴 순서로 5명, 전체 인원 수, "더 보기" 창에서 최대 20명. #893) | "{분류}", "지금 N명이 함께 공부 중", "더 보기" | `StudyingScreen.kt`의 `StudyingUserCard`, `StudyingUsersMoreDialog.kt`, `ObserveStudyingUsersUseCase.kt`, `ObserveStudyingUserCountUseCase.kt` |
@@ -34,15 +34,15 @@ Play Console > 스토어 등록정보 > **기본 스토어 등록정보**(한국
 | 보너스 박스 열기 | "보너스 박스 개봉" | `HomeScreen.kt` |
 | 성장 아이템 5종: 정성·햇빛·물·비료·영양제 | — | `domain/type/ItemType.kt` |
 | 화분 레벨업 Lv.0~Lv.6: 누적 학습 시간(1·5·15·30·70·150시간)을 채우고 아이템을 써서 직접 레벨업 | "화분 레벨업" | `domain/model/LevelUpCondition.kt`, `presentation/home/ui/LevelUpDialog.kt` |
-| 출석체크 (하루 한 번, 28칸 출석판, 정해진 날에 보상) | "출석체크", "출석할수록 보상이 자라나요" | `presentation/home/ui/AttendanceCheckDialog.kt`, `domain/model/AttendanceRewardTable.kt` |
+| 출석체크 (하루 한 번, 28칸 출석판, 정해진 날에 보상) | "출석 체크", "출석할수록 보상이 자라나요" | `presentation/home/ui/AttendanceCheckDialog.kt`, `domain/model/AttendanceRewardTable.kt` |
 | 내 화분 (공부 중·기른 화분 탭, 정렬) | "내 화분", "공부 중", "기른 화분" | `presentation/pot/ui/PotListScreen.kt` |
 | 화분별 공부 기록, 기록 공유 | 홈 "공부 기록" 버튼, 화분 상세 더보기 메뉴의 "커뮤니티에 공유", 글쓰기의 "공부 기록 불러오기" | `HomeScreen.kt`, `presentation/studyPlanDetail/ui/StudyPlanDetailScreen.kt`, `presentation/community/ui/CommunityPostScreen.kt` |
 | 리포트: 달력, 일간(총·최고·최저 기록)·월간(총·하루 평균·최장 연속·날짜별 막대 그래프) | "일간", "월간", "날짜별 공부 시간" | `presentation/report/` |
 | 커뮤니티: 글쓰기, 공부 기록 공유 글, 검색·태그·공유글만 보기, 댓글·좋아요·북마크, 내 활동 | "공유글만 보기", "내 활동" | `presentation/community/ui/` |
 | 신고·차단, 신고 5건 이상이면 숨김 | "신고", "사용자 차단" | `CommunityDetailScreen.kt`, `domain/model/Post.kt` |
 | 프로필 이미지 (화분 레벨이 오를수록 고를 수 있는 이미지가 늘어남) | "프로필 이미지" | `GetProfileImageLevelListUseCase.kt` (`unlockedProfileLevel`) |
-| 다크모드 (마이페이지에서 직접 켜고 끔, 기본은 라이트) | "다크모드" | `MypageScreen.kt`, `UserRepositoryImpl.observeDarkMode` |
-| 버그 제보·개선사항 제안 | "버그 제보", "개선사항 제안" | `presentation/feedback/ui/` |
+| 다크모드 (마이페이지에서 직접 켜고 끔, 기본은 라이트) | "다크 모드" | `MypageScreen.kt`, `UserRepositoryImpl.observeDarkMode` |
+| 버그 제보·개선사항 제안 | "버그 제보", "개선 사항 제안" | `presentation/feedback/ui/` |
 
 ### 쓰지 않은 기능 (없거나 준비 중)
 

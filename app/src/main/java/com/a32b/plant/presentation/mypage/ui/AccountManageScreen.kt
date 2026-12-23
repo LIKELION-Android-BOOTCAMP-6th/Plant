@@ -118,7 +118,7 @@ fun AccountManageScreen(
     deleteUiState.confirmStep?.let { step ->
         val isDeleteSecondConfirm = step == DeleteConfirmStep.SECOND
         ConfirmDialog(
-            text = if (isDeleteSecondConfirm) "정말로 탈퇴하시겠습니까?" else "탈퇴 하시겠습니까?",
+            text = if (isDeleteSecondConfirm) "정말로 탈퇴하시겠습니까?" else "탈퇴하시겠습니까?",
             semiText = if (isDeleteSecondConfirm) "탈퇴 시 모든 학습 기록이 삭제되며 복구할 수 없습니다."
             else "계정을 삭제하시려면 '예'를 눌러주세요.",
             onDismiss = deleteViewModel::dismissDeleteConfirm,
@@ -155,7 +155,7 @@ fun AccountManageScreen(
                 onClick = dropUnlessStarted { navController.navigate(Routes.BlockedUsers) }
             )
             ButtonTemplate(
-                text = "회원탈퇴",
+                text = "회원 탈퇴",
                 enabled = !deleteUiState.isLoading,
                 textColor = if (LocalIsDarkTheme.current) {
                     deleteAccountButtonContentDark

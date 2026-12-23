@@ -670,7 +670,7 @@ fun HomeTopBar(
                             R.drawable.plant_attendance_before
                         }
                     ),
-                    contentDescription = "출석체크",
+                    contentDescription = "출석 체크",
                     modifier = Modifier.size(32.dp)
                 )
             }

@@ -61,7 +61,7 @@ fun ImprovementSuggestionScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BackTopBar(
-                title = "개선사항 제안",
+                title = "개선 사항 제안",
                 onBack = { popBackStackSafely() },
                 backEnabled = !uiState.isLoading
             )

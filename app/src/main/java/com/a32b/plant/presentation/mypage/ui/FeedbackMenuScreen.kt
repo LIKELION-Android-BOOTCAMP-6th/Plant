@@ -43,7 +43,7 @@ fun FeedbackMenuScreen(navController: NavController) {
                 onClick = dropUnlessStarted { navController.navigate(Routes.BugReport) }
             )
             ButtonTemplate(
-                text = "개선사항 제안",
+                text = "개선 사항 제안",
                 onClick = dropUnlessStarted { navController.navigate(Routes.ImprovementSuggestion) }
             )
         }

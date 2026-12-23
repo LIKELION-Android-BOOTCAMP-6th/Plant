@@ -47,7 +47,7 @@ class AttendanceBoardSummaryRemovedTest {
 
             composeRule.onAllNodesWithText("✓", useUnmergedTree = true).assertCountEquals(checked)
             // 창 위쪽 제목·문구는 그대로
-            composeRule.onNodeWithText("출석체크").assertExists()
+            composeRule.onNodeWithText("출석 체크").assertExists()
             composeRule.onNodeWithText("출석할수록 보상이 자라나요").assertExists()
         }
     }

@@ -61,7 +61,7 @@ fun TermsAndPoliciesScreen(
                 onClick = viewModel::onTermsOfServiceClick
             )
             ButtonTemplate(
-                text = "개인정보처리방침",
+                text = "개인정보 처리방침",
                 onClick = viewModel::onPrivacyPolicyClick
             )
             ButtonTemplate(

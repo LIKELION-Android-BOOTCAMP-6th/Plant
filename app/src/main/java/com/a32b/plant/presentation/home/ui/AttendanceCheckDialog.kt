@@ -104,7 +104,7 @@ internal fun AttendanceDialogContent(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "출석체크",
+                        text = "출석 체크",
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
