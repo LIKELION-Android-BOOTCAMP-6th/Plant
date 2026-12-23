@@ -109,7 +109,7 @@ class GoalPresetsViewModelTest {
     }
 
     @Test
-    fun `추가하면 공백을 지워 맨 뒤에 저장하고 창을 닫는다`() = runVmTest(potsFlow("가")) { vm ->
+    fun `추가하면 공백을 지워 맨 뒤에 저장하고 창을 닫고 안내한다`() = runVmTest(potsFlow("가")) { vm ->
         vm.onAddClick()
         assertEquals(GoalPresetEditor(null, ""), vm.state.editor)
         vm.onTextChange(" 나 ")
@@ -118,7 +118,7 @@ class GoalPresetsViewModelTest {
         assertEquals(listOf(listOf("가", "나")), savedLists)
         assertNull(vm.state.editor)
         assertFalse(vm.state.isLoading)
-        assertTrue(toasts.isEmpty())
+        assertEquals(listOf(GOAL_PRESET_SAVED_MESSAGE), toasts)
     }
 
     @Test
@@ -129,6 +129,7 @@ class GoalPresetsViewModelTest {
         vm.onSaveClick()
 
         assertEquals(listOf(listOf("가", "라", "다")), savedLists)
+        assertEquals(listOf(GOAL_PRESET_SAVED_MESSAGE), toasts)
     }
 
     @Test
@@ -139,6 +140,7 @@ class GoalPresetsViewModelTest {
 
         assertTrue(savedLists.isEmpty())
         assertNull(vm.state.editor)
+        assertTrue(toasts.isEmpty())
     }
 
     @Test
@@ -148,6 +150,7 @@ class GoalPresetsViewModelTest {
 
         assertEquals(listOf(listOf("나")), savedLists)
         assertNull(vm.state.editor)
+        assertEquals(listOf(GOAL_PRESET_DELETED_MESSAGE), toasts)
     }
 
     @Test

@@ -326,8 +326,8 @@ fun StudyPlanDetailScreen(
                             semiText = "이 화분과 모든 학습 기록이 영구 삭제됩니다.\n정말 삭제하시겠습니까?",
                             onDismiss = { viewModel.setPotDeleteDialogShown(false) },
                             onConfirm = {
-                                viewModel.confirmDeleteEntirePot { notice ->
-                                    notice?.let { context.showToast(it) }
+                                viewModel.confirmDeleteEntirePot { message ->
+                                    context.showToast(message)
                                     navController.popBackStack()
                                 }
                             },

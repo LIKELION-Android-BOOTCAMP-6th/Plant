@@ -42,6 +42,8 @@ sealed class GoalPresetsEvent {
 }
 
 internal const val GOAL_PRESET_LIMIT_MESSAGE = "자주 쓰는 목표는 ${GoalPresetRule.MAX_COUNT}개까지 저장할 수 있어요."
+internal const val GOAL_PRESET_SAVED_MESSAGE = "목표를 저장했어요."
+internal const val GOAL_PRESET_DELETED_MESSAGE = "목표를 삭제했어요."
 internal const val GOAL_PRESET_EMPTY_MESSAGE = "목표를 입력해 주세요."
 internal const val GOAL_PRESET_DUPLICATE_MESSAGE = "이미 저장한 목표예요."
 internal const val GOAL_PRESET_READ_ONLY_MESSAGE = "완료한 화분의 목표는 바꿀 수 없어요."
@@ -129,7 +131,7 @@ class GoalPresetsViewModel @Inject constructor(
         if (_uiState.value.isLoading) return
         val original = _uiState.value.editor?.original ?: return
         val presets = editablePresetsOrNotify() ?: return
-        save(presets, presets - original)
+        save(presets, presets - original, GOAL_PRESET_DELETED_MESSAGE)
     }
 
     /** 바꿀 수 있는 목록. 보는 사이 다른 기기에서 화분을 삭제·완료했으면 이유를 안내하고 null */
@@ -157,8 +159,8 @@ class GoalPresetsViewModel @Inject constructor(
 
     fun onDiscardConfirm() = closeEditor()
 
-    /** 실패하면 안내만 하고 입력 창은 그대로 둔다 (다시 시도할 수 있게) */
-    private fun save(current: List<String>, new: List<String>) {
+    /** 저장되면 [savedMessage], 오프라인이면 [NETWORK_SLOW_MESSAGE]로 안내한다. 실패하면 안내만 하고 입력 창은 그대로 둔다 (다시 시도할 수 있게) */
+    private fun save(current: List<String>, new: List<String>, savedMessage: String = GOAL_PRESET_SAVED_MESSAGE) {
         if (_uiState.value.isLoading) return
         _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
@@ -166,7 +168,7 @@ class GoalPresetsViewModel @Inject constructor(
                 updatePotGoalPresetsUseCase(potId, current, new)
                     .onSuccess { result ->
                         closeEditor()
-                        if (result == SaveResult.Pending) sendToast(NETWORK_SLOW_MESSAGE)
+                        sendToast(if (result == SaveResult.Pending) NETWORK_SLOW_MESSAGE else savedMessage)
                     }
                     .onFailure { error ->
                         // 세션 만료는 UseCase에서 처리(세션 만료 안내)하므로 토스트를 띄우지 않는다

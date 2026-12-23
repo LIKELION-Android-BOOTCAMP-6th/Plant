@@ -10,7 +10,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.a32b.plant.R
 
 // 덮개 투명도: M3 BottomSheetDefaults.ScrimColor와 같은 값 (material3 1.4.0 ScrimTokens.ContainerOpacity)
 internal const val LOADING_SCRIM_ALPHA = 0.32f
@@ -20,16 +26,29 @@ internal const val LOADING_SCRIM_ALPHA = 0.32f
  *
  * 덮개는 터치만 막는다. TalkBack의 두 번 탭은 터치를 거치지 않으므로, 덮개 아래 내용에는
  * [hideFromAccessibilityWhileLoading]을 같은 조건으로 함께 붙인다 (#767)
+ *
+ * [message]는 화면에 그리지 않고 TalkBack에만 알리는 진행 안내다. 무엇을 하는 중인지 구분해 줄 화면에서만 따로 넘긴다 (#768)
  */
 @Composable
-fun LoadingBox(modifier: Modifier = Modifier.fillMaxSize()){
+fun LoadingBox(
+    modifier: Modifier = Modifier.fillMaxSize(),
+    message: String = stringResource(R.string.loading_in_progress)
+) {
     Box(
         modifier = modifier
             .background(MaterialTheme.colorScheme.scrim.copy(alpha = LOADING_SCRIM_ALPHA))
             .pointerInput(Unit){ detectTapGestures {  } }, //백그라운드 클릭 불가하게 처리
         contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        CircularProgressIndicator(
+            // liveRegion: 포커스가 오지 않아도 덮개가 뜬 것을 알리게 한다.
+            // paneTitle은 확인 창이 닫히며 덮개가 뜨는 삭제 흐름에서 대부분 읽히지 않아 쓰지 않았다 (에뮬레이터 API 33 TalkBack 14.2로 비교, #768)
+            modifier = Modifier.semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = message
+            },
+            color = MaterialTheme.colorScheme.primary
+        )
     }
 }
 

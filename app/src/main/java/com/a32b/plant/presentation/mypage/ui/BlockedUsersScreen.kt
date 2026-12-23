@@ -117,7 +117,8 @@ fun BlockedUsersScreen(
             }
 
             // 해제 처리 중 — 해제하면 목록에서 바로 빠져 확인 창이 먼저 닫히므로, 처리가 끝날 때까지(오프라인이면 최대 5초) 여기서 표시한다
-            if (uiState.isLoading) LoadingBox()
+            // 확인 창이 떠 있는 동안에는 창 안의 덮개만 쓴다. 창과 함께 띄우면 TalkBack이 진행 안내를 읽지 않는다 (Z Flip 3 삼성 TalkBack 15.1로 확인, #768)
+            if (uiState.isLoading && uiState.unblockTarget == null) LoadingBox()
         }
     }
 }
