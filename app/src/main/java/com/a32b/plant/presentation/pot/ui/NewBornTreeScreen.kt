@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavController
 import com.a32b.plant.R
 import com.a32b.plant.core.navigation.Routes
+import com.a32b.plant.presentation.pot.viewmodel.NewBornTreeEvent
 import com.a32b.plant.presentation.pot.viewmodel.NewBornTreeViewModel
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -80,9 +81,9 @@ fun NewBornTreeScreen(navController: NavController,
     var potName by remember {mutableStateOf("")}
     //실패
     LaunchedEffect(Unit) {
-        viewModel.errorMessage.collect { message ->
-            if (message.isNotEmpty()) {
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        viewModel.event.collect { event ->
+            when (event) {
+                is NewBornTreeEvent.ShowToast -> context.showToast(event.message, Toast.LENGTH_LONG)
             }
         }
     }

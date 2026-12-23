@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -28,7 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 새 화분 만들기 완료 버튼 연타 (#672) */
+/** 새 화분 만들기: 완료 버튼 연타 (#672), 화분 종류 (#889), 실패 안내 (#1005) */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NewBornTreeViewModelTest {
 
@@ -131,6 +132,118 @@ class NewBornTreeViewModelTest {
 
         assertEquals(PotType.DEFAULT, viewModel.selectedPotType.value)
         assertEquals(listOf(PotType.DEFAULT), repository.addedPotTypes)
+    }
+
+    @Test
+    fun `같은 이유로 연속 실패해도 실패할 때마다 안내한다 (#1005)`() = runPotTest { repository, viewModel ->
+        repository.addPotResult = Result.Failure(AppError.Custom("실패"))
+        val toasts = mutableListOf<String>()
+        backgroundScope.launch { viewModel.collectToasts(toasts) }
+
+        repeat(2) {
+            viewModel.createPot(TAG, "화분") {}
+            runCurrent()
+        }
+
+        assertEquals(listOf("실패", "실패"), toasts)
+    }
+
+    @Test
+    fun `다른 이유로 연속 실패하면 각각 안내한다 (#1005)`() = runPotTest { repository, viewModel ->
+        val toasts = mutableListOf<String>()
+        backgroundScope.launch { viewModel.collectToasts(toasts) }
+
+        listOf("실패 1", "실패 2").forEach { message ->
+            repository.addPotResult = Result.Failure(AppError.Custom(message))
+            viewModel.createPot(TAG, "화분") {}
+            runCurrent()
+        }
+
+        assertEquals(listOf("실패 1", "실패 2"), toasts)
+    }
+
+    @Test
+    fun `사용자 정보가 없으면 누를 때마다 안내하고 저장하지 않는다 (#1005)`() = runPotTest { repository, viewModel ->
+        CurrentUser.clear()
+        val toasts = mutableListOf<String>()
+        backgroundScope.launch { viewModel.collectToasts(toasts) }
+
+        repeat(2) {
+            viewModel.createPot(TAG, "화분") {}
+            runCurrent()
+        }
+
+        assertEquals(List(2) { "사용자 정보가 없어요. 다시 로그인해주세요." }, toasts)
+        assertTrue(repository.addedPots.isEmpty())
+    }
+
+    @Test
+    fun `이미 보여 준 실패 안내는 다시 구독해도 나오지 않는다 (#1005)`() = runPotTest { repository, viewModel ->
+        repository.addPotResult = Result.Failure(AppError.Custom("실패"))
+        val first = mutableListOf<String>()
+        val firstJob = backgroundScope.launch { viewModel.collectToasts(first) }
+        viewModel.createPot(TAG, "화분") {}
+        runCurrent()
+        firstJob.cancel()
+        runCurrent()
+
+        val second = mutableListOf<String>()
+        backgroundScope.launch { viewModel.collectToasts(second) }
+        runCurrent()
+
+        assertEquals(listOf("실패"), first)
+        assertEquals(emptyList<String>(), second)
+    }
+
+    @Test
+    fun `실패 뒤 다시 눌러 성공하면 실패 안내를 더 보내지 않는다 (#1005)`() = runPotTest { repository, viewModel ->
+        repository.addPotResult = Result.Failure(AppError.Custom("실패"))
+        val toasts = mutableListOf<String>()
+        val notices = mutableListOf<String>()
+        backgroundScope.launch { viewModel.collectToasts(toasts) }
+
+        viewModel.createPot(TAG, "화분") { notices += it }
+        runCurrent()
+        repository.addPotResult = Result.Success(SaveResult.Saved)
+        viewModel.createPot(TAG, "화분") { notices += it }
+        runCurrent()
+
+        assertEquals(listOf("실패"), toasts)
+        assertEquals(listOf(POT_CREATED_MESSAGE), notices)
+    }
+
+    @Test
+    fun `저장 중 연타한 뒤 실패하면 한 번만 안내한다 (#1005)`() = runPotTest { repository, viewModel ->
+        val gate = CompletableDeferred<Unit>()
+        repository.addPotGate = gate
+        repository.addPotResult = Result.Failure(AppError.Custom("실패"))
+        val toasts = mutableListOf<String>()
+        backgroundScope.launch { viewModel.collectToasts(toasts) }
+
+        repeat(2) { viewModel.createPot(TAG, "화분") {} }
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, repository.addedPots.size)
+        assertEquals(listOf("실패"), toasts)
+    }
+
+    @Test
+    fun `오프라인이면 실패 안내를 보내지 않는다 (#1005)`() = runPotTest { repository, viewModel ->
+        repository.addPotResult = Result.Success(SaveResult.Pending)
+        val toasts = mutableListOf<String>()
+        backgroundScope.launch { viewModel.collectToasts(toasts) }
+
+        viewModel.createPot(TAG, "화분") {}
+        runCurrent()
+
+        assertEquals(emptyList<String>(), toasts)
+    }
+
+    private suspend fun NewBornTreeViewModel.collectToasts(into: MutableList<String>) = event.collect { event ->
+        when (event) {
+            is NewBornTreeEvent.ShowToast -> into += event.message
+        }
     }
 
     private fun runPotTest(
