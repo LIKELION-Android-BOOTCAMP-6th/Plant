@@ -13,6 +13,7 @@
 | `hosting/public/privacy-policy.html` | 변환 결과. 커밋하지 않음 (`.gitignore`) |
 | `hosting/public/terms.html` | 변환 결과. 커밋하지 않음 (`.gitignore`) |
 | `hosting/public/account-deletion.html` | 변환 결과. 커밋하지 않음 (`.gitignore`) |
+| `hosting/public/guide.html`, `hosting/public/guide/` | 앱 이용 가이드와 스크린샷 (#845). **이 HTML이 원본**이고 변환 스크립트를 거치지 않는다. 커밋한다 (아래 "앱 이용 가이드") |
 | `hosting/public/index.html`, `404.html` | 운영 사이트에 있던 Firebase 기본 페이지를 그대로 옮김 (아래 "기존 파일 보존") |
 | `firebase.json`의 `hosting` | `hosting/public`을 배포하고, 배포 직전(`predeploy`)에 변환 스크립트를 실행 |
 
@@ -23,12 +24,13 @@
 | 개인정보처리방침 | https://plant-82b09.web.app/privacy-policy.html | `LegalUrls.PRIVACY_POLICY` |
 | 서비스 이용약관 | https://plant-82b09.web.app/terms.html | `LegalUrls.TERMS_OF_SERVICE` |
 | 계정 삭제 안내 | https://plant-82b09.web.app/account-deletion.html | 없음 (앱에서 직접 열지 않음. 처리방침 4절·6절에서 링크) |
+| 앱 이용 가이드 | https://plant-82b09.web.app/guide.html | `GuideUrls.APP_GUIDE` (마이페이지 > 앱 이용 가이드, `MyPageViewModel`) |
 
-앱에서 여는 곳: 마이페이지 > 약관 및 정책(`TermsAndPoliciesViewModel`), 첫 로그인 닉네임 설정 다이얼로그의 "보기"(`SignInViewModel`, #661). 두 곳 모두 `core/util/LegalUrls.kt`의 상수를 쓴다.
+앱에서 여는 곳: 마이페이지 > 약관 및 정책(`TermsAndPoliciesViewModel`), 첫 로그인 닉네임 설정 다이얼로그의 "보기"(`SignInViewModel`, #661). 약관·처리방침은 두 곳 모두 `core/util/LegalUrls.kt`의 상수를 쓴다.
 
 계정 삭제 안내는 Play Console > 앱 콘텐츠 > 데이터 보안의 "계정 삭제 URL"에 등록하는 페이지다 (#632). 탈퇴 경로 문구·순서(`BottomBar.kt` "마이페이지", `MypageScreen.kt` "계정 관리", `AccountManageScreen.kt` 회원탈퇴·확인 창 문구·버튼, `DeleteAccountViewModel.kt` 완료 안내)나 탈퇴 처리(`functions/accountDeletion.js`의 `deleteUserData`), 처리방침 3절을 바꾸면 이 페이지도 함께 고친다. Play Console 답변 초안은 `docs/PLAY_CONSOLE.md`에 있다.
 
-파일 이름(주소)을 바꾸거나 페이지를 추가하면 `hosting/build-legal.mjs`의 `PAGES`, 앱의 주소 상수, `.gitignore`(변환 결과 HTML)를 함께 고친다. `.gitignore`에 넣지 않으면 변환 결과가 커밋되어, 커밋된 HTML을 손으로 고쳐도 배포 때 md 내용으로 덮어써진다. 계정 삭제 안내 주소를 바꾸면 처리방침 4절·6절의 링크, 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 3절의 URL, Play Console에 등록한 URL, `docs/ACCOUNT_DELETION_REQUEST.md` 5절 회신 문구의 URL도 함께 바꾼다. 계정 삭제 안내 2절(메일 요청 방법·본인 확인)이나 처리방침 4절·6절의 본인 확인 문장을 바꾸면 `docs/ACCOUNT_DELETION_REQUEST.md` 3절(본인 확인)·5절(회신 문구)도 함께 고친다. 처리방침 주소를 바꾸면 계정 삭제 안내의 처리방침 링크(3절), 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 4절의 처리방침 URL, Play Console에 등록한 처리방침 URL, `LegalUrls` 주소를 확인하는 테스트(`TermsAndPoliciesViewModelTest`), Google 인증 플랫폼 브랜딩(OAuth 동의 화면)의 개인정보처리방침 링크와 그 값을 적은 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표도 함께 바꾼다. 이용약관 주소를 바꾸면 위의 파일 이름 변경 항목에 더해 이 문서의 주소 표, `TermsAndPoliciesViewModelTest`의 약관 주소, Google 인증 플랫폼 브랜딩의 서비스 약관 링크와 같은 브랜딩 표를 바꾼다. 호스팅 주소(`plant-82b09.web.app`)를 바꾸면 위 처리방침·이용약관·계정 삭제 안내 주소 변경 항목에 더해 Google 인증 플랫폼 브랜딩의 홈페이지·승인된 도메인과 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표의 같은 행도 바꾼다. 처리방침 12절 연락처를 바꾸면 계정 삭제 안내 4절 문의처와 이용약관 제16조 문의처도 함께 바꾼다.
+파일 이름(주소)을 바꾸거나 페이지를 추가하면 `hosting/build-legal.mjs`의 `PAGES`, 앱의 주소 상수, `.gitignore`(변환 결과 HTML)를 함께 고친다. `.gitignore`에 넣지 않으면 변환 결과가 커밋되어, 커밋된 HTML을 손으로 고쳐도 배포 때 md 내용으로 덮어써진다. 계정 삭제 안내 주소를 바꾸면 처리방침 4절·6절의 링크, 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 3절의 URL, Play Console에 등록한 URL, `docs/ACCOUNT_DELETION_REQUEST.md` 5절 회신 문구의 URL도 함께 바꾼다. 계정 삭제 안내 2절(메일 요청 방법·본인 확인)이나 처리방침 4절·6절의 본인 확인 문장을 바꾸면 `docs/ACCOUNT_DELETION_REQUEST.md` 3절(본인 확인)·5절(회신 문구)도 함께 고친다. 처리방침 주소를 바꾸면 계정 삭제 안내의 처리방침 링크(3절), 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 4절의 처리방침 URL, Play Console에 등록한 처리방침 URL, `LegalUrls` 주소를 확인하는 테스트(`TermsAndPoliciesViewModelTest`), Google 인증 플랫폼 브랜딩(OAuth 동의 화면)의 개인정보처리방침 링크와 그 값을 적은 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표도 함께 바꾼다. 이용약관 주소를 바꾸면 위의 파일 이름 변경 항목에 더해 이 문서의 주소 표, `TermsAndPoliciesViewModelTest`의 약관 주소, Google 인증 플랫폼 브랜딩의 서비스 약관 링크와 같은 브랜딩 표를 바꾼다. 호스팅 주소(`plant-82b09.web.app`)를 바꾸면 위 처리방침·이용약관·계정 삭제 안내 주소 변경 항목에 더해 Google 인증 플랫폼 브랜딩의 홈페이지·승인된 도메인과 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표의 같은 행, 앱 이용 가이드 주소(`GuideUrls.APP_GUIDE`, `MyPageViewModelTest`의 가이드 주소, 이 문서의 주소 표)도 바꾼다. 처리방침 12절 연락처를 바꾸면 계정 삭제 안내 4절 문의처와 이용약관 제16조 문의처도 함께 바꾼다.
 
 ## 문서 수정 절차
 
@@ -40,6 +42,56 @@
 3. 이용약관을 바꾸면 제3조에 따라 시행일 7일 전(이용자에게 불리한 변경은 30일 전)부터 알린다
 4. 앱 동작이 바뀌는 PR(수집 항목, 탈퇴 처리, 커뮤니티 공개 범위, 신고 사유·블라인드 기준, 아이템 이름, 데이터를 수집하는 SDK 추가·설정 변경(예: Analytics 데이터 수집 설정(광고 ID 수집 끄기 등, #785), Crashlytics) 등)은 같은 PR에서 처리방침·이용약관을 함께 고친다. 앱 탈퇴 화면 문구·순서, 탈퇴 처리, 처리방침 3절(수집 항목이 바뀌어 3절 가 목록이 바뀌는 경우와 보관 기간 포함)이 바뀌면 계정 삭제 안내(`account-deletion.md`)도 함께 고친다. Play Console 데이터 보안 양식·광고 ID 선언(답변 초안 `docs/PLAY_CONSOLE.md`)도 같이 확인한다. Google Analytics 관리 > 데이터 보관 값(현재 이벤트 2개월, 사용자 14개월·새 활동 시 재설정)을 바꾸면 처리방침 3절 다와 계정 삭제 안내 3절 다도 고친다. Firestore 백업·PITR 보관 기간(현재 7일, `docs/FIRESTORE_BACKUP.md`)을 늘리거나 매주 백업 일정을 추가할 때도 처리방침 3절 다와 계정 삭제 안내 3절 다("최대 7일"), `docs/ACCOUNT_DELETION_REQUEST.md` 5절 "삭제 완료" 회신 문구를 고친다
 5. 로컬에서 미리 보기: `node hosting/build-legal.mjs` 실행 후 `hosting/public/*.html`을 브라우저로 연다
+
+## 앱 이용 가이드 (#845)
+
+`hosting/public/guide.html`을 직접 고치고 아래 "배포" 절차로 올린다. 앱 업데이트 없이 내용과 스크린샷을 바꿀 수 있다.
+
+- 첫 배포는 2026-12-24에 했다 (PR #1014). 페이지를 지우거나 주소를 바꾸면 이미 설치된 앱의 버튼이 404 페이지를 연다
+- Hosting은 한 번에 전체가 배포되므로, 가이드만 고쳤어도 `docs/legal`의 배포하지 않은 변경이 함께 올라간다. 배포 전에 그 변경을 올려도 되는지 확인하고 (#939의 계정 삭제 안내 항목), 아직 올리면 안 되면 아래 "가이드만 배포"로 한다
+- 가이드 버튼이 든 앱이 공개된 뒤에는, 공개된 앱에 없는 기능이나 바뀐 버튼 이름을 가이드에 먼저 적지 않는다. 1.0.2까지는 앱에서 가이드를 여는 곳이 없어, 첫 가이드는 다음에 공개할 앱 기준으로 적었다
+- 앱에서 아래 값이나 화면 문구를 바꾸면 가이드도 함께 고친다
+
+| 가이드 내용 | 기준 코드 |
+|------|------|
+| 레벨별 누적 학습 시간 (3절 표) | `domain/model/LevelUpCondition.kt` `PotLevelConditions` |
+| 공부 보상 (3절 표) | `functions/calculations.js` `STUDY_REWARD_TIERS` |
+| 재료 상한 9,999개 | `functions/calculations.js` `ITEM_COUNT_LIMIT` |
+| 오프라인 기록 저장 기한 7일 (공부를 시작한 때부터) | `domain/model/StudyLog.kt` `MAX_OFFLINE_SYNC_DAYS`, `firestore.rules` `maxOfflineSyncDays` |
+| 출석 28칸, 박스 한 번에 100개, 무료 골드 100 | `functions/calculations.js` `MONTHLY_ATTENDANCE_LIMIT`, `functions/index.js` `BONUS_BOX_MAX_OPEN_COUNT`, `functions/shop.js` `DAILY_GOLD_AMOUNT` |
+| 화분 이름 15글자, 목표 10개, 최대 24시간, 알림 30분 | `PotNameRule.kt`, `StudyingConstants.kt`, `StudyLog.kt` |
+| 재료 얻는 방법 | 홈 "?" 말풍선(`MaterialGuideBalloon.kt`)과 어긋나지 않게 |
+
+- 스크린샷은 `hosting/public/guide/`에 WebP(가로 720px, 상태바·내비게이션 바는 잘라 냄)로 넣는다. 실제 사용자의 닉네임·글이 보이지 않게, 예시 데이터를 넣은 화면을 쓴다. 바꿀 때 파일 이름도 바꾸면 브라우저에 남은 이전 이미지가 보이지 않는다
+
+### 가이드만 배포
+
+`docs/legal`에 아직 올리면 안 되는 변경이 있을 때 쓴다. 약관·처리방침·계정 삭제 안내는 운영에 있는 파일을 받아 그대로 다시 올린다. 레포의 `firebase.json`을 쓰지 않아 `predeploy`(변환 스크립트)가 실행되지 않는다.
+
+develop에 머지된 뒤 **메인 폴더**에서 한다. `git switch develop`, `git pull` 후 `git status --short hosting`의 출력이 비어 있는지 확인한다. 오래된 브랜치에서 하면 운영 가이드가 예전 내용으로 되돌아갈 수 있다.
+
+1. 레포 폴더에서 임시 폴더를 만들고 파일을 모은다
+
+```powershell
+$d = Join-Path $env:TEMP ("plant-guide-" + (Get-Date -Format yyyyMMddHHmmss))
+New-Item -ItemType Directory "$d\public" | Out-Null
+Copy-Item hosting\public\index.html, hosting\public\404.html, hosting\public\guide.html "$d\public"
+Copy-Item -Recurse hosting\public\guide "$d\public\guide"
+'privacy-policy.html', 'terms.html', 'account-deletion.html' | ForEach-Object { curl.exe -sSf -o "$d\public\$_" "https://plant-82b09.web.app/$_" }
+'{"hosting":{"public":"public"}}' | Out-File -Encoding ascii "$d\firebase.json"
+Get-ChildItem "$d\public" -Filter *.html | Select-Object Name, Length
+```
+
+2. HTML 6개가 모두 있고 크기가 0이 아닌지 확인한다. **빠진 파일은 배포하면 운영에서 사라지므로**, 하나라도 없으면 배포하지 않는다
+3. 배포하고 레포 폴더로 돌아온다
+
+```powershell
+Push-Location $d
+firebase deploy --only hosting --project plant-82b09
+Pop-Location
+```
+
+4. 가이드와 계정 삭제 안내를 열어, 가이드는 새 내용이고 계정 삭제 안내는 그대로인지 확인한다
 
 ## 배포
 
@@ -68,7 +120,7 @@ firebase deploy --only hosting --project plant-82b09
 ```
 
 - `predeploy`가 `node hosting/build-legal.mjs`를 먼저 실행하므로, 배포되는 HTML은 그 시점 폴더의 md 파일과 같다 (위 확인을 거쳤다면 develop의 md 파일과 같다)
-- 배포 후 확인: 브라우저에서 위 표의 세 주소를 열어 시행일·내용 확인 (계정 삭제 안내는 로그인하지 않은 브라우저에서도 열리는지 확인) → 앱 마이페이지 > "약관 및 정책"의 "개인정보 처리방침", "서비스 이용약관"을 눌러 같은 페이지가 열리는지 확인
+- 배포 후 확인: 브라우저에서 위 표의 네 주소를 열어 시행일·내용(가이드는 스크린샷도) 확인 (계정 삭제 안내는 로그인하지 않은 브라우저에서도 열리는지 확인) → 앱 마이페이지 > "약관 및 정책"의 "개인정보 처리방침", "서비스 이용약관"을 눌러 같은 페이지가 열리는지 확인. 가이드는 마이페이지 > "앱 이용 가이드"로 확인
   - 운영 응답 헤더가 `Cache-Control: max-age=3600`이라, 전에 연 적이 있는 브라우저는 배포 후 최대 1시간 동안 이전 페이지를 보여 줄 수 있다. 이전 내용이 보이면 새로고침한다
 - 되돌리기: Firebase 콘솔 > Hosting의 출시 기록에서 이전 버전으로 롤백할 수 있다
 

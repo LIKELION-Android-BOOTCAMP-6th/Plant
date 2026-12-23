@@ -70,6 +70,7 @@ import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TabTopBar
+import com.a32b.plant.presentation.core.extension.openUrl
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.mypage.viewmodel.MyPageEvent
 import com.a32b.plant.presentation.mypage.viewmodel.MyPageUiState
@@ -103,6 +104,7 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
                         event.message,
                         if (event.isLong) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
                     )
+                is MyPageEvent.OpenUrl -> context.openUrl(event.url)
             }
         }
     }
@@ -148,9 +150,7 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
                 onDarkModeToggle = { isDarkMode ->
                     viewModel.updateDarkMode(isDarkMode)
                 },
-                onGuideClick = {
-                    context.showToast("준비 중이에요.")
-                },
+                onGuideClick = viewModel::onGuideClick,
                 onFeedbackMenuClick = dropUnlessStarted { navController.navigate(Routes.FeedbackMenu) },
                 onTermsAndPoliciesClick = dropUnlessStarted { navController.navigate(Routes.TermsAndPolicies) },
                 onLogoutClick = viewModel::openLogoutDialog,
@@ -200,7 +200,7 @@ private fun MyPageContent(
                         onToggle = onDarkModeToggle
                     )
                 }
-                ButtonTemplate(text = "사용 가이드", onClick = onGuideClick)
+                ButtonTemplate(text = "앱 이용 가이드", onClick = onGuideClick)
                 ButtonTemplate(text = "의견 보내기", onClick = onFeedbackMenuClick)
                 ButtonTemplate(text = "약관 및 정책", onClick = onTermsAndPoliciesClick)
                 ButtonTemplate(text = "계정 관리", onClick = onAccountManageClick)
