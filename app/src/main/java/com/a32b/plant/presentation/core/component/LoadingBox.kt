@@ -41,15 +41,24 @@ fun LoadingBox(
         contentAlignment = Alignment.Center
     ) {
         CircularProgressIndicator(
-            // liveRegion: 포커스가 오지 않아도 덮개가 뜬 것을 알리게 한다.
-            // paneTitle은 확인 창이 닫히며 덮개가 뜨는 삭제 흐름에서 대부분 읽히지 않아 쓰지 않았다 (에뮬레이터 API 33 TalkBack 14.2로 비교, #768)
-            modifier = Modifier.semantics {
-                liveRegion = LiveRegionMode.Polite
-                contentDescription = message
-            },
+            modifier = Modifier.announceLoading(message),
             color = MaterialTheme.colorScheme.primary
         )
     }
+}
+
+/**
+ * 로딩 표시(스피너)가 나타나면 TalkBack이 [message]를 읽게 한다. 화면에는 보이지 않는다 (#768)
+ *
+ * liveRegion: 포커스가 오지 않아도 로딩 표시가 뜬 것을 알리게 한다.
+ * paneTitle은 확인 창이 닫히며 덮개가 뜨는 삭제 흐름에서 대부분 읽히지 않아 쓰지 않았다 (에뮬레이터 API 33 TalkBack 14.2로 비교, #768)
+ *
+ * 버튼 자리에 스피너를 보여줄 때는 버튼 안에 넣지 말고 버튼 위에 겹쳐 그린다.
+ * 버튼 글자를 지우고 스피너만 버튼 안에 넣었더니, 버튼 가장자리를 짚어도 아무것도 읽지 않았다 (같은 환경에서 비교, #1001)
+ */
+fun Modifier.announceLoading(message: String): Modifier = semantics {
+    liveRegion = LiveRegionMode.Polite
+    contentDescription = message
 }
 
 /**

@@ -5,6 +5,7 @@ import com.a32b.plant.domain.model.User
 import com.a32b.plant.fake.FakeUserRepository
 import com.a32b.plant.domain.usecase.pot.ObserveSelectablePotTypesUseCase
 import androidx.lifecycle.viewModelScope
+import com.a32b.plant.core.util.NETWORK_SLOW_MESSAGE
 import com.a32b.plant.di.CurrentUser
 import com.a32b.plant.di.UserModel
 import com.a32b.plant.domain.error.AppError
@@ -35,7 +36,7 @@ class NewBornTreeViewModelTest {
     fun `저장을 기다리는 중 다시 눌러도 화분은 한 번만 만든다`() = runPotTest { repository, viewModel ->
         val gate = CompletableDeferred<Unit>()
         repository.addPotGate = gate
-        val notices = mutableListOf<String?>()
+        val notices = mutableListOf<String>()
 
         viewModel.createPot(TAG, "화분") { notices += it }
         viewModel.createPot(TAG, "화분") { notices += it }   // 저장 대기 중 (게이트 미완료)
@@ -45,14 +46,14 @@ class NewBornTreeViewModelTest {
         runCurrent()
 
         assertEquals(listOf(Triple(UID, TAG, "화분")), repository.addedPots)
-        assertEquals(listOf<String?>(null), notices)
+        assertEquals(listOf(POT_CREATED_MESSAGE), notices)
         assertFalse(viewModel.isUploading.value)
     }
 
     @Test
     fun `저장이 실패하면 다시 눌러 재시도할 수 있다`() = runPotTest { repository, viewModel ->
         repository.addPotResult = Result.Failure(AppError.Network())
-        val notices = mutableListOf<String?>()
+        val notices = mutableListOf<String>()
 
         viewModel.createPot(TAG, "화분") { notices += it }
         runCurrent()
@@ -61,7 +62,18 @@ class NewBornTreeViewModelTest {
         runCurrent()
 
         assertEquals(2, repository.addedPots.size)
-        assertEquals(listOf<String?>(null), notices)
+        assertEquals(listOf(POT_CREATED_MESSAGE), notices)
+    }
+
+    @Test
+    fun `오프라인이면 완료 안내 없이 네트워크 안내만 넘긴다 (#1001)`() = runPotTest { repository, viewModel ->
+        repository.addPotResult = Result.Success(SaveResult.Pending)
+        val notices = mutableListOf<String>()
+
+        viewModel.createPot(TAG, "화분") { notices += it }
+        runCurrent()
+
+        assertEquals(listOf(NETWORK_SLOW_MESSAGE), notices)
     }
 
     @Test
