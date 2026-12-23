@@ -21,6 +21,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -372,14 +374,129 @@ class MyPageViewModelTest {
         }
     }
 
+    // 다크 모드 저장 실패 안내 (#1011): 켜기·끄기 모두 토스트가 한 번 나오고 스위치는 원래 상태로 남는다
+    @Test
+    fun `dark mode save failure shows one toast and keeps switch state`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        try {
+            Dispatchers.setMain(dispatcher)
+            for (savedDarkMode in listOf(false, true)) {
+                val users = FakeUserRepository(testUser())
+                users.updateDarkModeResult = Result.Failure(darkModeSaveError)
+                val viewModel = createViewModel(users, darkModeFlow = MutableStateFlow(savedDarkMode))
+                val events = collectEvents(viewModel, dispatcher)
+
+                viewModel.updateDarkMode(!savedDarkMode)
+                runCurrent()
+
+                assertEquals(listOf(!savedDarkMode), users.darkModeUpdates)
+                assertEquals(listOf<MyPageEvent>(darkModeSaveErrorToast), events)
+                assertEquals(savedDarkMode, viewModel.uiState.value.isDarkMode)
+                assertFalse(viewModel.uiState.value.isDarkModeUpdating)
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // 실패한 뒤 다시 누를 수 있고, 또 실패하면 토스트가 다시 나오고 성공하면 나오지 않는다 (#1011)
+    @Test
+    fun `dark mode shows toast on every failure and none on later success`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        try {
+            Dispatchers.setMain(dispatcher)
+            val savedDarkMode = MutableStateFlow(false)
+            val users = FakeUserRepository(testUser())
+            users.updateDarkModeResult = Result.Failure(darkModeSaveError)
+            val viewModel = createViewModel(users, darkModeFlow = savedDarkMode)
+            val events = collectEvents(viewModel, dispatcher)
+
+            viewModel.updateDarkMode(true)
+            runCurrent()
+            viewModel.updateDarkMode(true)
+            runCurrent()
+            assertEquals(listOf<MyPageEvent>(darkModeSaveErrorToast, darkModeSaveErrorToast), events)
+
+            users.updateDarkModeResult = Result.Success(Unit)
+            viewModel.updateDarkMode(true)
+            savedDarkMode.value = true   // 저장된 값이 구독으로 전달된 상황
+            runCurrent()
+
+            assertEquals(listOf(true, true, true), users.darkModeUpdates)
+            assertEquals(2, events.size)
+            assertTrue(viewModel.uiState.value.isDarkMode)
+            assertFalse(viewModel.uiState.value.isDarkModeUpdating)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // 저장에 성공하면 토스트 없이 테마만 바뀐다 (#1011)
+    @Test
+    fun `dark mode save success shows no toast`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        try {
+            Dispatchers.setMain(dispatcher)
+            val savedDarkMode = MutableStateFlow(false)
+            val users = FakeUserRepository(testUser())
+            val viewModel = createViewModel(users, darkModeFlow = savedDarkMode)
+            val events = collectEvents(viewModel, dispatcher)
+
+            viewModel.updateDarkMode(true)
+            savedDarkMode.value = true   // 저장된 값이 구독으로 전달된 상황
+            runCurrent()
+
+            assertEquals(listOf(true), users.darkModeUpdates)
+            assertEquals(emptyList<MyPageEvent>(), events)
+            assertTrue(viewModel.uiState.value.isDarkMode)
+            assertFalse(viewModel.uiState.value.isDarkModeUpdating)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // 저장 중 연타하면 한 번만 저장하고 실패 토스트도 한 번만 나온다 (#1011)
+    @Test
+    fun `dark mode pressed twice while saving saves once and shows one failure toast`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        try {
+            Dispatchers.setMain(dispatcher)
+            val gate = CompletableDeferred<Unit>()
+            val users = FakeUserRepository(testUser())
+            users.updateDarkModeResult = Result.Failure(darkModeSaveError)
+            users.updateDarkModeGate = gate
+            val viewModel = createViewModel(users, darkModeFlow = MutableStateFlow(false))
+            val events = collectEvents(viewModel, dispatcher)
+
+            viewModel.updateDarkMode(true)
+            viewModel.updateDarkMode(true)   // 저장 대기 중 (게이트 미완료)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.isDarkModeUpdating)
+            assertEquals(emptyList<MyPageEvent>(), events)
+
+            gate.complete(Unit)
+            runCurrent()
+
+            assertEquals(listOf(true), users.darkModeUpdates)
+            assertEquals(listOf<MyPageEvent>(darkModeSaveErrorToast), events)
+            assertFalse(viewModel.uiState.value.isDarkModeUpdating)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private val darkModeSaveError = AppError.Local("다크 모드 설정을 저장하지 못했어요.")
+    private val darkModeSaveErrorToast = MyPageEvent.ShowToast(darkModeSaveError.message, isLong = false)
+
     private fun createViewModel(
         users: FakeUserRepository,
         auth: FakeAuthRepository = FakeAuthRepository(),
-        studySessionController: StudySessionController = createStudySessionController(users = users, auth = auth)
+        studySessionController: StudySessionController = createStudySessionController(users = users, auth = auth),
+        // 끝나는 Flow면 ObserveDarkModeUseCase가 5초 뒤 재구독을 예약해, 테스트 종료 후 Main이 복원된 뒤 남은 지연이 실행된다.
+        darkModeFlow: Flow<Boolean> = flow { awaitCancellation() }
     ): MyPageViewModel {
         val notifier = NoopSessionExpiredNotifier
-        // 끝나는 Flow면 ObserveDarkModeUseCase가 5초 뒤 재구독을 예약해, 테스트 종료 후 Main이 복원된 뒤 남은 지연이 실행된다.
-        users.darkModeFlow = flow { awaitCancellation() }
+        users.darkModeFlow = darkModeFlow
         return MyPageViewModel(
             ensureCurrentUserUseCase = EnsureCurrentUserUseCase(users, notifier),
             getProfileImageLevelListUseCase = GetProfileImageLevelListUseCase(EnsureCurrentUserUseCase(users, notifier)),

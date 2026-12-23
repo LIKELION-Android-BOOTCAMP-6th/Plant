@@ -198,8 +198,10 @@ class MyPageViewModel @Inject constructor(
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { e ->
+                    // 누를 때 isDarkMode를 먼저 바꾸지 않으므로 여기서 되돌리지 않는다 (#1011)
                     _uiState.update { it.copy(isDarkModeUpdating = false) }
+                    _eventChannel.send(MyPageEvent.ShowToast(e.message, isLong = false))
                 }
         }
     }

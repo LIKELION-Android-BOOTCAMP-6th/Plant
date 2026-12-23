@@ -75,9 +75,13 @@ class FakeUserRepository(
         return completeFirstLoginResult ?: Result.Success(nickname)
     }
 
+    var updateDarkModeResult: Result<Unit> = Result.Success(Unit)
+    var updateDarkModeGate: CompletableDeferred<Unit>? = null
+
     override suspend fun updateDarkMode(isDarkMode: Boolean): Result<Unit> {
         darkModeUpdates += isDarkMode
-        return Result.Success(Unit)
+        updateDarkModeGate?.await()
+        return updateDarkModeResult
     }
 
     override suspend fun updateProfile(user: User): Result<Unit> {
