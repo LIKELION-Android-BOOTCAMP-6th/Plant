@@ -14,8 +14,8 @@ class StudyingUserTimeTextTest {
 
     @Test
     fun 공부_시간이_1분_이상이면_요약_시간_규칙을_따른다() {
-        assertEquals(" 1분 째 공부중!", studyingUserTimeText(60_000L))
-        assertEquals(" 2시간 12분 째 공부중!", studyingUserTimeText(132 * 60_000L))
-        assertEquals(" 1시간 째 공부중!", studyingUserTimeText(60 * 60_000L))
+        assertEquals(" 1분째 공부 중!", studyingUserTimeText(60_000L))
+        assertEquals(" 2시간 12분째 공부 중!", studyingUserTimeText(132 * 60_000L))
+        assertEquals(" 1시간째 공부 중!", studyingUserTimeText(60 * 60_000L))
     }
 }

@@ -269,7 +269,7 @@ fun DarkModeToggleButton(
             ) {
             // 좌측
             Text(
-                text = "다크모드",
+                text = "다크 모드",
                 // 아래 메뉴 버튼(ButtonTemplate)과 같은 글자 스타일 (#801)
                 style = MaterialTheme.typography.mypageMenuLabel,
                 modifier = Modifier.padding(start = 8.dp),

@@ -334,7 +334,7 @@ class BackTopBarLayoutTest {
             simple("의견 보내기"),
             simple("약관 및 정책"),
             simple("버그 제보"),
-            simple("개선사항 제안"),
+            simple("개선 사항 제안"),
             simple("차단 목록"),
             simple("오픈소스 라이선스"),
             simple("새 화분 만들기"),

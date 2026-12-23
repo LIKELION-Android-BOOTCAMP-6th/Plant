@@ -39,7 +39,7 @@
 | 실행 중 알림의 경과 시간을 초가 바뀔 때마다 갱신 | `StudyingTimerService.startTimer()` → `updateRunning(time)` |
 | 실행 중 30초마다, 그리고 최근 앱에서 밀어서 닫을 때 기기에 학습 시간 백업 (강제 종료 뒤 복원용) | `StudySessionController.tick()` → `LOCAL_BACKUP_INTERVAL_MS`(`30_000L`)마다 `saveTime()`, `onTaskRemoved` → `saveBackup()` |
 | 알림을 누르면 앱이 열리고 진행 중인 학습 화면으로 감. 최근 앱에서 밀어서 닫은 뒤라면 자동 로그인을 거쳐 학습 화면이 열림 (로그인이 안 되어 있거나 세션 만료면 로그인 화면, 업데이트가 필요하면 업데이트 안내). 자동 로그인이 유저 정보를 읽지 못해 로그인 화면이 열리면 로그아웃은 하지 않으므로 타이머와 알림이 남음: 같은 계정으로 로그인하면 이어지고, 다른 계정이면 정리됨 | `setContentIntent(...)` (`MainActivity`를 `ACTION_OPEN_STUDYING`, `FLAG_ACTIVITY_SINGLE_TOP or FLAG_ACTIVITY_CLEAR_TOP or FLAG_ACTIVITY_NEW_TASK`로 엶) → `requestOpen()` |
-| 일시정지(화면의 일시정지 버튼, 도는 중 알림의 일시정지 버튼, 공부 중에 종료 확인 창 열기: "학습종료" 버튼·뒤로 가기) → 서비스와 도는 중 알림 종료. 대신 재생 버튼이 있는 일반 알림("학습 일시정지")을 남김: 밀어서 지울 수 있고 30분 뒤 사라짐 | `pause()` → `showPaused(...)`(`setTimeoutAfter`) + `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(lastStartId)` |
+| 일시정지(화면의 일시정지 버튼, 도는 중 알림의 일시정지 버튼, 공부 중에 종료 확인 창 열기: "학습 종료" 버튼·뒤로 가기) → 서비스와 도는 중 알림 종료. 대신 재생 버튼이 있는 일반 알림("학습 일시정지")을 남김: 밀어서 지울 수 있고 30분 뒤 사라짐 | `pause()` → `showPaused(...)`(`setTimeoutAfter`) + `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(lastStartId)` |
 | 학습 종료, 시작한 지 7일이 지난 세션(`stopIfTooOld`), 24시간 도달(버튼 없는 안내 알림을 띄움), 오류 창 확인(`onErrorConfirmClicked`) → 서비스와 알림 종료. 타이머가 이미 멈춰 있으면(종료는 보통 확인 창을 열 때, 오류 창 확인은 항상 이미 멈춰 있음) 서비스는 이미 꺼져 있어 남은 일시정지·24시간 안내 알림만 지움 | 도는 중이면 `ACTION_SYNC` → `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(lastStartId)` |
 | 로그아웃, 탈퇴, 세션 만료, 업데이트 필요 화면 → 서비스와 알림 종료. 홈 화면이 보일 때는 도는 타이머를 끄지 않고, 복구 창 대신 진행 중인 학습으로 돌아가는 배너를 보여 줌 (#883) | `StudySessionController.close()`·`closeKeepingBackup()` (`MainActivity`, `MyPageViewModel`, `DeleteAccountViewModel`, 현재 유저 관찰, `tick()`의 계정 확인), 홈은 `onHomeShown()`. 홈 복구 창의 "저장"·"폐기"도 `close()`를 부름 (보통 타이머가 멈춘 상태라 일시정지 알림만 지움) |
 | 시스템이 서비스를 끝내도 다시 시작하지 않음 | `START_NOT_STICKY` |
@@ -179,7 +179,7 @@ Google 계정 이름·사진 주소: 앱 코드는 읽지 않음(코드: `displa
 ## 3. 계정 삭제
 
 - 계정 삭제 URL: https://plant-82b09.web.app/account-deletion.html (원본 `docs/legal/account-deletion.md`, 배포 절차 `docs/LEGAL_HOSTING.md`)
-- 앱 안 경로: 마이페이지 > 계정 관리 > 회원탈퇴 → 확인 2번 → Google 계정 재확인 (코드: `AccountManageScreen.kt`)
+- 앱 안 경로: 마이페이지 > 계정 관리 > 회원 탈퇴 → 확인 2번 → Google 계정 재확인 (코드: `AccountManageScreen.kt`)
 - 앱 없이 요청: 문의 메일 (안내 페이지 2절). 운영자 처리 절차: `docs/ACCOUNT_DELETION_REQUEST.md` (#778)
 - 계정을 유지한 채 일부만 삭제: 앱에서 직접 지울 수 있는 것은 내 게시글·댓글, 좋아요·북마크(해제), 화분·학습 기록, 커뮤니티 활동 내역(선택 삭제), 차단(해제). 신고·제보 내용 속 개인정보는 메일로 요청 (안내 페이지 3절 나). 데이터 보안 양식의 "사용자가 계정을 삭제하지 않고도 데이터의 일부 또는 전체를 삭제하도록 요청할 수 있는 방법을 제공하나요?(선택사항)"에 "예"로 답하고, 데이터 삭제 URL에 계정 삭제 URL과 같은 주소를 넣음 (2026-12-01. 다른 선택지 "아니요(하지만 사용자 데이터가 90일 이내에 자동으로 삭제됨)"는 자동 삭제가 없어 해당 없음)
   - 코드: `CommunityDetailViewModel.deletePost`·`deleteComment`·`ToggleLikeUseCase`·`ToggleBookmarkUseCase`, `StudyPlanDetailViewModel`(`DeleteEntirePotUseCase`·`DeleteStudyLogUseCase`), `CommunityActivityViewModel.deleteSelected`, `BlockedUsersViewModel`(`UnblockUserUseCase`)

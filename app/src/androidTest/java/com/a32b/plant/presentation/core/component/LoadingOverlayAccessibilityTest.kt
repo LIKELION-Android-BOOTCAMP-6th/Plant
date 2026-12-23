@@ -221,7 +221,7 @@ class LoadingOverlayAccessibilityTest {
         setThemedContent {
             AttendanceDialogContent(AttendanceUiState(count = 3, isChecking = isLoading, buttonText = "출석하기"))
         }
-        assertHiddenOnlyWhileLoading("출석체크", "출석하기", "취소")
+        assertHiddenOnlyWhileLoading("출석 체크", "출석하기", "취소")
     }
 
     // ---------- 화면 (응답을 gate로 붙잡아 처리 중 상태를 만든다) ----------

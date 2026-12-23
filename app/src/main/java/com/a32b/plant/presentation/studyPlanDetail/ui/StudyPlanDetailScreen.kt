@@ -152,7 +152,7 @@ fun StudyPlanDetailScreen(
                         else viewModel.setCompleteDialogShown(true)
                     },
                 ) {
-                    Text(if (pot.isCompleted) "다시 키우기" else "학습 완료하기", style = MaterialTheme.typography.titleMedium)
+                    Text(if (pot.isCompleted) "다시 키우기" else "학습 최종 완료", style = MaterialTheme.typography.titleMedium)
                 }
             }
         ) { innerPadding ->
@@ -353,12 +353,12 @@ fun StudyPlanDetailScreen(
                     // 학습 완료 확인 다이얼로그
                     if (isCompleteDialogShown) {
                         ConfirmDialog(
-                            text = "학습 완료",
-                            semiText = "이 화분의 학습을 최종 완료할까요?\n완료 후에는 '기른 나무'에서 확인할 수 있어요.\n※ '기른 화분'에서 다시 공부 중으로 옮길 수 있어요.",
+                            text = "학습 최종 완료",
+                            semiText = "이 화분의 학습을 최종 완료할까요?\n완료 후에는 '기른 화분'에서 확인할 수 있어요.\n※ '기른 화분'에서 다시 공부 중으로 옮길 수 있어요.",
                             onDismiss = { viewModel.setCompleteDialogShown(false) },
                             onConfirm = {
                                 viewModel.completeStudyPlan { notice ->
-                                    context.showToast("\"${pot.name}\"화분의 학습을 완료했어요!")
+                                    context.showToast("\"${pot.name}\" 화분의 학습을 완료했어요!")
                                     notice?.let { context.showToast(it) }
                                     navController.popBackStack()
                                 }

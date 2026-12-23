@@ -276,7 +276,7 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                 Row {
                     //일시정지/학습시작 버튼
                     StateChangeButton(timerButtonText, timerButtonBack){ viewModel.onStudyingStatusChange()}
-                    StateChangeButton("학습종료", MaterialTheme.colorScheme.surface) {
+                    StateChangeButton("학습 종료", MaterialTheme.colorScheme.surface) {
                         viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.FINISH)
                     }
                 }
@@ -446,7 +446,7 @@ fun StudyStatusBadge(tag: String, title: String){
         color = MaterialTheme.colorScheme.background
     ) {
         Text(
-            text = "[$tag] $title 공부중",
+            text = "[$tag] $title 공부 중",
             color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))

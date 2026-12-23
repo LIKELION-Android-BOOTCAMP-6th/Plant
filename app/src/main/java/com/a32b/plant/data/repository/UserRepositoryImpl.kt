@@ -295,7 +295,7 @@ class UserRepositoryImpl @Inject constructor(
     }.fold(
         onSuccess = { Result.Success(Unit) },
         onFailure = { e ->
-            Result.Failure(handleLocalError(e, "다크모드 설정을 저장하지 못했어요."))
+            Result.Failure(handleLocalError(e, "다크 모드 설정을 저장하지 못했어요."))
         }
     )
 
