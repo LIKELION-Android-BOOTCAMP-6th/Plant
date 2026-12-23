@@ -214,7 +214,7 @@ fun SignInScreen(navController: NavController, viewModel: SignInViewModel = hilt
                                 color = if (uiState.isNicknameLoading) Color.Transparent else MaterialTheme.colorScheme.onPrimary,
                             )
                         }
-                        // 안내가 버튼 이름처럼 읽히지 않게 버튼 위에 겹쳐 그린다 (#1001)
+                        // 버튼과 진행 안내가 따로 읽히게 버튼 위에 겹쳐 그린다 (#1001)
                         if (uiState.isNicknameLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier
