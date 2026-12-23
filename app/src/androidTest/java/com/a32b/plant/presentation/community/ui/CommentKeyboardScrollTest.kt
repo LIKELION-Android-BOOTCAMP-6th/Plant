@@ -341,7 +341,7 @@ class CommentKeyboardScrollTest {
         )
         val userRepository = fake<UserRepository>("getCurrentUser" to user)
         val ensureCurrentUser = EnsureCurrentUserUseCase(userRepository, fake<SessionExpiredNotifier>())
-        val block = fake<BlockRepository>("observeBlockedUsers" to flowOf(emptyList<BlockedUser>()))
+        val block = fake<BlockRepository>("observeBlockedUsers" to flowOf(Result.Success(emptyList<BlockedUser>())))
 
         // 실제 앱(매니페스트의 adjustResize)처럼 창이 만들어질 때부터 적용해야 한다.
         // 나중에 적용하면 시스템이 창 전체를 밀어 올려(adjustPan) 앱에는 없는 움직임이 섞인다

@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavController
 import com.a32b.plant.presentation.studyPlanDetail.viewmodel.StudyPlanDetailEvent
+import com.a32b.plant.presentation.studyPlanDetail.viewmodel.StudyLogsLoadState
 import com.a32b.plant.presentation.studyPlanDetail.viewmodel.StudyPlanDetailViewModel
 import com.a32b.plant.R
 import com.a32b.plant.core.navigation.Routes
@@ -28,6 +29,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
+import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
 import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
@@ -47,6 +50,7 @@ fun StudyPlanDetailScreen(
     val popBackStackSafely = rememberPopBackStackSafely(navController)
     val potInfo by viewModel.potDetail.collectAsState()
     val logs by viewModel.studyLogs.collectAsState()
+    val logsLoadState by viewModel.studyLogsLoadState.collectAsState()
 
     // 제목 변경 다이얼로그 상태
     val isEditDialogShown by viewModel.isEditDialogShown.collectAsState()
@@ -159,8 +163,16 @@ fun StudyPlanDetailScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 // 학습 기록 리스트 영역
                 Box(modifier = Modifier.weight(1f)) {
-                    //학습 기록 없을 시
-                    if (logs.isEmpty()) {
+                    if (logsLoadState == StudyLogsLoadState.LOADING) {
+                        InlineLoadingIndicator(Modifier.fillMaxSize())
+                    } else if (logsLoadState == StudyLogsLoadState.FAILED) {
+                        LoadFailedMessage(
+                            message = "학습 기록을 불러오지 못했어요.",
+                            onRetry = { viewModel.retryStudyLogs() },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else if (logs.isEmpty()) {
+                        //학습 기록 없을 시
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center

@@ -24,6 +24,7 @@ import com.a32b.plant.domain.model.UnseenStudyReward
 import com.a32b.plant.domain.network.NetworkMonitor
 import com.a32b.plant.domain.repository.StudyingRepository
 import com.a32b.plant.domain.repository.UserRepository
+import com.a32b.plant.domain.result.getOrNull
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.type.ItemType
@@ -184,6 +185,12 @@ class HomeViewModel @Inject constructor(
     // 화분 목록 미리 구독
     private val _studyingPots = MutableStateFlow<List<Pot>>(emptyList())
     val studyingPots = _studyingPots.asStateFlow()
+
+    // 화분 목록을 한 번도 받지 못하고 실패함 (#873). 카드가 "화분 없음" 대신 실패 안내 + 다시 시도를 보여 준다
+    private val _isPotLoadFailed = MutableStateFlow(false)
+    val isPotLoadFailed = _isPotLoadFailed.asStateFlow()
+    // 이 화면에서 목록을 받은 적이 있는지 — 받은 뒤 끊기거나 다시 구독하다 실패하면 받은 목록을 그대로 둔다
+    private var hasReceivedPots = false
 
     private var potsJob: Job? = null
     private var saveLastPotJob: Job? = null
@@ -494,15 +501,18 @@ class HomeViewModel @Inject constructor(
     /**
      * 공부 중 화분 목록을 구독해 대표 화분을 고르고, 첫 화분(화분이 없으면 Pot.EMPTY)을 반영한 뒤 초기 로딩을 해제한다 (#487)
      * 실시간 구독이라 collect가 끝나지 않으므로 해제는 collect 안에서 한다.
-     * 조회 실패는 PotRepositoryImpl.getPots의 catch가 처리해 아무 값도 방출되지 않고 Flow가 끝날 수 있어,
-     * collect가 끝난 뒤에도 해제해 로딩에 갇히지 않게 한다.
+     * 조회에 실패하면 Flow가 끝나므로, collect가 끝난 뒤에도 해제해 로딩에 갇히지 않게 하고
+     * 받은 목록이 없으면 실패로 표시한다 (#873)
      */
     private fun loadActivePot(uid: String){
         potsJob?.cancel()
         potsJob = viewModelScope.launch {
             safeRunCatching {
                 getPotListUseCase.getStudyingPots(uid = uid)
-                    .collect { pots ->
+                    .collect { result ->
+                        val pots = result.getOrNull() ?: return@collect // 실패 로그는 Repository에서 남긴다
+                        hasReceivedPots = true
+                        _isPotLoadFailed.value = false
                         _studyingPots.value = pots
 
                         val pot = getActivePotUseCase(pots, selectedPotId.value)
@@ -522,11 +532,19 @@ class HomeViewModel @Inject constructor(
                         loaded()
                     }
             }.onFailure { throwable ->
-                // 필요시 에러 핸들링
+                Log.e("HomeViewModel", "화분 목록 처리 실패", throwable)
             }
+            _isPotLoadFailed.value = !hasReceivedPots
             // 방출 없이 끝났거나(조회 실패, uid 없음) 예외로 끝난 경우의 해제
             loaded()
         }
+    }
+
+    /** 화분 카드 실패 안내의 "다시 시도" (#873). 결과가 올 때까지 첫 로딩과 같은 로딩 화면을 보여 준다 */
+    fun retryLoadPots() {
+        if (!_isPotLoadFailed.value || isLoading.value) return
+        _isLoading.value = true
+        ensureCurrentUserUseCase { user -> loadActivePot(user.uid) } ?: loaded()
     }
 
     private fun sendToast(message: String) {

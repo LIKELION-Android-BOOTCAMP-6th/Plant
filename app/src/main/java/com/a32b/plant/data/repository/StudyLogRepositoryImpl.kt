@@ -5,6 +5,7 @@ import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.datasource.StudyLogRemoteDataSource
 import com.a32b.plant.data.firestore.WriteResult
 import com.a32b.plant.data.firestore.alreadyAppliedResult
+import com.a32b.plant.data.firestore.asLoadResult
 import com.a32b.plant.data.firestore.awaitServerWrite
 import com.a32b.plant.data.firestore.isRuleRejection
 import com.a32b.plant.data.firestore.resolveRejectedWrite
@@ -17,7 +18,6 @@ import com.a32b.plant.domain.result.Result
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,13 +30,8 @@ class StudyLogRepositoryImpl @Inject constructor(
 
     override fun getStudyLogs(uid: String, potId: String): Flow<Result<List<StudyLog>>> =
         remoteDataSource.getStudyLogs(uid, potId)
-            .map { dtos ->
-                val domainModels = dtos.map { it.toDomain() }
-                Result.Success(domainModels) as Result<List<StudyLog>>
-            }
-            .catch { throwable ->
-                emit(Result.Failure(mapToAppError(throwable)))
-            }
+            .map { dtos -> dtos.map { it.toDomain() } }
+            .asLoadResult { e -> mapToAppError(e) }
 
     override suspend fun getPotLogs(uid: String, potId: String): Result<List<StudyLog>> =
         safeRunCatching {

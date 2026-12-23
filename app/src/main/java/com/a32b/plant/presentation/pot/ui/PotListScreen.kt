@@ -25,6 +25,7 @@ import com.a32b.plant.R
 import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.type.PotSortType
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.TabTopBar
 import com.a32b.plant.presentation.pot.viewmodel.PotListViewModel
@@ -39,6 +40,7 @@ fun PotListScreen(
     val studyingPots by viewModel.studyingPots.collectAsState()
     val completedPots by viewModel.completedPots.collectAsState()
     val currentSort by viewModel.sortType.collectAsState()
+    val isLoadFailed by viewModel.isLoadFailed.collectAsState()
 
     // 탭 상태 관리: 0 = 공부 중 (진행 중인 화분), 1 = 기른 화분 (완료된 화분)
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -113,6 +115,15 @@ fun PotListScreen(
 
                 // 칩 아래 빈 8dp + 8dp = 16dp로 그리드 줄 간격(16dp)과 맞춤 (#826)
                 Spacer(modifier = Modifier.height(8.dp))
+
+                if (isLoadFailed) {
+                    LoadFailedMessage(
+                        message = "화분 목록을 불러오지 못했어요.",
+                        onRetry = { viewModel.retry() },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    return@Column
+                }
 
                 // 3열 그리드 (LazyVerticalGrid) 적용
                 LazyVerticalGrid(

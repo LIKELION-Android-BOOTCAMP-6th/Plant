@@ -153,6 +153,46 @@ class CommunityDetailViewModelBlockTest {
         assertEquals(3, viewModel.visibleComments.value.size)
     }
 
+    // 누구를 차단했는지 모르면 글·댓글을 보여 주지 않는다 (#873)
+    @Test
+    fun `차단 목록을 받지 못하면 댓글을 하나도 보내지 않고, 다시 시도하는 동안에도 가린다`() = runDetailTest(
+        initiallyBlocked = listOf(blocked("bad")),
+        observeFailure = Result.Failure(AppError.Permission())
+    ) { blockRepository, viewModel, _ ->
+        assertFalse(viewModel.isLoading.value)
+        assertTrue(viewModel.uiState.value.isBlockedUsersFailed)
+        assertTrue(viewModel.visibleComments.value.isEmpty())
+
+        // 다시 시도 중에도 계속 가린다
+        blockRepository.observeFailure = null
+        blockRepository.emitsBlockedUsers = false
+        viewModel.retryBlockedUsers()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isBlockedUsersFailed)
+        assertTrue(viewModel.uiState.value.isBlockedUsersRetrying)
+        assertTrue(viewModel.visibleComments.value.isEmpty())
+        viewModel.retryBlockedUsers() // 진행 중에는 다시 시작하지 않는다
+        assertEquals(2, blockRepository.observedUids.size)
+    }
+
+    @Test
+    fun `차단 목록 다시 시도가 성공하면 차단한 댓글만 빼고 보여 준다`() = runDetailTest(
+        initiallyBlocked = listOf(blocked("bad")),
+        observeFailure = Result.Failure(AppError.Permission())
+    ) { blockRepository, viewModel, _ ->
+        viewModel.retryBlockedUsers()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isBlockedUsersFailed)
+        assertFalse(viewModel.uiState.value.isBlockedUsersRetrying)
+
+        blockRepository.observeFailure = null
+        viewModel.retryBlockedUsers()
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isBlockedUsersFailed)
+        assertEquals(listOf("c-ok", "c-mine"), viewModel.visibleComments.value.map { it.commentId })
+    }
+
     // 서버가 비운 제목("")이 내 활동에 빈 줄로 남지 않아야 한다 (#635)
     @Test
     fun `숨긴 글을 좋아요·북마크하면 내 활동 제목으로 숨김 문구를 넘긴다`() = runDetailTest(
@@ -253,6 +293,7 @@ class CommunityDetailViewModelBlockTest {
         postAuthor: String = AUTHOR,
         initiallyBlocked: List<BlockedUser> = emptyList(),
         blockResult: Result<SaveResult> = Result.Success(SaveResult.Saved),
+        observeFailure: Result.Failure? = null,
         block: suspend TestScope.(FakeBlockRepository, CommunityDetailViewModel, List<CommunityDetailEvent>) -> Unit
     ) = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
@@ -274,6 +315,7 @@ class CommunityDetailViewModelBlockTest {
             ).apply(prepare)
             val blockRepository = FakeBlockRepository(blockResult = blockResult)
             blockRepository.blockedOf(ME).value = initiallyBlocked
+            blockRepository.observeFailure = observeFailure
 
             val viewModel = CommunityDetailViewModel(
                 repository = communityRepository,

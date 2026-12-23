@@ -30,6 +30,7 @@ import com.a32b.plant.core.navigation.rememberPopBackStackSafely
 import com.a32b.plant.domain.model.BlockedUser
 import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
 import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
@@ -85,7 +86,13 @@ fun BlockedUsersScreen(
                 .padding(innerPadding)
         ) {
             LoadableScreen(viewModel) {
-                if (uiState.users.isEmpty()) {
+                if (uiState.isLoadFailed) {
+                    LoadFailedMessage(
+                        message = "차단 목록을 불러오지 못했어요.",
+                        onRetry = { viewModel.retry() },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (uiState.users.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()

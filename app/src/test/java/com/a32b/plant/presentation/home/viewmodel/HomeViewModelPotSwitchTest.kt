@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -62,19 +63,21 @@ class HomeViewModelPotSwitchTest {
         val viewModel: HomeViewModel,
         val users: FakeUserRepository,
         val pots: MutableStateFlow<List<Pot>>,
+        val potRepo: FakePotRepository,
         val events: MutableList<HomeEvent>
     )
 
     private fun TestScope.createEnv(
         initialUser: User? = User.create().copy(uid = "uid-1", lastSelectedPotId = "pot-a"),
-        pots: List<Pot> = listOf(potA, potB, potC)
+        pots: List<Pot> = listOf(potA, potB, potC),
+        potsFailure: Result.Failure? = null
     ): Env {
         val potList = MutableStateFlow(pots)
         val potRepo = FakePotRepository(
             cachedPot = pots.firstOrNull(),
             pots = potList,
             todayStudyLogsResult = Result.Success(emptyList())
-        )
+        ).apply { this.potsFailure = potsFailure }
         val userRepo = FakeUserRepository(initialUser)
         val studyingRepo = FakeStudyingRepository(unseenStudyRewards = flowOf(emptyList()))
         val ensureUser = EnsureCurrentUserUseCase(userRepo, object : SessionExpiredNotifier {
@@ -107,7 +110,36 @@ class HomeViewModelPotSwitchTest {
         )
         val events = mutableListOf<HomeEvent>()
         backgroundScope.launch(dispatcher) { viewModel.events.collect { events += it } }
-        return Env(viewModel, userRepo, potList, events)
+        return Env(viewModel, userRepo, potList, potRepo, events)
+    }
+
+    @Test
+    fun 화분_목록을_받지_못하면_화분_없음과_구분하고_다시_시도하면_대표_화분을_보여_준다() = runTest(dispatcher) {
+        val env = createEnv(potsFailure = Result.Failure(AppError.Permission()))
+        assertTrue(env.viewModel.isPotLoadFailed.value)
+        assertFalse(env.viewModel.isLoading.value)
+
+        env.viewModel.retryLoadPots()
+        runCurrent()
+        assertTrue(env.viewModel.isPotLoadFailed.value)
+        assertFalse(env.viewModel.isLoading.value)
+
+        env.potRepo.potsFailure = null
+        env.viewModel.retryLoadPots()
+        runCurrent()
+
+        assertFalse(env.viewModel.isPotLoadFailed.value)
+        assertFalse(env.viewModel.isLoading.value)
+        assertEquals("pot-a", env.viewModel.displayPot.value.id)
+        assertTrue(env.events.isEmpty())
+    }
+
+    @Test
+    fun 화분이_정말_없으면_실패가_아니다() = runTest(dispatcher) {
+        val env = createEnv(pots = emptyList())
+
+        assertFalse(env.viewModel.isPotLoadFailed.value)
+        assertEquals(Pot.EMPTY, env.viewModel.displayPot.value)
     }
 
     @Test

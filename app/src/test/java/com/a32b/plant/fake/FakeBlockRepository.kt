@@ -9,6 +9,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /**
  * 테스트 공용 [BlockRepository].
@@ -35,9 +37,13 @@ class FakeBlockRepository(
     /** false면 구독해도 아무것도 보내지 않는다 (리스너가 첫 목록을 보내기 전에 멈춘 상황) */
     var emitsBlockedUsers: Boolean = true
 
-    override fun observeBlockedUsers(uid: String): Flow<List<BlockedUser>> {
+    /** 넣으면 목록을 보내지 않고 이 실패를 한 번 보낸 뒤 끝난다 (첫 목록 전 리스너 실패 재현, #873) */
+    var observeFailure: Result.Failure? = null
+
+    override fun observeBlockedUsers(uid: String): Flow<Result<List<BlockedUser>>> {
         observedUids += uid
-        return if (emitsBlockedUsers) blockedOf(uid) else flow { awaitCancellation() }
+        observeFailure?.let { return flowOf(it) }
+        return if (emitsBlockedUsers) blockedOf(uid).map { Result.Success(it) } else flow { awaitCancellation() }
     }
 
     override suspend fun blockUser(uid: String, target: BlockedUser): Result<SaveResult> {

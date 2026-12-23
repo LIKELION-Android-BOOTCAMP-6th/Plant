@@ -57,7 +57,11 @@ interface CommunityRepository {
     /** 성공 시 이번 호출이 실제로 댓글을 지웠으면 true, 이미 없던 댓글(다른 곳에서 먼저 삭제)이면 false */
     suspend fun deleteComment(postId: String, commentId: String): Result<Boolean>
 
-    fun observeActivity(selected: String): Flow<List<CommunityActivity>>
+    /**
+     * 내 활동 목록 구독. 예외는 보내지 않는다 (#873):
+     * 목록을 한 번도 받지 못하고 실패하면(로그인 정보 없음 포함) [Result.Failure]를 한 번 보내고 끝나며, 받은 뒤 끊기면 그대로 끝난다
+     */
+    fun observeActivity(selected: String): Flow<Result<List<CommunityActivity>>>
     suspend fun deleteActivity(activityId : String): Result<Unit>
     /** 연결된 댓글이 이미 없는 activity 정리용 — 이미 지워진 문서라 거절돼도 목적(activity 제거)이 달성된 것으로 보고 성공 처리 */
     suspend fun deleteOrphanedActivity(activityId: String): Result<Unit>

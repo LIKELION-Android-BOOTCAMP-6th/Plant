@@ -212,14 +212,15 @@ class CommunityPostViewModel @Inject constructor(
                 return@launch
             }
             var requestedPotId = potId
-            getPotListUseCase(user.uid).collect { pots ->
+            getPotListUseCase(user.uid).collect { result ->
+                val pots = result.getOrNull() ?: return@collect // 실패는 아래 isPotsFailed로 안내
                 // 최근에 만든 순, 공부 중인 화분 먼저 (sortedBy는 같은 값끼리 순서를 유지)
                 updatePicker { it.copy(pots = pots.sortedByType(PotSortType.DEFAULT).sortedBy(Pot::isCompleted)) }
                 val requested = pots.find { it.id == requestedPotId }
                 requestedPotId = null
                 if (requested != null) onPickerPotSelect(requested)
             }
-            // 구독이 목록 없이 끝나면(조회 실패는 Repository가 로그만 남기고 끝냄) 로딩 대신 실패 안내
+            // 구독이 목록 없이 끝나면(조회 실패) 로딩 대신 실패 안내
             updatePicker { it.copy(isPotsFailed = it.pots == null) }
         }
     }

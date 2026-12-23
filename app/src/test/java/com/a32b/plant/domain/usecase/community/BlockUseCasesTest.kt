@@ -5,6 +5,7 @@ import com.a32b.plant.domain.model.BlockedUser
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.result.getOrNull
 import com.a32b.plant.domain.session.SessionExpiredNotifier
 import com.a32b.plant.domain.session.SessionExpiredReason
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
@@ -77,7 +78,7 @@ class BlockUseCasesTest {
         blockRepository.blockedOf(OTHER).value = listOf(BlockedUser("x", "엑스", "1", 1L))
         val received = mutableListOf<List<String>>()
         val job = launch(UnconfinedTestDispatcher(testScheduler)) {
-            ObserveBlockedUsersUseCase(blockRepository, userRepository)().collect { list -> received += list.map { it.uid } }
+            ObserveBlockedUsersUseCase(blockRepository, userRepository)().collect { result -> received += result.getOrNull()!!.map { it.uid } }
         }
 
         // 같은 사용자의 문서 갱신(닉네임 변경 등)은 다시 구독하지 않는다

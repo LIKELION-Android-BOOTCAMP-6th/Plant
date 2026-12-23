@@ -6,6 +6,10 @@ import com.a32b.plant.domain.result.Result
 import kotlinx.coroutines.flow.Flow
 
 interface StudyLogRepository {
+    /**
+     * 화분의 학습 기록 구독. 예외는 보내지 않는다 (#873):
+     * 목록을 한 번도 받지 못하고 실패하면 [Result.Failure]를 한 번 보내고 끝나며, 받은 뒤 끊기면 그대로 끝난다
+     */
     fun getStudyLogs(uid: String, potId: String): Flow<Result<List<StudyLog>>>
     suspend fun getPotLogs(uid: String, potId: String): Result<List<StudyLog>>
     suspend fun getSelectedStudyLog(uid: String, potId: String, logId: String): Result<StudyLog?>

@@ -5,6 +5,7 @@ import android.util.Log
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.firestore.WriteResult
 import com.a32b.plant.data.firestore.alreadyAppliedResult
+import com.a32b.plant.data.firestore.asLoadResult
 import com.a32b.plant.data.firestore.awaitServerWrite
 import com.a32b.plant.data.firestore.isRuleRejection
 import com.a32b.plant.data.firestore.resolveRejectedWrite
@@ -30,7 +31,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.Date
@@ -49,12 +49,15 @@ class PotRepositoryImpl @Inject constructor(
     /** 정렬 기준 읽기·저장을 부른 순서대로 처리한다 — 연달아 고르면 마지막 값이 남고, 저장 중에 읽으면 저장 뒤 값을 읽는다 (#803) */
     private val sortTypeMutex = Mutex()
 
-    override fun getPots(uid: String): Flow<List<Pot>> =
+    override fun getPots(uid: String): Flow<Result<List<Pot>>> =
         potRemoteDataSource.getPots(uid)
             .map { dtoList -> dtoList.map { it.toDomain() } }
             // 로그아웃 등으로 인증 토큰이 무효화된 직후에도 리스너가 잠깐 살아있을 수 있다.
             // 이때 서버가 PERMISSION_DENIED를 반환하는데, 처리하지 않으면 앱 전체가 죽는다.
-            .catch { e -> Log.e("PotRepository", "화분 목록 구독 실패: ${e.message}", e) }
+            .asLoadResult { e ->
+                Log.e("PotRepository", "화분 목록 구독 실패: ${e.message}", e)
+                handleError(e, POT_LIST_ERROR_MESSAGE)
+            }
 
     override suspend fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Result<SaveResult> =
         safeRunCatching {
@@ -302,6 +305,7 @@ class PotRepositoryImpl @Inject constructor(
         private const val RESTORE_ERROR_MESSAGE = "다시 키우기에 실패했어요. 다시 시도해주세요."
         private const val DELETE_POT_ERROR_MESSAGE = "화분 삭제에 실패했어요. 다시 시도해주세요."
         private const val POT_NOT_FOUND_MESSAGE = "존재하지 않거나 삭제된 화분이에요."
+        private const val POT_LIST_ERROR_MESSAGE = "화분 목록을 불러오지 못했어요."
         private const val POT_LOAD_ERROR_MESSAGE = "화분 정보를 불러오지 못했어요."
         // 규칙은 거부 사유를 알려주지 않는다 — 예: 다른 기기에서 아이템을 먼저 써서 서버 기준으로 부족해진 경우
         private const val LEVEL_UP_ERROR_MESSAGE = "레벨업에 실패했어요. 아이템과 학습 시간을 확인해주세요."

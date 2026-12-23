@@ -104,6 +104,8 @@ import com.a32b.plant.presentation.community.CommunityConstants
 import com.a32b.plant.presentation.community.viewmodel.CommunityDetailEvent
 import com.a32b.plant.presentation.community.viewmodel.CommunityDetailViewModel
 import com.a32b.plant.presentation.core.component.ConfirmDialog
+import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TagChip
@@ -312,6 +314,21 @@ fun CommunityDetailScreen(
                                 }
                             }
                         }
+                    }
+                    return@Scaffold
+                }
+                // 차단 목록을 몰라 차단한 사용자의 글·댓글을 가릴 수 없으므로 내용 대신 안내한다 (#873)
+                if (uiState.isBlockedUsersFailed) {
+                    val fillModifier = Modifier.fillMaxSize().padding(innerPadding)
+                    if (uiState.isBlockedUsersRetrying) {
+                        InlineLoadingIndicator(fillModifier)
+                    } else {
+                        LoadFailedMessage(
+                            message = "게시글을 불러오지 못했어요.",
+                            onRetry = { viewModel.retryBlockedUsers() },
+                            modifier = fillModifier,
+                            onBack = { popBackStackSafely() }
+                        )
                     }
                     return@Scaffold
                 }

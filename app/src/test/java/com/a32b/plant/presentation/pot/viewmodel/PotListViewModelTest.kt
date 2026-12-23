@@ -16,7 +16,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -109,10 +111,43 @@ class PotListViewModelTest {
         assertEquals(PotSortType.LEVEL, viewModel.sortType.value)
     }
 
+    @Test
+    fun `첫 목록 전에 실패하면 빈 목록과 구분하고, 다시 시도하면 목록을 보여 준다`() = runPotListTest(
+        potsFailure = Result.Failure(AppError.Permission())
+    ) { repository, viewModel, _ ->
+        assertTrue(viewModel.isLoadFailed.value)
+        assertFalse(viewModel.isLoading.value)
+
+        viewModel.retry()
+        runCurrent()
+        assertTrue(viewModel.isLoadFailed.value)
+
+        repository.potsFailure = null
+        viewModel.retry()
+        viewModel.retry() // 연타해도 구독은 하나만 늘어난다
+        runCurrent()
+
+        assertFalse(viewModel.isLoadFailed.value)
+        assertFalse(viewModel.isLoading.value)
+        assertEquals(3, repository.getPotsCalls)
+        assertEquals(2, viewModel.studyingPots.value.size)
+    }
+
+    // 로그아웃 직후 PERMISSION_DENIED로 끊긴 경우 등 — 저장소는 받은 뒤의 실패를 보내지 않고 Flow를 끝낸다
+    @Test
+    fun `목록을 받은 뒤 구독이 끝나면 받은 목록을 유지한다`() = runPotListTest(
+        pots = flowOf(POTS)
+    ) { _, viewModel, _ ->
+        assertFalse(viewModel.isLoadFailed.value)
+        assertEquals(2, viewModel.studyingPots.value.size)
+    }
+
     private fun runPotListTest(
         readSortTypeResult: Result<PotSortType> = Result.Success(PotSortType.CREATED_DATE),
         readGate: CompletableDeferred<Unit>? = null,
         user: User? = User.create().copy(uid = UID),
+        pots: Flow<List<Pot>> = MutableStateFlow(POTS),
+        potsFailure: Result.Failure? = null,
         block: suspend TestScope.(FakePotRepository, PotListViewModel, potsSubscribed: () -> Boolean) -> Unit
     ) = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
@@ -120,10 +155,11 @@ class PotListViewModelTest {
             Dispatchers.setMain(dispatcher)
             var subscribed = false
             val repository = FakePotRepository(
-                pots = MutableStateFlow(POTS).onStart { subscribed = true }
+                pots = pots.onStart { subscribed = true }
             ).apply {
                 this.readSortTypeResult = readSortTypeResult
                 readSortTypeGate = readGate
+                this.potsFailure = potsFailure
             }
             val viewModel = PotListViewModel(
                 getPotListUseCase = GetPotListUseCase(repository),

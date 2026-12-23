@@ -6,6 +6,7 @@ import com.a32b.plant.core.base.BaseViewModel
 import com.a32b.plant.core.util.NETWORK_SLOW_MESSAGE
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.SaveResult
+import com.a32b.plant.domain.result.getOrNull
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.usecase.pot.GetPotListUseCase
@@ -78,7 +79,9 @@ class GoalPresetsViewModel @Inject constructor(
     private fun observePresets() {
         viewModelScope.launch {
             ensureCurrentUserUseCase { user ->
-                getPotListUseCase(user.uid).collect { pots ->
+                getPotListUseCase(user.uid).collect { result ->
+                    // 목록을 받지 못하고 실패하면 presets가 null로 남아 화면이 실패 문구를 보여 준다
+                    val pots = result.getOrNull() ?: return@collect
                     val pot = pots.find { it.id == potId }
                     _uiState.update {
                         it.copy(presets = pot?.goalPresets, isReadOnly = pot?.isCompleted == true)

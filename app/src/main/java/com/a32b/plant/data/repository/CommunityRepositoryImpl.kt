@@ -3,6 +3,7 @@ package com.a32b.plant.data.repository
 import android.util.Log
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.firestore.WriteResult
+import com.a32b.plant.data.firestore.asLoadResult
 import com.a32b.plant.data.firestore.awaitServerWrite
 import com.a32b.plant.data.mapper.toDomain
 import com.a32b.plant.data.mapper.toDto
@@ -29,7 +30,6 @@ import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -397,14 +397,17 @@ class CommunityRepositoryImpl @Inject constructor(
         )
     }
 
-    override fun observeActivity(selected: String): Flow<List<CommunityActivity>> {
+    override fun observeActivity(selected: String): Flow<Result<List<CommunityActivity>>> {
         if (currentUid.isEmpty()) {
             Log.e("CommunityRepository", "UID가 비어있어 활동 구독을 시작하지 않습니다.")
-            return flowOf(emptyList())
+            return flowOf(Result.Failure(AppError.UnknownUser()))
         }
         return communityRemoteDataSource.observeActivity(uid = currentUid, selected)
             .map { dtos -> dtos.map { it.toDomain() } }
-            .catch { e -> Log.e("CommunityRepository", "활동 구독 실패: ${e.message}", e) }
+            .asLoadResult { e ->
+                Log.e("CommunityRepository", "활동 구독 실패: ${e.message}", e)
+                handleError(e, "활동 내역을 불러오지 못했어요.")
+            }
     }
 
     override suspend fun deleteActivity(activityId: String): Result<Unit> = safeRunCatching {
