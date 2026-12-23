@@ -122,7 +122,7 @@ internal fun PlantNavHost(
     var isSignedInScreen by rememberSaveable { mutableStateOf<Boolean?>(null) }
     // 이동한 뒤에 버리면 이전 화면이 먼저 만들어져 세션 만료를 또 알릴 수 있으므로 NavHost보다 앞에서 처리한다
     remember(navController) {
-        if (shouldDiscardBackStack(isSignedInScreen)) navController.discardRestoredBackStack()
+        shouldDiscardBackStack(isSignedInScreen).also { if (it) navController.discardRestoredBackStack() }
     }
     val currentEntry by navController.currentBackStackEntryAsState()
     LaunchedEffect(currentEntry) {
