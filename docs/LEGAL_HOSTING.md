@@ -68,6 +68,8 @@
 
 `docs/legal`에 아직 올리면 안 되는 변경이 있을 때 쓴다. 약관·처리방침·계정 삭제 안내는 운영에 있는 파일을 받아 그대로 다시 올린다. 레포의 `firebase.json`을 쓰지 않아 `predeploy`(변환 스크립트)가 실행되지 않는다.
 
+develop에 머지된 뒤 **메인 폴더**에서 한다. `git switch develop`, `git pull` 후 `git status --short hosting`의 출력이 비어 있는지 확인한다. 오래된 브랜치에서 하면 운영 가이드가 예전 내용으로 되돌아갈 수 있다.
+
 1. 레포 폴더에서 임시 폴더를 만들고 파일을 모은다
 
 ```powershell
