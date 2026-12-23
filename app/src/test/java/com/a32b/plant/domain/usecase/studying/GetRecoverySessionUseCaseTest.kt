@@ -6,6 +6,7 @@ import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.session.SessionExpiredNotifier
 import com.a32b.plant.domain.session.SessionExpiredReason
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.type.StudyingSessionStatus
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.fake.FakeStudyingRepository
@@ -28,7 +29,8 @@ class GetRecoverySessionUseCaseTest {
     private val studying = StudyingSession(
         userId = "uid-1", tag = "태그", title = "화분", potId = "pot-1", time = 60_000L,
         log = listOf("목표"), startedAt = 1_000L, isPaused = false,
-        status = StudyingSessionStatus.STUDYING, sessionId = "session-1", completed = listOf(true)
+        status = StudyingSessionStatus.STUDYING, sessionId = "session-1", completed = listOf(true),
+        tagId = "tag-1", level = "Lv.1", potType = PotType.DEFAULT_ID
     )
     private val finished = studying.copy(status = StudyingSessionStatus.FINISHED)
 

@@ -39,6 +39,9 @@ class StudyingLocalDataSourceImpl @Inject constructor(
     private val STATUS = stringPreferencesKey("status")
     private val SESSION_ID = stringPreferencesKey("sessionId")
     private val COMPLETED = stringPreferencesKey("completed")
+    private val TAG_ID = stringPreferencesKey("tagId")
+    private val LEVEL = stringPreferencesKey("level")
+    private val POT_TYPE = stringPreferencesKey("potType")
 
     // 목표 입력 창 임시 글 — 세션 백업과 따로 쓰고 읽음 (clear()에서는 함께 삭제)
     private val DRAFT_USER_ID = stringPreferencesKey("goalDraftUserId")
@@ -57,6 +60,9 @@ class StudyingLocalDataSourceImpl @Inject constructor(
             studying.status?.let { preferences[STATUS] = it }
             studying.sessionId?.let { preferences[SESSION_ID] = it }
             studying.completed?.let { preferences[COMPLETED] = Json.encodeToString(it) }
+            studying.tagId?.let { preferences[TAG_ID] = it }
+            studying.level?.let { preferences[LEVEL] = it }
+            studying.potType?.let { preferences[POT_TYPE] = it }
             studying.log?.let {
                 preferences[LOG] = Json.encodeToString(it)
             }
@@ -101,7 +107,11 @@ class StudyingLocalDataSourceImpl @Inject constructor(
             // 이전 버전 백업에는 값이 없고, 읽지 못하면 없는 것과 같이 처리 (복구 시 미완료로 채움)
             completed = preferences[COMPLETED]?.let {
                 safeRunCatching { Json.decodeFromString<List<Boolean>>(it) }.getOrNull()
-            }
+            },
+            // 이전 버전 백업에는 값이 없음 (#883)
+            tagId = preferences[TAG_ID],
+            level = preferences[LEVEL],
+            potType = preferences[POT_TYPE]
         )
     }
 

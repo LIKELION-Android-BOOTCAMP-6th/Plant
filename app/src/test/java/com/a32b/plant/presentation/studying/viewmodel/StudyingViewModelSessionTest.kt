@@ -1,0 +1,183 @@
+package com.a32b.plant.presentation.studying.viewmodel
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.a32b.plant.domain.model.StudyingSession
+import com.a32b.plant.domain.model.User
+import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.session.SessionExpiredNotifier
+import com.a32b.plant.domain.session.SessionExpiredReason
+import com.a32b.plant.domain.type.PotType
+import com.a32b.plant.domain.type.StudyingSessionStatus
+import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
+import com.a32b.plant.domain.usecase.studying.ClaimDailyNotificationGuideUseCase
+import com.a32b.plant.domain.usecase.studying.FinishStudyingUseCase
+import com.a32b.plant.domain.usecase.studying.GetRecoverySessionUseCase
+import com.a32b.plant.domain.usecase.studying.GetStudyingGoalDraftUseCase
+import com.a32b.plant.domain.usecase.studying.GetStudyingUsersUseCase
+import com.a32b.plant.domain.usecase.studying.ObserveStudyingUserCountUseCase
+import com.a32b.plant.domain.usecase.studying.ObserveStudyingUsersUseCase
+import com.a32b.plant.domain.usecase.studying.SaveStudyingGoalDraftUseCase
+import com.a32b.plant.fake.FakeDeviceClock
+import com.a32b.plant.fake.FakePotRepository
+import com.a32b.plant.fake.FakeStudyingRepository
+import com.a32b.plant.fake.FakeUserRepository
+import com.a32b.plant.fake.createStudySessionController
+import com.a32b.plant.presentation.core.type.StudyingGoalCheckMode
+import com.a32b.plant.presentation.studying.session.StudySessionController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * 학습 화면이 공통 관리자의 상태 변화를 화면 상태에 맞게 반영하는지 확인한다 (#883)
+ * Main은 실제 앱(Main.immediate)처럼 상태가 바뀔 때마다 바로 수집하도록 UnconfinedTestDispatcher를 쓴다.
+ * StandardTestDispatcher는 이어진 상태 변화가 하나로 합쳐져 중간 상태에서 생기는 문제를 놓친다
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class StudyingViewModelSessionTest {
+
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val clock = FakeDeviceClock()
+    private val users = FakeUserRepository(User.create().copy(uid = "uid-1"))
+    private val repo = FakeStudyingRepository(studyingUsers = flowOf(emptyList())).apply {
+        repeat(5) { countResults.add(Result.Success(0L)) }
+    }
+    private lateinit var controller: StudySessionController
+    private lateinit var viewModel: StudyingViewModel
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    /** 공부 중인 화면에서 [block]을 실행한다. 공부 중 목록 갱신이 끝없이 도므로 마지막에 화면을 정리한다 */
+    private fun studying(block: suspend TestScope.() -> Unit) = runTest(dispatcher) {
+        val session = StudyingSession(
+            userId = "uid-1", tag = "토익", title = "영어", potId = "pot-1", time = 60_000L, log = listOf("단어"),
+            startedAt = clock.wallClockMs() - 60_000L, isPaused = true, status = StudyingSessionStatus.STUDYING,
+            sessionId = "session-1", completed = listOf(false), tagId = "tag-1", level = "1", potType = PotType.DEFAULT_ID
+        )
+        repo.readLocalSessionResult = Result.Success(session)
+        controller = createStudySessionController(repository = repo, users = users, clock = clock, scope = backgroundScope)
+        controller.open(session)
+        controller.start()
+        val ensureUser = EnsureCurrentUserUseCase(users, object : SessionExpiredNotifier {
+            override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
+        })
+        viewModel = StudyingViewModel(
+            repository = repo,
+            studySessionController = controller,
+            finishStudyingUseCase = FinishStudyingUseCase(repo, ensureUser),
+            getRecoverySessionUseCase = GetRecoverySessionUseCase(repo, ensureUser),
+            userRepository = users,
+            potRepository = FakePotRepository(),
+            ensureCurrentUserUseCase = ensureUser,
+            saveStudyingGoalDraftUseCase = SaveStudyingGoalDraftUseCase(repo, ensureUser),
+            getStudyingGoalDraftUseCase = GetStudyingGoalDraftUseCase(repo, ensureUser),
+            observeStudyingUsersUseCase = ObserveStudyingUsersUseCase(repo),
+            observeStudyingUserCountUseCase = ObserveStudyingUserCountUseCase(repo),
+            getStudyingUsersUseCase = GetStudyingUsersUseCase(repo),
+            claimDailyNotificationGuideUseCase = ClaimDailyNotificationGuideUseCase(repo),
+            savedStateHandle = SavedStateHandle(
+                mapOf("potId" to "pot-1", "tagId" to "tag-1", "tagName" to "토익", "title" to "영어", "level" to "1")
+            )
+        )
+        // 마지막 tick 뒤에 시간이 더 흘러, 일시정지할 때 시간 반영이 먼저 전달되는 상태로 만든다
+        clock.advance(5_000L)
+        controller.tick()
+        clock.advance(100L)
+        assertTrue(viewModel.uiState.value.isStudying)
+        try {
+            block()
+        } finally {
+            viewModel.viewModelScope.cancel()
+        }
+    }
+
+    /** 확인 창이 열린 사이 알림에서 재개했다가 다시 일시정지 */
+    private suspend fun resumeAndPauseFromNotification() {
+        controller.resumeFromNotification()
+        clock.advance(3_000L)
+        controller.tick()
+        clock.advance(100L)
+        controller.pause()
+    }
+
+    @Test
+    fun 종료_확인_창을_열면_멈추고_취소하면_다시_돈다() = studying {
+        viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.FINISH)
+        assertFalse(controller.isRunning)
+
+        viewModel.onChangeGoalCheckMode(null)
+
+        assertTrue(controller.isRunning)
+        assertTrue(viewModel.uiState.value.isStudying)
+    }
+
+    @Test
+    fun 종료_확인_창에서_목표를_고치고_취소해도_다시_돈다() = studying {
+        viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.FINISH)
+        viewModel.onStartEditing(0)
+        viewModel.onGoalInputDialogChange(false)
+
+        viewModel.onChangeGoalCheckMode(null)
+
+        assertTrue(controller.isRunning)
+    }
+
+    @Test
+    fun 종료_확인_창이_열린_사이_알림에서_재개하고_멈췄으면_취소해도_멈춰_있다() = studying {
+        viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.FINISH)
+        resumeAndPauseFromNotification()
+
+        viewModel.onChangeGoalCheckMode(null)
+
+        assertFalse(controller.isRunning)
+    }
+
+    @Test
+    fun 목표를_고치는_사이_알림에서_재개하고_멈췄으면_취소해도_멈춰_있다() = studying {
+        viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.FINISH)
+        viewModel.onStartEditing(0)
+        resumeAndPauseFromNotification()
+        viewModel.onGoalInputDialogChange(false)
+
+        viewModel.onChangeGoalCheckMode(null)
+
+        assertFalse(controller.isRunning)
+    }
+
+    @Test
+    fun 다른_화면에서_이미_끝낸_세션이면_종료를_눌렀을_때_홈으로_보낸다() = studying {
+        assertEquals(listOf<StudyingEvent>(StudyingEvent.NavigateToHome), eventsOfFinishAfter { controller.close() })
+        assertFalse(viewModel.uiState.value.isLoading)
+    }
+
+    @Test
+    fun 로그아웃으로_세션이_정리됐으면_화면_이동은_MainActivity에_맡긴다() = studying {
+        assertEquals(emptyList<StudyingEvent>(), eventsOfFinishAfter { users.endUserSession() })
+    }
+
+    private fun TestScope.eventsOfFinishAfter(closeSession: () -> Unit): List<StudyingEvent> {
+        val events = mutableListOf<StudyingEvent>()
+        backgroundScope.launch { viewModel.event.collect { events += it } }
+        closeSession()
+        viewModel.onIsStudyFinishChange()
+        return events
+    }
+}

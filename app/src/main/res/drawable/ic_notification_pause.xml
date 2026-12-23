@@ -1,0 +1,13 @@
+<!-- 학습 알림의 일시정지 버튼 — 라이트·다크 알림 배경에서 모두 보이도록 색을 직접 지정 (#883) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <path
+        android:fillColor="#3F7F55"
+        android:pathData="M18,18m-18,0a18,18 0,1 1,36 0a18,18 0,1 1,-36 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,11h4v14h-4zM20,11h4v14h-4z" />
+</vector>

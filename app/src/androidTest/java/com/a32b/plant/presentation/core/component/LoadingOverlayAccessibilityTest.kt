@@ -69,6 +69,7 @@ import com.a32b.plant.presentation.shop.ui.ShopScreen
 import com.a32b.plant.presentation.shop.viewmodel.ShopViewModel
 import com.a32b.plant.presentation.studyPlanDetail.ui.StudyPlanDetailScreen
 import com.a32b.plant.presentation.studyPlanDetail.viewmodel.StudyPlanDetailViewModel
+import com.a32b.plant.presentation.studying.session.StudySessionController
 import com.a32b.plant.presentation.theme.PlantTheme
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
@@ -160,12 +161,15 @@ class LoadingOverlayAccessibilityTest {
                 if (isLoading) LoadingDialog()
             }
             assertTrue("덮기 전 버튼이 창 목록에 없음", waitUntil { isInAnyAppWindow(BUTTON) })
+            val screenWindowId = appWindows().first { it.root?.findByText(BUTTON) != null }.id
 
             isLoading = true
             composeRule.waitForIdle()
-            assertTrue("LoadingDialog 아래 화면이 창 목록에 남아 있음", waitUntil { !isInAnyAppWindow(BUTTON) })
-            // 창 목록을 못 읽어서 통과한 것이 아닌지: 덮개 창은 목록에 있어야 한다
-            assertTrue("덮개 창이 목록에 없음", appWindows().isNotEmpty())
+            // 목록이 비었을 때 통과하지 않도록, 다른 앱 창(덮개 창)은 있고 아래 화면 창만 없는지 함께 본다
+            assertTrue(
+                "덮개 창만 남아야 하는데 아래 화면 창이 있거나 목록이 비어 있음",
+                waitUntil { appWindows().let { windows -> windows.isNotEmpty() && windows.none { it.id == screenWindowId } } }
+            )
 
             isLoading = false
             composeRule.waitForIdle()
@@ -294,7 +298,16 @@ class LoadingOverlayAccessibilityTest {
             deleteEntirePotUseCase = DeleteEntirePotUseCase(potRepository, ensureCurrentUser),
             completeStudyPlanUseCase = CompleteStudyPlanUseCase(potRepository, ensureCurrentUser),
             restoreCompletedPotUseCase = RestoreCompletedPotUseCase(potRepository, ensureCurrentUser),
-            ensureCurrentUserUseCase = ensureCurrentUser
+            ensureCurrentUserUseCase = ensureCurrentUser,
+            // 이름 변경에서는 쓰지 않는다
+            studySessionController = StudySessionController(
+                repository = unused(),
+                userRepository = userRepository,
+                authRepository = unused(),
+                ensureCurrentUserUseCase = ensureCurrentUser,
+                timer = unused(),
+                clock = unused()
+            )
         ).also { createdViewModel = it }
         setThemedContent { StudyPlanDetailScreen(rememberNavController(), viewModel) }
         composeRule.runOnUiThread { viewModel.setEditDialogShown(true) }

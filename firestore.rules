@@ -838,7 +838,8 @@ service cloud.firestore {
     // 게시글·댓글·공부 중 표시의 표시용 필드 검증 (#624)
     // ---------------------------------------------------------------------
     // 작성자 표시용 닉네임·프로필 이미지는 쓰는 시점의 내 users 문서 값과 같아야 한다 (남의 닉네임으로 쓰기 방지)
-    // - 앱은 users 문서를 실시간 구독하는 currentUser 값을 보낸다 (CreatePostUseCase, AddCommentUseCase, SaveStudyingUserUseCase)
+    // - 앱은 users 문서를 실시간 구독하는 currentUser 값을 보낸다 (CreatePostUseCase, AddCommentUseCase, StudySessionController)
+    //   단, 알림의 재생 버튼으로 복원해 currentUser가 아직 없으면 users 문서를 한 번 조회한 값을 보낸다 (#883)
     // - 생성(공부 중 표시는 갱신 포함) 시점만 검사한다. 나중에 프로필을 바꾸면 syncProfileOnUserUpdate 트리거(#670)가 새 값으로 맞춘다
     // - users 문서에 필드가 없으면 앱(UserDto 기본값)처럼 ''로 본다
     // - users 문서를 1번 읽는다 (쓰기마다 읽기 1회 추가)
