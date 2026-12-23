@@ -54,7 +54,7 @@ fun LoadingBox(
  * paneTitle은 확인 창이 닫히며 덮개가 뜨는 삭제 흐름에서 대부분 읽히지 않아 쓰지 않았다 (에뮬레이터 API 33 TalkBack 14.2로 비교, #768)
  *
  * 버튼 자리에 스피너를 보여줄 때는 버튼 안에 넣지 말고 버튼 위에 겹쳐 그린다.
- * 버튼 안에 넣으면 버튼에 합쳐져, 버튼이 이름 대신 "[message], 진행 표시줄"로 읽힌다 (같은 환경에서 비교, #1001)
+ * 버튼 글자를 지우고 스피너만 버튼 안에 넣었더니, 버튼이 이름 대신 "[message], 진행률 표시줄"로 읽혔다 (같은 환경에서 비교, #1001)
  */
 fun Modifier.announceLoading(message: String): Modifier = semantics {
     liveRegion = LiveRegionMode.Polite

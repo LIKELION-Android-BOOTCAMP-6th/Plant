@@ -139,7 +139,7 @@ fun NewBornTreeScreen(navController: NavController,
                             color = if (isUploading) Color.Transparent else Color.Unspecified
                         )
                     }
-                    // 버튼 안에 넣으면 버튼 이름이 진행 안내로 바뀌어 읽히므로 버튼 위에 겹쳐 그린다 (#1001)
+                    // 안내가 버튼 이름처럼 읽히지 않게 버튼 위에 겹쳐 그린다 (#1001)
                     if (isUploading) {
                         CircularProgressIndicator(
                             modifier = Modifier

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -61,7 +62,7 @@ import org.junit.runner.RunWith
  *
  * 실제로 소리 내어 읽는지는 볼 수 없어, TalkBack이 읽는 데 쓰는 정보를 확인한다.
  * - 처리 중에만 진행 안내(문구 + liveRegion)가 있다
- * - 안내가 버튼에 합쳐지지 않고, 버튼은 처리 중에도 이름이 남는다
+ * - 안내가 버튼 안에 있지 않고, 버튼은 처리 중에도 이름이 남는다
  */
 @RunWith(AndroidJUnit4::class)
 class ProcessingSpinnerAnnounceTest {
@@ -162,8 +163,8 @@ class ProcessingSpinnerAnnounceTest {
         start(buttonName)
         composeRule.waitForIdle()
         button(buttonName).assertIsNotEnabled()
-        // 버튼에 합쳐졌다면 클릭 동작이 있는 노드에 안내 문구가 붙는다
-        composeRule.onAllNodes(hasContentDescription(MESSAGE) and hasClickAction()).assertCountEquals(0)
+        // 스피너는 버튼 안에 있어도 별도 노드로 남으므로, 버튼의 자손인지로 확인한다
+        composeRule.onAllNodes(hasContentDescription(MESSAGE) and hasAnyAncestor(hasClickAction())).assertCountEquals(0)
         composeRule.onAllNodes(hasContentDescription(MESSAGE) and isPoliteLiveRegion).assertCountEquals(1)
 
         composeRule.runOnUiThread(finish)
