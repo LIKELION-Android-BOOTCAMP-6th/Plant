@@ -168,9 +168,7 @@ class StudyPlanDetailViewModel @Inject constructor(
                         loadPotDetail()
                         _isRenaming.value = false
                         setEditDialogShown(false)
-                        if (result == SaveResult.Pending) {
-                            _event.send(StudyPlanDetailEvent.ShowToast(NETWORK_SLOW_MESSAGE))
-                        }
+                        _event.send(StudyPlanDetailEvent.ShowToast(result.noticeOrNull() ?: POT_NAME_SAVED_MESSAGE))
                     }
                     .onFailure { error ->
                         // 세션 만료는 UseCase에서 처리(세션 만료 안내)하므로 토스트를 띄우지 않는다
@@ -348,6 +346,7 @@ class StudyPlanDetailViewModel @Inject constructor(
         if (this == SaveResult.Pending) NETWORK_SLOW_MESSAGE else null
 
     private companion object {
+        const val POT_NAME_SAVED_MESSAGE = "화분 이름을 저장했어요."
         const val STUDYING_POT_MESSAGE = "공부 중인 화분이에요. 학습을 종료한 뒤 다시 시도해 주세요."
         const val UNFINISHED_STUDY_MESSAGE = "저장하지 않은 학습 기록이 있는 화분이에요. 홈에서 먼저 처리해 주세요."
     }

@@ -41,7 +41,7 @@ fun LoadingBox(
         contentAlignment = Alignment.Center
     ) {
         CircularProgressIndicator(
-            // liveRegion: 포커스가 오지 않아도 덮개가 뜨면 바로 읽게 한다.
+            // liveRegion: 포커스가 오지 않아도 덮개가 뜬 것을 알리게 한다.
             // paneTitle은 확인 창이 닫히며 덮개가 뜨는 삭제 흐름에서 대부분 읽히지 않아 쓰지 않았다 (에뮬레이터 API 33 TalkBack 14.2로 비교, #768)
             modifier = Modifier.semantics {
                 liveRegion = LiveRegionMode.Polite

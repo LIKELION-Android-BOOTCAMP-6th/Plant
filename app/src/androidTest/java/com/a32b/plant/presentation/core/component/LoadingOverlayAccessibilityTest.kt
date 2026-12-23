@@ -291,6 +291,44 @@ class LoadingOverlayAccessibilityTest {
     }
 
     @Test
+    fun blockedUsersScreen_showsOneOverlayAtATime_whileUnblocking() {
+        // 확인 창과 화면에 덮개가 함께 뜨면 TalkBack이 진행 안내를 읽지 않는다 (#768)
+        val user = BlockedUser.create("u1", "첫째", "0")
+        val users = MutableStateFlow(listOf(user))
+        val blockRepository = object : BlockRepository by unused() {
+            override fun observeBlockedUsers(uid: String): Flow<List<BlockedUser>> = users
+            override suspend fun unblockUser(uid: String, blockedUid: String): Result<SaveResult> {
+                gate.await()
+                return Result.Success(SaveResult.Saved)
+            }
+        }
+        val viewModel = BlockedUsersViewModel(
+            ObserveBlockedUsersUseCase(blockRepository, userRepository),
+            UnblockUserUseCase(blockRepository, ensureCurrentUser)
+        ).also { createdViewModel = it }
+        setThemedContent { BlockedUsersScreen(rememberNavController(), viewModel) }
+
+        composeRule.runOnUiThread {
+            viewModel.openUnblockDialog(user)
+            viewModel.confirmUnblock()
+        }
+        composeRule.waitForIdle()
+        assertNotNull("확인 창이 열려 있지 않음", viewModel.uiState.value.unblockTarget)
+        composeRule.onAllNodes(hasContentDescription(LOADING_MESSAGE)).assertCountEquals(1)
+
+        // 목록에서 빠지면 확인 창이 닫히고 화면의 덮개가 이어받는다
+        composeRule.runOnUiThread { users.value = emptyList() }
+        composeRule.waitForIdle()
+        assertTrue(viewModel.uiState.value.isLoading)
+        assertNull("확인 창이 닫히지 않음", viewModel.uiState.value.unblockTarget)
+        composeRule.onAllNodes(hasContentDescription(LOADING_MESSAGE)).assertCountEquals(1)
+
+        gate.complete(Unit)
+        composeRule.waitUntil(WAIT_MS) { !viewModel.uiState.value.isLoading }
+        composeRule.onAllNodes(hasContentDescription(LOADING_MESSAGE)).assertCountEquals(0)
+    }
+
+    @Test
     fun renameDialog_whileSaving_hidesInputAndButtons() {
         val potRepository = object : PotRepository by unused() {
             override suspend fun getUserPotById(uid: String, potId: String): Pot =
