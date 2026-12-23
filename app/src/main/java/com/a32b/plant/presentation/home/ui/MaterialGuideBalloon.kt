@@ -62,7 +62,7 @@ import com.a32b.plant.presentation.theme.PlantTheme
 /** "?" 버튼 설명과 말풍선 제목으로 TalkBack이 읽는 문구 */
 internal const val MATERIAL_GUIDE_LABEL = "재료 안내"
 
-/** 재료 얻는 방법 (이름, 설명). 기준: functions/calculations.js 학습 보상·출석, functions/index.js 박스, functions/shop.js 상점 */
+/** 재료 얻는 방법 (이름, 설명). 기준: functions/calculations.js 학습 보상, functions/index.js 출석·박스, functions/shop.js 상점 */
 private val MATERIAL_SOURCES = listOf(
     "공부" to "한 번에 1시간 이상 공부하면 받아요. 오래 공부할수록 받는 종류가 늘어나요.",
     "출석 체크" to "정해진 출석 횟수를 채우면 받아요.",
@@ -146,8 +146,9 @@ private fun MaterialGuidePopup(anchorTop: Float, anchorBottom: Float, onDismiss:
     }
 }
 
+/** 말풍선 본체. internal: 글꼴을 키운 모습을 UI 테스트에서 창 없이 직접 그려 보려고 열어 둠 (MaterialGuideBalloonTest) */
 @Composable
-private fun MaterialGuideBalloon(isTailAtBottom: Boolean, modifier: Modifier = Modifier) {
+internal fun MaterialGuideBalloon(isTailAtBottom: Boolean, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = remember(isTailAtBottom) { BalloonShape(isTailAtBottom) },

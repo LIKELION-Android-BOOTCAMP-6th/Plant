@@ -30,7 +30,7 @@
 
 계정 삭제 안내는 Play Console > 앱 콘텐츠 > 데이터 보안의 "계정 삭제 URL"에 등록하는 페이지다 (#632). 탈퇴 경로 문구·순서(`BottomBar.kt` "마이페이지", `MypageScreen.kt` "계정 관리", `AccountManageScreen.kt` 회원탈퇴·확인 창 문구·버튼, `DeleteAccountViewModel.kt` 완료 안내)나 탈퇴 처리(`functions/accountDeletion.js`의 `deleteUserData`), 처리방침 3절을 바꾸면 이 페이지도 함께 고친다. Play Console 답변 초안은 `docs/PLAY_CONSOLE.md`에 있다.
 
-파일 이름(주소)을 바꾸거나 페이지를 추가하면 `hosting/build-legal.mjs`의 `PAGES`, 앱의 주소 상수, `.gitignore`(변환 결과 HTML)를 함께 고친다. `.gitignore`에 넣지 않으면 변환 결과가 커밋되어, 커밋된 HTML을 손으로 고쳐도 배포 때 md 내용으로 덮어써진다. 계정 삭제 안내 주소를 바꾸면 처리방침 4절·6절의 링크, 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 3절의 URL, Play Console에 등록한 URL, `docs/ACCOUNT_DELETION_REQUEST.md` 5절 회신 문구의 URL도 함께 바꾼다. 계정 삭제 안내 2절(메일 요청 방법·본인 확인)이나 처리방침 4절·6절의 본인 확인 문장을 바꾸면 `docs/ACCOUNT_DELETION_REQUEST.md` 3절(본인 확인)·5절(회신 문구)도 함께 고친다. 처리방침 주소를 바꾸면 계정 삭제 안내의 처리방침 링크(3절), 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 4절의 처리방침 URL, Play Console에 등록한 처리방침 URL, `LegalUrls` 주소를 확인하는 테스트(`TermsAndPoliciesViewModelTest`), Google 인증 플랫폼 브랜딩(OAuth 동의 화면)의 개인정보처리방침 링크와 그 값을 적은 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표도 함께 바꾼다. 이용약관 주소를 바꾸면 위의 파일 이름 변경 항목에 더해 이 문서의 주소 표, `TermsAndPoliciesViewModelTest`의 약관 주소, Google 인증 플랫폼 브랜딩의 서비스 약관 링크와 같은 브랜딩 표를 바꾼다. 호스팅 주소(`plant-82b09.web.app`)를 바꾸면 위 처리방침·이용약관·계정 삭제 안내 주소 변경 항목에 더해 Google 인증 플랫폼 브랜딩의 홈페이지·승인된 도메인과 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표의 같은 행도 바꾼다. 처리방침 12절 연락처를 바꾸면 계정 삭제 안내 4절 문의처와 이용약관 제16조 문의처도 함께 바꾼다.
+파일 이름(주소)을 바꾸거나 페이지를 추가하면 `hosting/build-legal.mjs`의 `PAGES`, 앱의 주소 상수, `.gitignore`(변환 결과 HTML)를 함께 고친다. `.gitignore`에 넣지 않으면 변환 결과가 커밋되어, 커밋된 HTML을 손으로 고쳐도 배포 때 md 내용으로 덮어써진다. 계정 삭제 안내 주소를 바꾸면 처리방침 4절·6절의 링크, 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 3절의 URL, Play Console에 등록한 URL, `docs/ACCOUNT_DELETION_REQUEST.md` 5절 회신 문구의 URL도 함께 바꾼다. 계정 삭제 안내 2절(메일 요청 방법·본인 확인)이나 처리방침 4절·6절의 본인 확인 문장을 바꾸면 `docs/ACCOUNT_DELETION_REQUEST.md` 3절(본인 확인)·5절(회신 문구)도 함께 고친다. 처리방침 주소를 바꾸면 계정 삭제 안내의 처리방침 링크(3절), 이 문서의 주소 표, `docs/PLAY_CONSOLE.md` 4절의 처리방침 URL, Play Console에 등록한 처리방침 URL, `LegalUrls` 주소를 확인하는 테스트(`TermsAndPoliciesViewModelTest`), Google 인증 플랫폼 브랜딩(OAuth 동의 화면)의 개인정보처리방침 링크와 그 값을 적은 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표도 함께 바꾼다. 이용약관 주소를 바꾸면 위의 파일 이름 변경 항목에 더해 이 문서의 주소 표, `TermsAndPoliciesViewModelTest`의 약관 주소, Google 인증 플랫폼 브랜딩의 서비스 약관 링크와 같은 브랜딩 표를 바꾼다. 호스팅 주소(`plant-82b09.web.app`)를 바꾸면 위 처리방침·이용약관·계정 삭제 안내 주소 변경 항목에 더해 Google 인증 플랫폼 브랜딩의 홈페이지·승인된 도메인과 [API_KEY_OAUTH.md](API_KEY_OAUTH.md#oauth-동의-화면-google-인증-플랫폼) 브랜딩 표의 같은 행, 앱 이용 가이드 주소(`GuideUrls.APP_GUIDE`, `MyPageViewModelTest`의 가이드 주소, 이 문서의 주소 표)도 바꾼다. 처리방침 12절 연락처를 바꾸면 계정 삭제 안내 4절 문의처와 이용약관 제16조 문의처도 함께 바꾼다.
 
 ## 문서 수정 절차
 
@@ -47,9 +47,9 @@
 
 `hosting/public/guide.html`을 직접 고치고 아래 "배포" 절차로 올린다. 앱 업데이트 없이 내용과 스크린샷을 바꿀 수 있다.
 
-- **처음 배포는 이 버튼이 든 앱을 Play 검토·테스트 트랙에 올리기 전에 한다.** 페이지가 없으면 앱에서 버튼을 눌렀을 때 404 페이지가 열린다
-- Hosting은 한 번에 전체가 배포되므로, 가이드만 고쳤어도 `docs/legal`의 배포하지 않은 변경이 함께 올라간다. 배포 전에 그 변경을 올려도 되는지 확인한다 (#939의 계정 삭제 안내 항목)
-- 공개된 앱에 없는 기능이나 바뀐 버튼 이름을 가이드에 먼저 적지 않는다
+- 첫 배포는 2026-12-24에 했다 (PR #1014). 페이지를 지우거나 주소를 바꾸면 이미 설치된 앱의 버튼이 404 페이지를 연다
+- Hosting은 한 번에 전체가 배포되므로, 가이드만 고쳤어도 `docs/legal`의 배포하지 않은 변경이 함께 올라간다. 배포 전에 그 변경을 올려도 되는지 확인하고 (#939의 계정 삭제 안내 항목), 아직 올리면 안 되면 아래 "가이드만 배포"로 한다
+- 가이드 버튼이 든 앱이 공개된 뒤에는, 공개된 앱에 없는 기능이나 바뀐 버튼 이름을 가이드에 먼저 적지 않는다. 1.0.2까지는 앱에서 가이드를 여는 곳이 없어, 첫 가이드는 다음에 공개할 앱 기준으로 적었다
 - 앱에서 아래 값이나 화면 문구를 바꾸면 가이드도 함께 고친다
 
 | 가이드 내용 | 기준 코드 |
@@ -57,11 +57,39 @@
 | 레벨별 누적 학습 시간 (3절 표) | `domain/model/LevelUpCondition.kt` `PotLevelConditions` |
 | 공부 보상 (3절 표) | `functions/calculations.js` `STUDY_REWARD_TIERS` |
 | 재료 상한 9,999개 | `functions/calculations.js` `ITEM_COUNT_LIMIT` |
+| 오프라인 기록 저장 기한 7일 (공부를 시작한 때부터) | `domain/model/StudyLog.kt` `MAX_OFFLINE_SYNC_DAYS`, `firestore.rules` `maxOfflineSyncDays` |
 | 출석 28칸, 박스 한 번에 100개, 무료 골드 100 | `functions/calculations.js` `MONTHLY_ATTENDANCE_LIMIT`, `functions/index.js` `BONUS_BOX_MAX_OPEN_COUNT`, `functions/shop.js` `DAILY_GOLD_AMOUNT` |
 | 화분 이름 15글자, 목표 10개, 최대 24시간, 알림 30분 | `PotNameRule.kt`, `StudyingConstants.kt`, `StudyLog.kt` |
-| 재료 얻는 방법 | 홈 "?" 말풍선(`MaterialGuideBalloon.kt`)과 같은 내용 |
+| 재료 얻는 방법 | 홈 "?" 말풍선(`MaterialGuideBalloon.kt`)과 어긋나지 않게 |
 
-- 스크린샷은 `hosting/public/guide/`에 WebP(가로 720px, 상태바·내비게이션 바는 잘라 냄)로 넣는다. 다른 사용자의 닉네임·글이 보이지 않는 테스트 계정 화면을 쓴다. 바꿀 때 파일 이름도 바꾸면 브라우저에 남은 이전 이미지가 보이지 않는다
+- 스크린샷은 `hosting/public/guide/`에 WebP(가로 720px, 상태바·내비게이션 바는 잘라 냄)로 넣는다. 실제 사용자의 닉네임·글이 보이지 않게, 예시 데이터를 넣은 화면을 쓴다. 바꿀 때 파일 이름도 바꾸면 브라우저에 남은 이전 이미지가 보이지 않는다
+
+### 가이드만 배포
+
+`docs/legal`에 아직 올리면 안 되는 변경이 있을 때 쓴다. 약관·처리방침·계정 삭제 안내는 운영에 있는 파일을 받아 그대로 다시 올린다. 레포의 `firebase.json`을 쓰지 않아 `predeploy`(변환 스크립트)가 실행되지 않는다.
+
+1. 레포 폴더에서 임시 폴더를 만들고 파일을 모은다
+
+```powershell
+$d = Join-Path $env:TEMP ("plant-guide-" + (Get-Date -Format yyyyMMddHHmmss))
+New-Item -ItemType Directory "$d\public" | Out-Null
+Copy-Item hosting\public\index.html, hosting\public\404.html, hosting\public\guide.html "$d\public"
+Copy-Item -Recurse hosting\public\guide "$d\public\guide"
+'privacy-policy.html', 'terms.html', 'account-deletion.html' | ForEach-Object { curl.exe -sSf -o "$d\public\$_" "https://plant-82b09.web.app/$_" }
+'{"hosting":{"public":"public"}}' | Out-File -Encoding ascii "$d\firebase.json"
+Get-ChildItem "$d\public" -Filter *.html | Select-Object Name, Length
+```
+
+2. HTML 6개가 모두 있고 크기가 0이 아닌지 확인한다. **빠진 파일은 배포하면 운영에서 사라지므로**, 하나라도 없으면 배포하지 않는다
+3. 배포하고 레포 폴더로 돌아온다
+
+```powershell
+Push-Location $d
+firebase deploy --only hosting --project plant-82b09
+Pop-Location
+```
+
+4. 가이드와 계정 삭제 안내를 열어, 가이드는 새 내용이고 계정 삭제 안내는 그대로인지 확인한다
 
 ## 배포
 

@@ -4,7 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -38,7 +41,8 @@ import org.junit.runner.RunWith
  * 홈 보유 아이템 칸 "?" 말풍선 (#845)
  * - "?"는 박스 칸 누름으로 이어지지 않는다
  * - 뒤로가기·바깥 누름은 말풍선만 닫는다 (화면의 뒤로가기 처리·박스 칸 누름이 불리지 않음)
- * - 글꼴 2배에서도 말풍선이 창 안에 있고, 스크롤하면 마지막 줄까지 보인다
+ * - 말풍선이 창 안에 있다. 말풍선은 별도 창(Popup)이라 테스트의 LocalDensity가 적용되지 않아, 글꼴 크기는 기기 설정을 따른다
+ * - 글꼴 2배에서 높이가 모자라면 스크롤해 마지막 줄까지 본다 (창 없이 말풍선 본체만 그려 확인)
  */
 @RunWith(AndroidJUnit4::class)
 class MaterialGuideBalloonTest {
@@ -49,17 +53,15 @@ class MaterialGuideBalloonTest {
     private var itemClicks = 0
     private var screenBacks = 0
 
-    private fun setSection(alignment: Alignment = Alignment.BottomCenter, fontScale: Float = 1f) {
+    private fun setSection(alignment: Alignment = Alignment.BottomCenter) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                PlantTheme(darkTheme = false) {
-                    BackHandler { screenBacks++ }
-                    Box(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 60.dp),
-                        contentAlignment = alignment
-                    ) {
-                        HomeItemBoxSection(item = Item(heart = 1, sun = 0, water = 0, fertilizer = 0, nutrient = 0, box = 3), onItemClick = { itemClicks++ })
-                    }
+            PlantTheme(darkTheme = false) {
+                BackHandler { screenBacks++ }
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 60.dp),
+                    contentAlignment = alignment
+                ) {
+                    HomeItemBoxSection(item = Item(heart = 1, sun = 0, water = 0, fertilizer = 0, nutrient = 0, box = 3), onItemClick = { itemClicks++ })
                 }
             }
         }
@@ -105,7 +107,8 @@ class MaterialGuideBalloonTest {
     @Test
     fun outsideTap_closesOnlyBalloon() {
         setSection()
-        val box = composeRule.onNodeWithContentDescription("${ItemType.BOX.kor} 3개").fetchSemanticsNode()
+        // 기기 글꼴이 크면 아이템 줄이 가로로 넘쳐 박스 칸이 화면 끝에 가려지므로, 누를 수 있게 먼저 스크롤한다
+        val box = composeRule.onNodeWithContentDescription("${ItemType.BOX.kor} 3개").performScrollTo().fetchSemanticsNode()
         val center = box.positionOnScreen + Offset(box.size.width / 2f, box.size.height / 2f)
         openBalloon()
 
@@ -127,10 +130,10 @@ class MaterialGuideBalloonTest {
         composeRule.onNode(balloon).assertDoesNotExist()
     }
 
-    /** 가운데에 두면 위·아래 공간이 모두 좁아, 글꼴 2배 말풍선이 공간보다 길어진다 */
+    /** 가운데에 두어 위·아래 공간을 모두 좁게 한다. 기기 글꼴을 키우고 돌리면 큰 글꼴도 확인된다 */
     @Test
-    fun largeFont_balloonStaysInWindow_andScrollsToLastLine() {
-        setSection(alignment = Alignment.Center, fontScale = 2f)
+    fun sectionAtCenter_balloonStaysInWindow() {
+        setSection(alignment = Alignment.Center)
         openBalloon()
 
         val node = composeRule.onNode(balloon).fetchSemanticsNode()
@@ -139,8 +142,22 @@ class MaterialGuideBalloonTest {
         assertTrue("위로 잘림 $top", top >= 0f)
         assertTrue("아래로 잘림", top + node.size.height <= view.height)
         assertTrue("옆으로 잘림", node.positionOnScreen.x >= 0f && node.positionOnScreen.x + node.size.width <= view.width)
+    }
 
-        composeRule.onNode(hasText("상점: ", substring = true)).performScrollTo().assertIsDisplayed()
+    @Test
+    fun largeFont_balloonScrollsToLastLine_whenHeightIsShort() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                PlantTheme(darkTheme = false) {
+                    MaterialGuideBalloon(isTailAtBottom = true, modifier = Modifier.width(320.dp).heightIn(max = 200.dp))
+                }
+            }
+        }
+        val lastLine = composeRule.onNode(hasText("상점: ", substring = true))
+        // 처음에는 가려져 있어야 스크롤이 실제로 필요한 상황이다
+        lastLine.assertIsNotDisplayed()
+
+        lastLine.performScrollTo().assertIsDisplayed()
     }
 
     /** 화면 위쪽에 있으면 말풍선이 버튼 아래로 뜬다 */
