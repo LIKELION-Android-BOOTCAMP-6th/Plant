@@ -31,7 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** 자동 로그인 결과에 따라 저장된 백스택을 버릴지와 세션 만료 안내가 한 번만 나가는지 확인한다 (#626) */
+/** 자동 로그인 결과에 따라 저장된 백스택을 버릴지와 세션 만료 안내가 알맞게 나가는지 확인한다 (#626) */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SplashViewModelBackStackTest {
     private val auth = FakeAuthRepository()
@@ -60,12 +60,12 @@ class SplashViewModelBackStackTest {
         CheckAppVersionUseCase(FakeAppConfigRepository())
     )
 
-    private fun TestScope.collectReasons(viewModel: SplashViewModel): List<SessionExpiredReason> {
-        val reasons = mutableListOf<SessionExpiredReason>()
+    private fun TestScope.collectEvents(viewModel: SplashViewModel): List<SplashEvent> {
+        val events = mutableListOf<SplashEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            viewModel.event.collect { reasons += (it as SplashEvent.ShowSessionExpired).reason }
+            viewModel.event.collect { events += it }
         }
-        return reasons
+        return events
     }
 
     private fun lookupReturns(user: User?, isFromServer: Boolean) {
@@ -76,11 +76,11 @@ class SplashViewModelBackStackTest {
     fun loggedInKeepsBackStack() = runTest {
         lookupReturns(savedUser, isFromServer = true)
         val viewModel = createViewModel()
-        val reasons = collectReasons(viewModel)
+        val events = collectEvents(viewModel)
 
         assertFalse(viewModel.onNavHostStarting(wasSignedInScreen = true))
         assertEquals(Routes.HomeMain, viewModel.destination.value)
-        assertTrue(reasons.isEmpty())
+        assertTrue(events.isEmpty())
     }
 
     // 오프라인이면 캐시로 로그인이 유지된다
@@ -88,52 +88,95 @@ class SplashViewModelBackStackTest {
     fun offlineLoginWithCacheKeepsBackStack() = runTest {
         lookupReturns(savedUser, isFromServer = false)
         val viewModel = createViewModel()
-        val reasons = collectReasons(viewModel)
+        val events = collectEvents(viewModel)
 
         assertFalse(viewModel.onNavHostStarting(wasSignedInScreen = true))
-        assertTrue(reasons.isEmpty())
+        assertTrue(events.isEmpty())
     }
 
     @Test
     fun duplicateLoginDiscardsBackStackAndNotifiesOnce() = runTest {
         users.expiredSessionReason = SessionExpiredReason.DUPLICATE_LOGIN
         val viewModel = createViewModel()
-        val reasons = collectReasons(viewModel)
+        val events = collectEvents(viewModel)
 
         assertTrue(viewModel.onNavHostStarting(wasSignedInScreen = true))
         assertEquals(Routes.SignIn, viewModel.destination.value)
-        assertEquals(listOf(SessionExpiredReason.DUPLICATE_LOGIN), reasons)
+        assertEquals(listOf(SplashEvent.ShowSessionExpired(SessionExpiredReason.DUPLICATE_LOGIN)), events)
     }
 
     @Test
     fun missingUserDiscardsBackStackAndNotifiesOnce() = runTest {
         lookupReturns(null, isFromServer = true)
         val viewModel = createViewModel()
-        val reasons = collectReasons(viewModel)
+        val events = collectEvents(viewModel)
 
         assertTrue(viewModel.onNavHostStarting(wasSignedInScreen = true))
-        assertEquals(listOf(SessionExpiredReason.USER_NOT_FOUND), reasons)
+        assertEquals(listOf(SplashEvent.ShowSessionExpired(SessionExpiredReason.USER_NOT_FOUND)), events)
     }
 
     @Test
     fun lookupFailureDiscardsBackStackAndNotifiesOnce() = runTest {
         users.getUserPreferringServerResult = { Result.Failure(AppError.Unknown()) }
         val viewModel = createViewModel()
-        val reasons = collectReasons(viewModel)
+        val events = collectEvents(viewModel)
 
         assertTrue(viewModel.onNavHostStarting(wasSignedInScreen = true))
-        assertEquals(listOf(SessionExpiredReason.USER_NOT_FOUND), reasons)
+        assertEquals(listOf(SplashEvent.ShowSessionExpired(SessionExpiredReason.USER_NOT_FOUND)), events)
     }
 
-    // 일반 실행이거나 로그인 화면에서 프로세스가 종료된 경우
+    // 로그인 화면에서 프로세스가 종료됐는데 자동 로그인에 성공한 경우
     @Test
-    fun notLoggedInWithoutSignedInScreenDoesNotNotify() = runTest {
-        lookupReturns(null, isFromServer = true)
+    fun loggedInAtSignInScreenDiscardsBackStackAndDismissesNotice() = runTest {
+        lookupReturns(savedUser, isFromServer = true)
         val viewModel = createViewModel()
-        val reasons = collectReasons(viewModel)
+        val events = collectEvents(viewModel)
+
+        assertTrue(viewModel.onNavHostStarting(wasSignedInScreen = false))
+        assertEquals(Routes.HomeMain, viewModel.destination.value)
+        assertEquals(listOf(SplashEvent.DismissSessionExpired), events)
+    }
+
+    // 일반 실행 (저장된 화면 정보 없음)
+    @Test
+    fun freshStartKeepsBackStackWithoutEvents() = runTest {
+        lookupReturns(savedUser, isFromServer = true)
+        val loggedIn = createViewModel()
+        val loggedInEvents = collectEvents(loggedIn)
+        assertFalse(loggedIn.onNavHostStarting(wasSignedInScreen = null))
+
+        lookupReturns(null, isFromServer = true)
+        val notLoggedIn = createViewModel()
+        val notLoggedInEvents = collectEvents(notLoggedIn)
+        assertFalse(notLoggedIn.onNavHostStarting(wasSignedInScreen = null))
+        assertEquals(Routes.SignIn, notLoggedIn.destination.value)
+
+        assertTrue(loggedInEvents.isEmpty())
+        assertTrue(notLoggedInEvents.isEmpty())
+    }
+
+    // 홈에서 시작해 로그아웃한 뒤 화면이 다시 만들어지는 경우 (destination은 HomeMain 그대로)
+    @Test
+    fun recreationAfterSignOutKeepsBackStack() = runTest {
+        lookupReturns(savedUser, isFromServer = true)
+        val viewModel = createViewModel()
+        val events = collectEvents(viewModel)
+        viewModel.onNavHostStarting(wasSignedInScreen = null)
 
         assertFalse(viewModel.onNavHostStarting(wasSignedInScreen = false))
-        assertTrue(reasons.isEmpty())
+        assertEquals(Routes.HomeMain, viewModel.destination.value)
+        assertTrue(events.isEmpty())
+    }
+
+    // 로그인 화면에서 프로세스가 종료되고 자동 로그인도 실패한 경우
+    @Test
+    fun notLoggedInAtSignInScreenDoesNotNotify() = runTest {
+        lookupReturns(null, isFromServer = true)
+        val viewModel = createViewModel()
+        val events = collectEvents(viewModel)
+
+        assertFalse(viewModel.onNavHostStarting(wasSignedInScreen = false))
+        assertTrue(events.isEmpty())
     }
 
     // 로그인 화면에서 시작해 로그인한 뒤 화면이 다시 만들어지는 경우 (destination은 SignIn 그대로)
@@ -141,11 +184,11 @@ class SplashViewModelBackStackTest {
     fun recreationAfterSignInKeepsBackStack() = runTest {
         lookupReturns(null, isFromServer = true)
         val viewModel = createViewModel()
-        val reasons = collectReasons(viewModel)
-        viewModel.onNavHostStarting(wasSignedInScreen = false)
+        val events = collectEvents(viewModel)
+        viewModel.onNavHostStarting(wasSignedInScreen = null)
 
         assertFalse(viewModel.onNavHostStarting(wasSignedInScreen = true))
         assertEquals(Routes.SignIn, viewModel.destination.value)
-        assertTrue(reasons.isEmpty())
+        assertTrue(events.isEmpty())
     }
 }

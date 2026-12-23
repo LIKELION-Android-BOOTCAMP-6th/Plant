@@ -30,7 +30,7 @@ class RestoredBackStackTest {
     // 다시 만들어질 때 자동 로그인 결과가 바뀐 것처럼 값을 바꿔 쓴다
     private var startDestination: Routes = Routes.HomeMain
     private var discard = false
-    private val wasSignedInCalls = mutableListOf<Boolean>()
+    private val wasSignedInCalls = mutableListOf<Boolean?>()
     private val composedScreens = mutableSetOf<Routes>()
 
     private fun setNavHost() {
@@ -96,12 +96,25 @@ class RestoredBackStackTest {
         }
     }
 
-    /** 처음 실행하거나 로그인 화면에서 저장됐으면 로그인한 뒤의 화면이 아니라고 알린다 */
+    /** 로그인 화면에서 저장됐는데 자동 로그인에 성공한 경우 */
     @Test
-    fun signInScreen_isNotReportedAsSignedIn() {
+    fun signInScreenWithDiscard_onlyHomeIsComposed() {
         startDestination = Routes.SignIn
         setNavHost()
+
+        restoreWith(Routes.HomeMain, discard = true)
+
         assertEquals(listOf(false), wasSignedInCalls)
+        assertEquals(setOf<Routes>(Routes.HomeMain), composedScreens)
+        composeRule.runOnUiThread { assertNull(navController.previousBackStackEntry) }
+    }
+
+    /** 처음 실행하면 저장된 화면 정보가 없고(null), 로그인 화면에서 저장됐으면 로그인한 뒤의 화면이 아니라고 알린다 */
+    @Test
+    fun freshStartAndSignInScreen_areNotReportedAsSignedIn() {
+        startDestination = Routes.SignIn
+        setNavHost()
+        assertEquals(listOf(null), wasSignedInCalls)
 
         restoreWith(Routes.SignIn, discard = false)
 

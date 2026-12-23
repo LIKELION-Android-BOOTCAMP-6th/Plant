@@ -206,6 +206,7 @@ class MainActivity : ComponentActivity() {
                                     studySessionController.close()
                                     sessionExpiredReasonOrdinal = event.reason.ordinal
                                 }
+                                SplashEvent.DismissSessionExpired -> sessionExpiredReasonOrdinal = null
                             }
                         }
                     }

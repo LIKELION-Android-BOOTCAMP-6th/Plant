@@ -109,18 +109,18 @@ fun PlantAppNavigation(navController: NavHostController, viewModel: SplashViewMo
  * 앱 화면 전환 설정을 담은 NavHost. 전환 테스트가 같은 설정을 쓰도록 화면 목록([PlantAppNavigation])과 나눈다 (#879)
  *
  * [shouldDiscardBackStack]: NavHost를 만들기 직전에 한 번 불러, true면 저장된 백스택을 버리고 [startDestination]부터 시작한다 (#626).
- * 저장 당시 로그인한 뒤의 화면(로그인 화면이 아닌 화면)이었는지를 넘긴다
+ * 저장 당시 로그인한 뒤의 화면(로그인 화면이 아닌 화면)이었는지를 넘긴다. 저장된 화면 정보가 없으면(일반 실행 등) null
  */
 @Composable
 internal fun PlantNavHost(
     navController: NavHostController,
     startDestination: Routes,
-    shouldDiscardBackStack: (wasSignedInScreen: Boolean) -> Boolean = { false },
+    shouldDiscardBackStack: (wasSignedInScreen: Boolean?) -> Boolean = { false },
     builder: NavGraphBuilder.() -> Unit
 ) {
     // NavHost를 만들기 전에는 저장된 백스택 내용을 볼 수 없어 화면 종류를 따로 저장해 둔다
-    var isSignedInScreen by rememberSaveable { mutableStateOf(false) }
-    // 이동한 뒤에 버리면 이전 화면이 먼저 만들어져 세션 만료를 또 알리므로 NavHost보다 앞에서 처리한다
+    var isSignedInScreen by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    // 이동한 뒤에 버리면 이전 화면이 먼저 만들어져 세션 만료를 또 알릴 수 있으므로 NavHost보다 앞에서 처리한다
     remember(navController) {
         if (shouldDiscardBackStack(isSignedInScreen)) navController.discardRestoredBackStack()
     }
