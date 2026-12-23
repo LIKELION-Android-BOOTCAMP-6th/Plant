@@ -55,6 +55,8 @@ class FakeCommunityRepository(
 
     val deletedPostIds = mutableListOf<String>()
     val removedLikePostIds = mutableListOf<String>()
+    /** 게시글별 좋아요 해제 결과 (일부만 실패하는 경우 재현). 없는 게시글은 [removeLikeResult]를 쓴다 */
+    var removeLikeResultByPostId: Map<String, Result<Int?>> = emptyMap()
     val removedBookmarkPostIds = mutableListOf<String>()
     val deletedActivityIds = mutableListOf<String>()
     /** 검색 전체 조회를 부른 조건 (부른 순서대로) */
@@ -76,7 +78,7 @@ class FakeCommunityRepository(
 
     override suspend fun removeLike(postId: String, uid: String): Result<Int?> {
         removedLikePostIds += postId
-        return removeLikeResult
+        return removeLikeResultByPostId[postId] ?: removeLikeResult
     }
 
     override suspend fun removeBookmark(postId: String, uid: String): Result<Int?> {

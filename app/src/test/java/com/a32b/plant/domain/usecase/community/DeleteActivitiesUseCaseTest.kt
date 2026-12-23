@@ -199,6 +199,8 @@ class DeleteActivitiesUseCaseTest {
         )
 
         assertTrue(result is Result.Failure)
+        // 유형이 섞이면 "취소"로 단정하지 않는다 (#1000)
+        assertEquals("2개 중 1개 삭제에 실패했어요.", (result as Result.Failure).error.message)
         assertEquals(listOf("post-1"), notifier.deleted)
         assertTrue(notifier.updates.isEmpty())
     }
