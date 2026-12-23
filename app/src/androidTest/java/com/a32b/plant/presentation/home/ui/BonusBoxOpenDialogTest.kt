@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.home.ui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -181,6 +183,24 @@ class BonusBoxOpenDialogTest {
         assertEquals(listOf(4), opened)
     }
 
+    // 큰 화면 회전처럼 화면이 다시 만들어져도 고른 개수와 재확인 창이 남는다 (#613)
+    @Test
+    fun countAndConfirmSurviveRecreation() {
+        val restorationTester = StateRestorationTester(composeRule)
+        maxCount = 5
+        restorationTester.setContent { TestDialog() }
+        plus.performClick()
+        openButton.performClick()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        confirmText(2).assertIsDisplayed()
+        passConfirmGuard()
+        composeRule.onNodeWithText("예").performClick()
+        assertEquals(listOf(2), opened)
+        assertCount(2)
+    }
+
     private val minus get() = composeRule.onNodeWithText("-")
     private val plus get() = composeRule.onNodeWithText("+")
     private val openButton get() = composeRule.onNodeWithText("개봉하기")
@@ -193,16 +213,19 @@ class BonusBoxOpenDialogTest {
 
     private fun showDialog(max: Int) {
         maxCount = max
-        composeRule.setContent {
-            PlantTheme(darkTheme = false) {
-                BonusBoxOpenDialog(
-                    ownedCount = maxCount,
-                    maxCount = maxCount,
-                    isOpening = isOpening,
-                    onDismiss = {},
-                    onConfirm = { opened += it }
-                )
-            }
+        composeRule.setContent { TestDialog() }
+    }
+
+    @Composable
+    private fun TestDialog() {
+        PlantTheme(darkTheme = false) {
+            BonusBoxOpenDialog(
+                ownedCount = maxCount,
+                maxCount = maxCount,
+                isOpening = isOpening,
+                onDismiss = {},
+                onConfirm = { opened += it }
+            )
         }
     }
 

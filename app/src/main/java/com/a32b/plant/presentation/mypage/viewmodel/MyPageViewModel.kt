@@ -42,6 +42,9 @@ data class MyPageUiState(
     val totalStudyTime: String = "0분", // 누적·요약 시간의 0 표기 (#649)
     // 로그아웃 진행 중 — 확인 다이얼로그를 로딩 상태로 유지해 하단 탭·뒤로가기로 화면을 나가지 못하게 한다 (#791)
     val isLoggingOut: Boolean = false,
+    // 화면이 회전해도 창이 닫히지 않게 ViewModel에 둔다 (#613)
+    val isLogoutDialogShown: Boolean = false,
+    val isProfileDialogShown: Boolean = false,
 )
 
 sealed class MyPageEvent {
@@ -146,6 +149,25 @@ class MyPageViewModel @Inject constructor(
                 _uiState.update { it.copy(isLoading = false) }
             }
         }
+    }
+
+    fun openProfileDialog() {
+        resetNicknameError()
+        getImageLevelList()
+        _uiState.update { it.copy(isProfileDialogShown = true) }
+    }
+
+    fun closeProfileDialog() {
+        clearProfileState()
+        _uiState.update { it.copy(isProfileDialogShown = false) }
+    }
+
+    fun openLogoutDialog() {
+        _uiState.update { it.copy(isLogoutDialogShown = true) }
+    }
+
+    fun closeLogoutDialog() {
+        _uiState.update { it.copy(isLogoutDialogShown = false) }
     }
 
     fun resetNicknameError() {

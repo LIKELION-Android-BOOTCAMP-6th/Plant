@@ -81,6 +81,8 @@ internal fun AttendanceDialogContent(
 ) {
     Surface(
         modifier = Modifier
+            // 이 창은 기본 폭 제한을 끄고 화면 폭에 맞추므로, 태블릿 등 넓은 화면에서 과하게 늘어나지 않게 한다 (#613)
+            .widthIn(max = DIALOG_BASE_MAX_WIDTH)
             .fillMaxWidth(0.92f)
             .padding(vertical = 24.dp),
         shape = RoundedCornerShape(24.dp),
@@ -404,6 +406,9 @@ private data class AttendanceRewardUi(
     val showLabelBelow: Boolean = false
 )
 
+
+// 창 폭(92%)을 계산할 때 기준이 되는 최대 폭. 홈 본문 최대 폭과 같은 값 (#613)
+private val DIALOG_BASE_MAX_WIDTH = 480.dp
 
 // 홈 레벨업 버튼의 비활성처럼 보이기(alpha 0.38f)와 같은 값
 private const val OFFLINE_BUTTON_ALPHA = 0.38f

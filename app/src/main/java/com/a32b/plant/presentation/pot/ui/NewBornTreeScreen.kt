@@ -38,7 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,13 +77,20 @@ fun NewBornTreeScreen(navController: NavController,
     val selectablePotTypes by viewModel.selectablePotTypes.collectAsState()
     val selectedPotType by viewModel.selectedPotType.collectAsState()
 
-    var selectedTag by remember { mutableStateOf<Tag?>(null) }
-    var potName by remember {mutableStateOf("")}
-    //실패
+    // 큰 화면 회전 등으로 Activity가 다시 만들어져도 고른 태그와 입력한 이름을 유지한다 (#613). Tag는 저장할 수 없어 id만 저장한다
+    var selectedTagId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedTag = tags.find { it.id == selectedTagId }
+    var potName by rememberSaveable { mutableStateOf("") }
+    // 완료·실패
     LaunchedEffect(Unit) {
         viewModel.event.collect { event ->
             when (event) {
                 is NewBornTreeEvent.ShowToast -> context.showToast(event.message, Toast.LENGTH_LONG)
+                is NewBornTreeEvent.Created -> {
+                    context.showToast(event.notice)
+                    // 결과를 기다리는 중 뒤로가기로 이미 닫혔으면 아래 화면까지 닫지 않도록 이 화면만 대상으로 pop (#385와 같은 방식)
+                    navController.popBackStack<Routes.NewBornTree>(inclusive = true)
+                }
             }
         }
     }
@@ -115,13 +122,7 @@ fun NewBornTreeScreen(navController: NavController,
                     Button(
                         // 저장이 끝나 화면이 닫히는 전환 중에 다시 눌러도 무시한다 (#672). 저장 중 연타는 ViewModel이 막는다
                         onClick = dropUnlessStarted {
-                            selectedTag?.let { tag ->
-                                viewModel.createPot(tag, potName) { notice ->
-                                    context.showToast(notice)
-                                    // 결과를 기다리는 중 뒤로가기로 이미 닫혔으면 아래 화면까지 닫지 않도록 이 화면만 대상으로 pop (#385와 같은 방식)
-                                    navController.popBackStack<Routes.NewBornTree>(inclusive = true)
-                                }
-                            }
+                            selectedTag?.let { tag -> viewModel.createPot(tag, potName) }
                         },
                         enabled = checkEnable(selectedTag,potName,isUploading),
                         modifier = Modifier.fillMaxSize(),
@@ -207,12 +208,12 @@ fun NewBornTreeScreen(navController: NavController,
                         //태그
                         TagSheet(
                             tags = tags,
-                            init = if (selectedTag != null) listOf(selectedTag!!) else emptyList(),
+                            init = listOfNotNull(selectedTag),
                             isMultiSelected = false,
                             enable = !isUploading,
                             onSelectedChange = { selectedList ->
                                 if (selectedList.isNotEmpty()) {
-                                    selectedTag = selectedList[0]
+                                    selectedTagId = selectedList[0].id
                                 }
                             }
                         )

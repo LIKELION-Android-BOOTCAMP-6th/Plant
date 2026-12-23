@@ -42,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -140,8 +141,9 @@ fun HomeScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val isBoxOpening by viewModel.isBoxOpening.collectAsState()
-    var bonusBoxResult by remember { mutableStateOf<List<ItemType>?>(null) }
-    var showOpenDialog by remember { mutableStateOf(false) }
+    // 큰 화면 회전 등으로 Activity가 다시 만들어져도 창이 닫히지 않게 저장한다 (#613). ArrayList: 저장할 수 있는(Serializable) 목록이어야 한다
+    var bonusBoxResult by rememberSaveable { mutableStateOf<ArrayList<ItemType>?>(null) }
+    var showOpenDialog by rememberSaveable { mutableStateOf(false) }
     var showLevelUpConfetti by remember { mutableStateOf(false) }
 
     val uiState by viewModel.uiState.collectAsState()
@@ -185,6 +187,11 @@ fun HomeScreen(
         )
     }
 
+    // 박스 창은 앱이 종료됐다가 복원될 때도 다시 나타나므로, 스플래시가 끝나고 복구·출석 창이 없을 때만 표시한다 (#613)
+    // 조건이 안 맞는 동안 숨기기만 한다. 복구·출석이 끝나면 다시 나타난다
+    val canShowBoxDialog = isSplashFinished && recoverySession == null && !showAttendanceDialog &&
+        attendanceUiState.reward == null
+
     attendanceUiState.reward?.let { reward ->
         ConfirmDialog(
             text = reward.announceText(),
@@ -203,7 +210,7 @@ fun HomeScreen(
                 is HomeEvent.BonusBoxResult -> {
                     showOpenDialog = false
                     // 앱이 모르는 보상만 나오면 비어 있다 (지급은 서버에서 끝남) → 결과 창 없이 닫기만 한다
-                    bonusBoxResult = event.items.takeIf { it.isNotEmpty() }
+                    bonusBoxResult = event.items.takeIf { it.isNotEmpty() }?.let { ArrayList(it) }
                 }
                 is HomeEvent.OpenBonusBoxDialog -> showOpenDialog = true // 오픈 수량 선택 다이얼로그 호출
                 is HomeEvent.LevelUpSuccess -> {
@@ -326,7 +333,7 @@ fun HomeScreen(
                     )
                 }
                 //수량 선택 다이얼로그 (별도 창이라 본문 배치와 무관해 HomeBodyLayout 밖에 둔다)
-                if (showOpenDialog) {
+                if (showOpenDialog && canShowBoxDialog) {
                     BonusBoxOpenDialog(
                         ownedCount = userItem.box,
                         maxCount = userItem.box.coerceAtMost(OpenBonusBoxUseCase.MAX_OPEN_COUNT),
@@ -366,16 +373,15 @@ fun HomeScreen(
         if (uiState.isLoading){
             LoadingDialog()
         }
-        bonusBoxResult?.let { items ->
+        bonusBoxResult?.takeIf { canShowBoxDialog }?.let { items ->
             BonusBoxResultDialog(
                 items = items,
                 onDismiss = { bonusBoxResult = null }
             )
         }
         // 쌓인 학습 보상 (오프라인에서 저장한 세션, 결과 화면을 못 본 세션) — 서버가 지급한 뒤 합쳐서 한 번에 표시 (#453)
-        // 복구·출석·박스 결과 창과 겹치지 않도록 다른 창이 없을 때만 띄운다
-        val canShowStudyReward = isSplashFinished && recoverySession == null && !showAttendanceDialog &&
-            attendanceUiState.reward == null && bonusBoxResult == null
+        // 복구·출석·박스 창과 겹치지 않도록 다른 창이 없을 때만 띄운다
+        val canShowStudyReward = canShowBoxDialog && !showOpenDialog && bonusBoxResult == null
         unseenStudyReward?.takeIf { canShowStudyReward }?.let { reward ->
             BonusBoxResultDialog(
                 items = reward.toItemList(),
@@ -1443,7 +1449,8 @@ fun BonusBoxResultDialog(
     onDismiss: () -> Unit,
     title: String = "보너스 박스 개봉 결과!"
 ) {
-    var showConfetti by remember { mutableStateOf(true) }
+    // 화면이 회전해도 이미 끝난 효과를 다시 보여주지 않는다 (#613)
+    var showConfetti by rememberSaveable { mutableStateOf(true) }
 
     val itemCounts = remember(items) {
         items.groupingBy { it }.eachCount().toSortedMap()
@@ -1611,8 +1618,8 @@ fun BonusBoxOpenDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit
 ) {
-    var count by remember { mutableStateOf(1) }
-    var showConfirm by remember { mutableStateOf(false) }
+    var count by rememberSaveable { mutableStateOf(1) }
+    var showConfirm by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(maxCount) {
         if (count > maxCount) {

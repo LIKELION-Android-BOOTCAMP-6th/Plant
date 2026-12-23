@@ -344,6 +344,34 @@ class MyPageViewModelTest {
         }
     }
 
+    // 창 표시 여부를 ViewModel이 들고 있어 화면이 회전해도 유지된다 (#613)
+    @Test
+    fun `dialogs stay open in ui state until closed`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        try {
+            Dispatchers.setMain(dispatcher)
+            val viewModel = createViewModel(FakeUserRepository(testUser()))
+
+            viewModel.openProfileDialog()
+            assertTrue(viewModel.uiState.value.isProfileDialogShown)
+            assertTrue(viewModel.uiState.value.levelList.isNotEmpty())
+            // 입력 오류는 창을 닫으면 지워진다
+            viewModel.updateProfile("a", "1")
+            runCurrent()
+            assertEquals(NicknameRule.LENGTH_MESSAGE, viewModel.uiState.value.nicknameError)
+            viewModel.closeProfileDialog()
+            assertFalse(viewModel.uiState.value.isProfileDialogShown)
+            assertNull(viewModel.uiState.value.nicknameError)
+
+            viewModel.openLogoutDialog()
+            assertTrue(viewModel.uiState.value.isLogoutDialogShown)
+            viewModel.closeLogoutDialog()
+            assertFalse(viewModel.uiState.value.isLogoutDialogShown)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun createViewModel(
         users: FakeUserRepository,
         auth: FakeAuthRepository = FakeAuthRepository(),

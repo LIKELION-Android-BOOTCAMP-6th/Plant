@@ -45,7 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,17 +81,12 @@ import com.a32b.plant.presentation.theme.mypageMenuLabel
 @Composable
 fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
-    // 로그아웃 확인 다이얼로그 상태
-    var showLogoutDialog by remember { mutableStateOf(false) }
-    // 프로필 수정 다이얼로그 상태
-    var showProfileDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LaunchedEffect(uiState.isUpdateSuccess) {
         if (uiState.isUpdateSuccess) {
             context.showToast("업데이트 완료")
-            showProfileDialog = false
-            viewModel.clearProfileState()
+            viewModel.closeProfileDialog()
         }
     }
 
@@ -116,24 +111,27 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
     // 확인 후에는 닫지 않고 로딩 상태로 둔다. 토큰 쓰기 대기(최대 1.5초) 중 하단 탭·뒤로가기로 마이페이지를 나가면
     // ViewModel이 정리되어 로그아웃이 취소될 수 있으므로, 다이얼로그 창이 바깥 터치와 뒤로가기를 받아 막는다 (#791).
     // 로그아웃이 끝나면 로그인 화면으로 이동하며 이 화면째 사라진다
-    if (showLogoutDialog || uiState.isLoggingOut) {
+    if (uiState.isLogoutDialogShown || uiState.isLoggingOut) {
         ConfirmDialog(
             text = "로그아웃할까요?",
-            onDismiss = {
-                showLogoutDialog = false
-                viewModel.clearProfileState()
-            },
+            onDismiss = viewModel::closeLogoutDialog,
             onConfirm = { viewModel.logout() },
             isLoading = uiState.isLoggingOut
         )
     }
 
-    if (showProfileDialog) {
+    // 입력 중인 값은 화면이 회전해도 유지하고, 창을 새로 열면 현재 프로필에서 시작한다 (#613)
+    // 창 안으로 옮기지 말 것: 창을 띄운 채 앱이 종료됐다가 복원되면 창은 닫혀 있고, 저장된 입력값이 다음에 여는 창에 나온다
+    var newUserName by rememberSaveable(uiState.isProfileDialogShown) { mutableStateOf(uiState.nickname) }
+    var selectedImageLevel by rememberSaveable(uiState.isProfileDialogShown) { mutableStateOf(uiState.profileImg) }
+
+    if (uiState.isProfileDialogShown) {
         ProfileDialog(
-            onDismiss = {
-                viewModel.clearProfileState()
-                showProfileDialog = false
-            },
+            newUserName = newUserName,
+            onUserNameChange = { newUserName = NicknameRule.limitInput(previous = newUserName, input = it) },
+            selectedImageLevel = selectedImageLevel,
+            onImageLevelChange = { selectedImageLevel = it },
+            onDismiss = viewModel::closeProfileDialog,
             uiState = uiState,
             viewModel = viewModel
         )
@@ -146,11 +144,7 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
             MyPageContent(
                 modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
                 uiState = uiState,
-                onProfileClick = {
-                    viewModel.resetNicknameError()
-                    viewModel.getImageLevelList()
-                    showProfileDialog = true
-                },
+                onProfileClick = viewModel::openProfileDialog,
                 onDarkModeToggle = { isDarkMode ->
                     viewModel.updateDarkMode(isDarkMode)
                 },
@@ -159,9 +153,7 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
                 },
                 onFeedbackMenuClick = dropUnlessStarted { navController.navigate(Routes.FeedbackMenu) },
                 onTermsAndPoliciesClick = dropUnlessStarted { navController.navigate(Routes.TermsAndPolicies) },
-                onLogoutClick = {
-                    showLogoutDialog = true
-                },
+                onLogoutClick = viewModel::openLogoutDialog,
                 onAccountManageClick = dropUnlessStarted { navController.navigate(Routes.AccountManage) }
             )
         }
@@ -457,22 +449,19 @@ private fun SetImageRow(
 
 @Composable
 fun ProfileDialog(
+    newUserName: String,
+    onUserNameChange: (String) -> Unit,
+    selectedImageLevel: String,
+    onImageLevelChange: (String) -> Unit,
     onDismiss: () -> Unit,
     uiState: MyPageUiState,
     viewModel: MyPageViewModel
 ) {
     val maxLength = NicknameRule.MAX_LENGTH
 
-    // 다이얼로그 안에서만 임시로 쓸 상태들 (입력 중인 값)
-    var newUserName by remember { mutableStateOf(uiState.nickname) }
-    var selectedImageLevel by remember { mutableStateOf(uiState.profileImg) }
-
     // 저장 중에는 바깥 터치·뒤로가기로 닫히지 않게 한다 (저장 대기는 최대 10초 제한으로 끝나 로딩이 풀림)
     Dialog(onDismissRequest = {
-        if (!uiState.isLoading) {
-            viewModel.clearProfileState()
-            onDismiss()
-        }
+        if (!uiState.isLoading) onDismiss()
     }) {
         Card(
             modifier = Modifier
@@ -500,7 +489,7 @@ fun ProfileDialog(
                         textStyle = MaterialTheme.typography.bodyMedium,
                         value = newUserName,
                         onValueChange = {
-                            newUserName = NicknameRule.limitInput(previous = newUserName, input = it)
+                            onUserNameChange(it)
                             viewModel.resetNicknameError()
                         },
                         placeholder = {
@@ -548,7 +537,7 @@ fun ProfileDialog(
                     SetImages(
                         levelList = uiState.levelList,
                         selectedImageLevel = selectedImageLevel,
-                        onImageClick = { selectedImageLevel = it }
+                        onImageClick = onImageLevelChange
                     )
                 }
 
@@ -561,10 +550,7 @@ fun ProfileDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = {
-                                viewModel.clearProfileState()
-                                onDismiss()
-                            },
+                            onClick = onDismiss,
                             enabled = !uiState.isLoading,
                             modifier = Modifier
                                 .heightIn(min = 45.dp)

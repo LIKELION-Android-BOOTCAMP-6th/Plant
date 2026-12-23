@@ -37,6 +37,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +78,8 @@ fun StudyResultScreen(navController: NavController, viewModel: StudyResultViewMo
     val capture = captureBitmap {
         StudyResultContent(uiState.timestamp, uiState.tag, uiState.title, uiState.log, uiState.completed, uiState.level, uiState.time, reward = null, scrollable = false, potType = uiState.potType)
     }
-    var showConfetti by remember { mutableStateOf(true) }
+    // 화면이 회전해도 이미 끝난 효과를 다시 보여주지 않는다 (#613)
+    var showConfetti by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         viewModel.event.collect { event ->

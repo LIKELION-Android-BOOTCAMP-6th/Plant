@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.pot.viewmodel
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.core.base.BaseViewModel
 import com.a32b.plant.core.util.NETWORK_SLOW_MESSAGE
@@ -29,10 +30,14 @@ internal const val POT_CREATED_MESSAGE = "화분을 만들었어요."
 
 sealed class NewBornTreeEvent {
     data class ShowToast(val message: String) : NewBornTreeEvent()
+
+    /** 화분을 만들었으니 [notice]를 보여 주고 화면을 닫는다 */
+    data class Created(val notice: String) : NewBornTreeEvent()
 }
 
 @HiltViewModel
 class NewBornTreeViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
     private val potRepository: PotRepository,
     observeSelectablePotTypesUseCase: ObserveSelectablePotTypesUseCase,
 ) : BaseViewModel() {
@@ -47,6 +52,7 @@ class NewBornTreeViewModel @Inject constructor(
     val isUploading = _isUploading.asStateFlow()
 
     // 실패 안내는 같은 문구가 이어져도 매번 한 번씩만 보여야 해서 StateFlow가 아닌 Channel로 보낸다 (#1005)
+    // 완료도 Channel로 보내, 저장을 기다리는 동안 화면이 회전해도 새로 만들어진 화면이 받아서 닫는다 (#613)
     private val _event = Channel<NewBornTreeEvent>(Channel.BUFFERED)
     val event = _event.receiveAsFlow()
 
@@ -54,17 +60,19 @@ class NewBornTreeViewModel @Inject constructor(
     val selectablePotTypes: StateFlow<List<PotType>> = observeSelectablePotTypesUseCase()
         .stateIn(viewModelScope, SharingStarted.Eagerly, listOf(PotType.DEFAULT))
 
-    private val _pickedPotType = MutableStateFlow(PotType.DEFAULT)
+    // 화면이 저장해 두는 태그·이름처럼, 앱이 종료됐다가 복원돼도 고른 종류가 남게 id를 저장한다 (#613)
+    private val pickedPotTypeId = savedStateHandle.getStateFlow<String?>(KEY_POT_TYPE_ID, null)
 
     /** 고른 종류. 고를 수 있는 목록에서 빠지면(목록 갱신 등) 기본 종류로 돌아간다 */
-    val selectedPotType: StateFlow<PotType> = combine(_pickedPotType, selectablePotTypes) { picked, selectable ->
+    val selectedPotType: StateFlow<PotType> = combine(pickedPotTypeId, selectablePotTypes) { pickedId, selectable ->
+        val picked = PotType.fromId(pickedId)
         if (picked in selectable) picked else PotType.DEFAULT
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PotType.DEFAULT)
 
     fun selectPotType(type: PotType) {
         // 저장 중에는 바꾸지 않는다 (저장에 쓴 종류와 화면이 달라지지 않게)
         if (_isUploading.value) return
-        _pickedPotType.value = type
+        savedStateHandle[KEY_POT_TYPE_ID] = type.id
     }
 
     init {
@@ -74,12 +82,10 @@ class NewBornTreeViewModel @Inject constructor(
 
     /**
      * DB -> 새 화분 생성.
-     * [onCreated]에는 화면을 닫으면서 보여줄 안내 문구를 넘긴다: 저장됐으면 완료 안내(#1001), 오프라인이면 네트워크 안내만.
+     * 성공하면 [NewBornTreeEvent.Created]로 화면을 닫으면서 보여줄 안내 문구를 보낸다: 저장됐으면 완료 안내(#1001), 오프라인이면 네트워크 안내만.
      * 오프라인(Pending)이어도 기기 캐시에 이미 반영됐으므로 화면을 닫는다 — 같은 화면에서 다시 누를 수 없게 하기 위함 (#640)
-     * 단, 기다리는 사이 Activity가 다시 만들어지면 콜백이 예전 화면의 navController를 불러 화면이 닫히지 않을 수 있다
-     * (미확인, 화분 삭제·완료 콜백과 같은 한계 — #629)
      */
-    fun createPot(tag: Tag, name: String, onCreated: (notice: String) -> Unit){
+    fun createPot(tag: Tag, name: String){
         // 저장 중 연타 무시 (#672). 화면 버튼의 enabled는 화면이 다시 그려져야 반영되므로 ViewModel에서도 막는다
         if (_isUploading.value) return
         if(currentUid.isEmpty()){
@@ -93,7 +99,7 @@ class NewBornTreeViewModel @Inject constructor(
             _isUploading.value = false
 
             result.onSuccess { saveResult ->
-                onCreated(if (saveResult == SaveResult.Pending) NETWORK_SLOW_MESSAGE else POT_CREATED_MESSAGE)
+                _event.send(NewBornTreeEvent.Created(if (saveResult == SaveResult.Pending) NETWORK_SLOW_MESSAGE else POT_CREATED_MESSAGE))
             }
                 .onFailure { exception ->
                     val msg = exception.message ?: "화분 생성에 실패했어요. 다시 시도해주세요"
@@ -104,5 +110,9 @@ class NewBornTreeViewModel @Inject constructor(
 
     private fun sendToast(message: String) {
         viewModelScope.launch { _event.send(NewBornTreeEvent.ShowToast(message)) }
+    }
+
+    private companion object {
+        const val KEY_POT_TYPE_ID = "newBornTreePotTypeId"
     }
 }

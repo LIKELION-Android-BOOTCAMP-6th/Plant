@@ -17,8 +17,13 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class DeleteAccountUiState(
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    // 화면이 회전해도 확인 단계가 유지되게 ViewModel에 둔다 (#613)
+    val confirmStep: DeleteConfirmStep? = null
 )
+
+/** 탈퇴 확인 창 단계 */
+enum class DeleteConfirmStep { FIRST, SECOND }
 
 sealed class DeleteAccountEvent {
     data class ShowToast(val message: String) : DeleteAccountEvent()
@@ -42,6 +47,26 @@ class DeleteAccountViewModel @Inject constructor(
     // 서버가 users/{uid}를 지운 뒤 멈춰 세션이 끊긴 상태. 이후 시도는 현재 유저 확인 없이 남은 단계를 이어서 처리한다 (#904).
     // 다시 시도가 실패해도 users/{uid}는 이미 지워진 뒤이므로, 한 번 켜지면 이 ViewModel이 끝날 때까지 유지한다
     private var isDeletionIncomplete = false
+
+    fun openDeleteConfirm() {
+        _uiState.update { it.copy(confirmStep = DeleteConfirmStep.FIRST) }
+    }
+
+    fun dismissDeleteConfirm() {
+        _uiState.update { it.copy(confirmStep = null) }
+    }
+
+    /** 확인 창의 확인 버튼: 1차면 2차로 넘어가고, 2차면 창을 닫고 탈퇴를 시작한다 */
+    fun onDeleteConfirmClick() {
+        when (_uiState.value.confirmStep) {
+            DeleteConfirmStep.FIRST -> _uiState.update { it.copy(confirmStep = DeleteConfirmStep.SECOND) }
+            DeleteConfirmStep.SECOND -> {
+                dismissDeleteConfirm()
+                requestDeleteAccount()
+            }
+            null -> Unit
+        }
+    }
 
     /** 2단계 확인 완료 후 Google 재인증 요청 */
     fun requestDeleteAccount() {

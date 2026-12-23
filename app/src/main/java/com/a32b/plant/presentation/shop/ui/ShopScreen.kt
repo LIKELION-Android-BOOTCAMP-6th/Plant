@@ -39,7 +39,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -179,15 +179,21 @@ fun ShopScreen(navController: NavController, viewModel: ShopViewModel = hiltView
         }
     }
 
+    // 고른 수량은 화면이 회전해도 유지하고, 창을 새로 열면 1부터 시작한다 (#613)
+    // 창 안으로 옮기지 말 것: 창을 띄운 채 앱이 종료됐다가 복원되면 창은 닫혀 있고, 저장된 수량이 다음에 여는 창에 나온다
+    var quantity by rememberSaveable(uiState.purchaseDialog?.product) { mutableIntStateOf(1) }
+
     uiState.purchaseDialog?.let { dialog ->
         when (val product = dialog.product) {
             is ShopProduct.Material -> MaterialPurchaseDialog(
                 dialog = dialog,
                 product = product,
+                quantity = quantity,
+                onQuantityChange = { quantity = it },
                 owned = uiState.materials.firstOrNull { it.type == product.type }?.owned ?: 0,
                 isPurchasing = uiState.isLoading,
                 onDismiss = viewModel::dismissPurchaseDialog,
-                onConfirm = viewModel::purchase
+                onConfirm = { viewModel.purchase(quantity) }
             )
             is ShopProduct.Pot -> ConfirmDialog(
                 text = "${product.type.displayName} 화분을 살까요?",
@@ -474,17 +480,18 @@ private fun OwnedLabel(description: String) {
 private fun MaterialPurchaseDialog(
     dialog: ShopPurchaseDialogUiState,
     product: ShopProduct.Material,
+    quantity: Int,
+    onQuantityChange: (Int) -> Unit,
     owned: Int,
     isPurchasing: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit
+    onConfirm: () -> Unit
 ) {
-    var quantity by remember { mutableIntStateOf(1) }
     val maxQuantity = dialog.maxQuantity
 
     // 열린 사이 골드·보유 수가 바뀌어 최대 수량이 줄면 고른 수량도 줄인다
     LaunchedEffect(maxQuantity) {
-        if (quantity > maxQuantity) quantity = maxQuantity.coerceAtLeast(1)
+        if (quantity > maxQuantity) onQuantityChange(maxQuantity.coerceAtLeast(1))
     }
 
     AlertDialog(
@@ -514,7 +521,7 @@ private fun MaterialPurchaseDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(
-                        onClick = { if (quantity > 1) quantity-- },
+                        onClick = { if (quantity > 1) onQuantityChange(quantity - 1) },
                         enabled = quantity > 1 && !isPurchasing,
                         modifier = Modifier.size(40.dp),
                         contentPadding = PaddingValues(0.dp)
@@ -530,7 +537,7 @@ private fun MaterialPurchaseDialog(
                     )
                     Spacer(modifier = Modifier.width(20.dp))
                     OutlinedButton(
-                        onClick = { if (quantity < maxQuantity) quantity++ },
+                        onClick = { if (quantity < maxQuantity) onQuantityChange(quantity + 1) },
                         enabled = quantity < maxQuantity && !isPurchasing,
                         modifier = Modifier.size(40.dp),
                         contentPadding = PaddingValues(0.dp)
@@ -539,7 +546,7 @@ private fun MaterialPurchaseDialog(
                     }
                 }
                 TextButton(
-                    onClick = { quantity = maxQuantity },
+                    onClick = { onQuantityChange(maxQuantity) },
                     enabled = quantity < maxQuantity && !isPurchasing
                 ) {
                     Text(
@@ -557,7 +564,7 @@ private fun MaterialPurchaseDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(quantity) },
+                onClick = onConfirm,
                 enabled = !isPurchasing,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {

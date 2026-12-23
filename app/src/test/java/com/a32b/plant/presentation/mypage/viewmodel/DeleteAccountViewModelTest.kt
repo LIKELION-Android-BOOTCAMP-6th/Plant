@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -236,6 +237,40 @@ class DeleteAccountViewModelTest {
             assertTrue(isBackedUpBeforeReauthentication)
             assertEquals(1, studying.deleteStudyingUserCalls)
             assertEquals(1, auth.deleteAccountCalls)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // 확인 단계를 ViewModel이 들고 있어 화면이 회전해도 유지된다 (#613)
+    @Test
+    fun deletionIsRequestedOnlyAfterSecondConfirm() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val viewModel = createViewModel(FakeAuthRepository())
+            val events = mutableListOf<DeleteAccountEvent>()
+            backgroundScope.launch(dispatcher) { viewModel.events.toList(events) }
+
+            // 창이 없을 때는 아무 일도 하지 않는다
+            viewModel.onDeleteConfirmClick()
+            assertNull(viewModel.uiState.value.confirmStep)
+
+            // 2차에서 취소하고 다시 열면 1차부터 시작한다
+            viewModel.openDeleteConfirm()
+            viewModel.onDeleteConfirmClick()
+            assertEquals(DeleteConfirmStep.SECOND, viewModel.uiState.value.confirmStep)
+            viewModel.dismissDeleteConfirm()
+            viewModel.openDeleteConfirm()
+            assertEquals(DeleteConfirmStep.FIRST, viewModel.uiState.value.confirmStep)
+            assertEquals(emptyList<DeleteAccountEvent>(), events)
+
+            viewModel.onDeleteConfirmClick()
+            viewModel.onDeleteConfirmClick()
+            runCurrent()
+            assertNull(viewModel.uiState.value.confirmStep)
+            assertTrue(viewModel.uiState.value.isLoading)
+            assertEquals(listOf<DeleteAccountEvent>(DeleteAccountEvent.RequestGoogleReauth), events)
         } finally {
             Dispatchers.resetMain()
         }
