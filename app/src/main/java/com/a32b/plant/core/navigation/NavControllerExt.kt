@@ -1,5 +1,6 @@
 package com.a32b.plant.core.navigation
 
+import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -25,3 +26,12 @@ fun rememberPopBackStackSafely(navController: NavController): () -> Unit {
         }
     }
 }
+
+/**
+ * 복원 대기 중인 이전 백스택을 버려 NavHost가 startDestination부터 시작하게 한다 (#626)
+ *
+ * NavController는 저장된 백스택을 들고 있다가 NavHost가 그래프를 설정할 때 startDestination 대신 되살린다.
+ * 빈 상태로 다시 복원하면 들고 있던 백스택이 비워진다 (navigation 2.9.8 소스 기준).
+ * NavHost를 만들기 전에 불러야 한다. 이미 만들어진 백스택은 지우지 않는다
+ */
+internal fun NavController.discardRestoredBackStack() = restoreState(Bundle())

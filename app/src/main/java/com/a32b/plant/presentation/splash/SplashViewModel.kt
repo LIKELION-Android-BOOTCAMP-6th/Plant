@@ -35,8 +35,14 @@ data class SplashUiState(
 )
 
 sealed class SplashEvent {
-    /** 자동 로그인에서 발견한 세션 만료 안내. 앱 화면이 없는 동안 감지된 만료(#509), 세션을 시작하기 전 SDK 로그아웃(#842) */
+    /**
+     * 자동 로그인에서 발견한 세션 만료 안내. 앱 화면이 없는 동안 감지된 만료(#509), 세션을 시작하기 전 SDK 로그아웃(#842),
+     * 로그인한 뒤의 화면으로 돌아오던 중 그 밖의 이유로 로그인 화면으로 가게 된 경우(#626)
+     */
     data class ShowSessionExpired(val reason: SessionExpiredReason) : SplashEvent()
+
+    /** 로그인 화면에 띄워 둔 세션 만료 안내를 닫는다. 안내가 떠 있던 채 저장됐는데 자동 로그인에 성공해 홈으로 시작한 경우 (#626) */
+    data object DismissSessionExpired : SplashEvent()
 }
 
 @HiltViewModel
@@ -56,6 +62,9 @@ class SplashViewModel @Inject constructor(
     // 수집하는 곳은 MainActivity 한 곳만 둔다. 여러 곳에서 수집하면 이벤트를 나눠 가져간다.
     private val _event = Channel<SplashEvent>(Channel.BUFFERED)
     val event = _event.receiveAsFlow()
+
+    private var isNavHostStarted = false
+    private var isSessionExpiredSent = false
 
     init {
         observeDarkMode()
@@ -112,7 +121,7 @@ class SplashViewModel @Inject constructor(
                     is AutoLoginResult.LoggedIn -> startHome()
                     AutoLoginResult.NotLoggedIn -> startSignIn()
                     is AutoLoginResult.SessionExpired -> {
-                        _event.send(SplashEvent.ShowSessionExpired(result.reason))
+                        sendSessionExpired(result.reason)
                         startSignIn()
                     }
                 }
@@ -120,6 +129,37 @@ class SplashViewModel @Inject constructor(
             .onFailure {
                 startSignIn()
             }
+    }
+
+    /**
+     * 자동 로그인 결과로 첫 화면을 만들기 직전에 호출. 저장된 백스택을 버려야 하면 true (#626)
+     *
+     * 프로세스가 종료됐다가 돌아오면 자동 로그인 결과와 상관없이 이전 화면이 복원되므로, 결과와 맞지 않으면 버린다.
+     * - 로그인한 뒤의 화면이었는데 로그인 화면으로 시작: 만료 안내를 한 번 띄운다
+     * - 로그인 화면이었는데 홈으로 시작 (조회 실패로 로그인 화면이 떴다가 다음에 성공한 경우 등): 남아 있던 만료 안내를 닫는다
+     *
+     * 첫 호출에서만 판단한다. 로그인·로그아웃한 뒤 글자 크기 변경 등으로 화면이 다시 만들어져도
+     * [destination]은 처음 값 그대로라, 다시 판단하면 보던 화면을 버리게 된다
+     *
+     * @param wasSignedInScreen 저장된 화면이 로그인한 뒤의 화면이었는지. 저장된 화면 정보가 없으면 null
+     */
+    fun onNavHostStarting(wasSignedInScreen: Boolean?): Boolean {
+        if (isNavHostStarted) return false
+        isNavHostStarted = true
+        val startsSignedIn = _destination.value != Routes.SignIn
+        if (wasSignedInScreen == null || wasSignedInScreen == startsSignedIn) return false
+        if (startsSignedIn) {
+            _event.trySend(SplashEvent.DismissSessionExpired)
+        } else if (!isSessionExpiredSent) {
+            // 만료 사유 없이 로그인 화면으로 온 경우(유저 문서 없음·조회 실패·이미 로그아웃된 채로 켜짐)에도 보던 화면이 사라진 이유를 안내한다
+            sendSessionExpired(SessionExpiredReason.USER_NOT_FOUND)
+        }
+        return true
+    }
+
+    private fun sendSessionExpired(reason: SessionExpiredReason) {
+        isSessionExpiredSent = true
+        _event.trySend(SplashEvent.ShowSessionExpired(reason))
     }
 
     private fun startSignIn() {

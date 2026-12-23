@@ -195,8 +195,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // 자동 로그인이 찾은 세션 만료(앱 화면이 없는 동안 감지된 만료, 세션을 시작하기 전 SDK 로그아웃(#842))는
-                    // 자동 로그인이 로그아웃까지 하고 로그인 화면으로 시작하므로
+                    // 자동 로그인이 찾은 세션 만료(앱 화면이 없는 동안 감지된 만료, 세션을 시작하기 전 SDK 로그아웃(#842))와
+                    // 저장된 이전 화면 대신 로그인 화면으로 시작한 경우(#626)는 이미 로그인 화면이므로
                     // 위 이벤트 처리(로그인 화면이면 건너뜀) 대신 여기서 타이머 정리와 안내만 한다 (#509)
                     // 이 컴포저블보다 먼저 보낸 이벤트는 Channel에 남아 있다가 수집을 시작하면 전달된다
                     LaunchedEffect(Unit) {
@@ -206,11 +206,13 @@ class MainActivity : ComponentActivity() {
                                     studySessionController.close()
                                     sessionExpiredReasonOrdinal = event.reason.ordinal
                                 }
+                                SplashEvent.DismissSessionExpired -> sessionExpiredReasonOrdinal = null
                             }
                         }
                     }
 
-                    if (sessionExpiredReason != null) {
+                    // 저장돼 있던 안내 창을 자동 로그인 결과가 나오기 전에 만들지 않도록 첫 화면이 준비된 뒤에 띄운다 (#626)
+                    if (sessionExpiredReason != null && uiState.isFirstScreenReady) {
                         val (text, semiText) = when (sessionExpiredReason) {
                             SessionExpiredReason.DUPLICATE_LOGIN ->
                                 "다른 기기에서 로그인되었어요." to "보안을 위해 자동 로그아웃돼요."
