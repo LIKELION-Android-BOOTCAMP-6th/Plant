@@ -211,7 +211,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    if (sessionExpiredReason != null) {
+                    // 저장돼 있던 안내 창을 자동 로그인 결과가 나오기 전에 만들지 않도록 첫 화면이 준비된 뒤에 띄운다 (#626)
+                    if (sessionExpiredReason != null && uiState.isFirstScreenReady) {
                         val (text, semiText) = when (sessionExpiredReason) {
                             SessionExpiredReason.DUPLICATE_LOGIN ->
                                 "다른 기기에서 로그인되었어요." to "보안을 위해 자동 로그아웃돼요."
