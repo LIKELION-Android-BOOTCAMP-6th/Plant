@@ -58,7 +58,7 @@ class BottomBarLargeFontTest {
         val density = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
             PlantTheme(darkTheme = darkTheme) {
-                Box(modifier = Modifier.requiredWidth(width)) { BottomBar(rememberNavController()) }
+                Box(modifier = Modifier.requiredWidth(width)) { BottomBar(rememberNavController(), selectedTab = null) }
             }
         }
     }

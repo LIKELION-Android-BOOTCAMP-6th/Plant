@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,16 +32,24 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.compose.currentBackStackEntryAsState
 import com.a32b.plant.R
 import com.a32b.plant.core.navigation.Routes
+import com.a32b.plant.core.navigation.isBottomTab
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 
+/** [selectedTab]: 선택 색으로 표시할 탭. 전환 중에는 현재 화면과 다를 수 있어 따로 받는다 (visibleBottomTab, #1022) */
 @Composable
-fun BottomBar(navController: NavController, enabled: Boolean = true) {
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = navBackStackEntry?.destination
+fun BottomBar(navController: NavController, selectedTab: NavDestination?, enabled: Boolean = true) {
+    fun navigateToTab(route: Routes) {
+        // 탭이 아닌 화면으로 떠나는 전환 중에도 하단바가 보이므로 그때 누른 것은 무시한다 (#1022)
+        if (navController.currentDestination?.isBottomTab() != true) return
+        navController.navigate(route) {
+            popUpTo(Routes.HomeMain) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
 
     Surface(
         modifier = Modifier
@@ -60,7 +67,7 @@ fun BottomBar(navController: NavController, enabled: Boolean = true) {
                 // 탭 이름이 모두 한 줄·같은 크기라 높이가 같지만, 높이가 달라져도 아이콘 위치가 맞도록 위쪽 정렬 (#736)
                 verticalAlignment = Alignment.Top
             ) {
-                val isHomeSelected = currentDestination?.hasRoute<Routes.HomeMain>() == true
+                val isHomeSelected = selectedTab?.hasRoute<Routes.HomeMain>() == true
                 BottomBarItem(
                     modifier = Modifier.weight(1f),
                     iconRes = R.drawable.ic_bottom_home_normal,
@@ -69,15 +76,10 @@ fun BottomBar(navController: NavController, enabled: Boolean = true) {
                     enabled = enabled,
                     labelFontSize = labelFontSize
                 ) {
-                    if (!isHomeSelected) {
-                        navController.navigate(Routes.HomeMain) {
-                            popUpTo(Routes.HomeMain) { inclusive = false }
-                            launchSingleTop = true
-                        }
-                    }
+                    if (!isHomeSelected) navigateToTab(Routes.HomeMain)
                 }
 
-                val isPotSelected = currentDestination?.hasRoute<Routes.PotList>() == true
+                val isPotSelected = selectedTab?.hasRoute<Routes.PotList>() == true
                 BottomBarItem(
                     modifier = Modifier.weight(1f),
                     iconRes = R.drawable.ic_bottom_pot_normal,
@@ -86,15 +88,10 @@ fun BottomBar(navController: NavController, enabled: Boolean = true) {
                     enabled = enabled,
                     labelFontSize = labelFontSize
                 ) {
-                    if (!isPotSelected) {
-                        navController.navigate(Routes.PotList) {
-                            popUpTo(Routes.HomeMain) { inclusive = false }
-                            launchSingleTop = true
-                        }
-                    }
+                    if (!isPotSelected) navigateToTab(Routes.PotList)
                 }
 
-                val isCommunitySelected = currentDestination?.hasRoute<Routes.CommunityList>() == true
+                val isCommunitySelected = selectedTab?.hasRoute<Routes.CommunityList>() == true
                 BottomBarItem(
                     modifier = Modifier.weight(1f),
                     iconRes = R.drawable.ic_bottom_community_normal,
@@ -103,15 +100,10 @@ fun BottomBar(navController: NavController, enabled: Boolean = true) {
                     enabled = enabled,
                     labelFontSize = labelFontSize
                 ) {
-                    if (!isCommunitySelected) {
-                        navController.navigate(Routes.CommunityList) {
-                            popUpTo(Routes.HomeMain) { inclusive = false }
-                            launchSingleTop = true
-                        }
-                    }
+                    if (!isCommunitySelected) navigateToTab(Routes.CommunityList)
                 }
 
-                val isReportSelected = currentDestination?.hasRoute<Routes.Report>() == true
+                val isReportSelected = selectedTab?.hasRoute<Routes.Report>() == true
                 BottomBarItem(
                     modifier = Modifier.weight(1f),
                     iconRes = R.drawable.ic_bottom_report_normal,
@@ -120,15 +112,10 @@ fun BottomBar(navController: NavController, enabled: Boolean = true) {
                     enabled = enabled,
                     labelFontSize = labelFontSize
                 ) {
-                    if (!isReportSelected) {
-                        navController.navigate(Routes.Report) {
-                            popUpTo(Routes.HomeMain) { inclusive = false }
-                            launchSingleTop = true
-                        }
-                    }
+                    if (!isReportSelected) navigateToTab(Routes.Report)
                 }
 
-                val isMyPageSelected = currentDestination?.hasRoute<Routes.Mypage>() == true
+                val isMyPageSelected = selectedTab?.hasRoute<Routes.Mypage>() == true
                 BottomBarItem(
                     modifier = Modifier.weight(1f),
                     iconRes = R.drawable.ic_bottom_mypage_normal,
@@ -137,12 +124,7 @@ fun BottomBar(navController: NavController, enabled: Boolean = true) {
                     enabled = enabled,
                     labelFontSize = labelFontSize
                 ) {
-                    if (!isMyPageSelected) {
-                        navController.navigate(Routes.Mypage) {
-                            popUpTo(Routes.HomeMain) { inclusive = false }
-                            launchSingleTop = true
-                        }
-                    }
+                    if (!isMyPageSelected) navigateToTab(Routes.Mypage)
                 }
             }
         }

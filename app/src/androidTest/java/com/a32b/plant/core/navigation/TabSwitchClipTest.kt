@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -19,11 +16,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.a32b.plant.presentation.core.component.BottomBarScaffold
+import com.a32b.plant.presentation.core.component.BottomBarState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,7 +32,7 @@ import org.junit.runner.RunWith
 /**
  * 탭을 빠르게 오갈 때 새 화면이 왼쪽 위부터 펼쳐지지 않는지 확인 (#879)
  *
- * 앱과 같은 전환 설정([PlantNavHost])을 MainActivity처럼 Scaffold 안의 Box에 두고,
+ * 앱과 같은 전환 설정([PlantNavHost])을 MainActivity처럼 [BottomBarScaffold] 안에 두고,
  * 시간을 한 프레임씩 진행하며 도착 화면의 보이는 영역(boundsInRoot, 부모에서 잘린 뒤의 영역)과 위치를 잰다.
  */
 @RunWith(AndroidJUnit4::class)
@@ -43,6 +42,7 @@ class TabSwitchClipTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var navController: NavHostController
+    private val bottomBarState = BottomBarState()
     private var onPotListComposed: (() -> Unit)? = null
     private var onShopComposed: (() -> Unit)? = null
     private val coordinates = mutableMapOf<Routes, LayoutCoordinates>()
@@ -50,25 +50,23 @@ class TabSwitchClipTest {
     private fun setNavHost() {
         composeRule.setContent {
             navController = rememberNavController()
-            val entry by navController.currentBackStackEntryAsState()
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                bottomBar = { if (entry?.destination?.isBottomTab() == true) Box(Modifier.fillMaxWidth().height(80.dp)) }
-            ) { innerPadding ->
-                Box(modifier = Modifier.padding(innerPadding)) {
-                    PlantNavHost(navController = navController, startDestination = Routes.HomeMain) {
-                        composable<Routes.HomeMain> { Screen(Routes.HomeMain) }
-                        composable<Routes.PotList> {
-                            Screen(Routes.PotList)
-                            SideEffect { onPotListComposed?.invoke() }
-                        }
-                        composable<Routes.CommunityList> { Screen(Routes.CommunityList) }
-                        composable<Routes.Report> { Screen(Routes.Report) }
-                        composable<Routes.Mypage> { Screen(Routes.Mypage) }
-                        composable<Routes.Shop> {
-                            Screen(Routes.Shop)
-                            SideEffect { onShopComposed?.invoke() }
-                        }
+            BottomBarScaffold(
+                state = bottomBarState,
+                isBottomBarVisible = visibleBottomTab(navController, bottomBarState) != null,
+                bottomBar = { Box(Modifier.fillMaxWidth().height(80.dp)) }
+            ) {
+                PlantNavHost(navController = navController, startDestination = Routes.HomeMain) {
+                    composable<Routes.HomeMain> { Screen(Routes.HomeMain, it.destination) }
+                    composable<Routes.PotList> {
+                        Screen(Routes.PotList, it.destination)
+                        SideEffect { onPotListComposed?.invoke() }
+                    }
+                    composable<Routes.CommunityList> { Screen(Routes.CommunityList, it.destination) }
+                    composable<Routes.Report> { Screen(Routes.Report, it.destination) }
+                    composable<Routes.Mypage> { Screen(Routes.Mypage, it.destination) }
+                    composable<Routes.Shop> {
+                        Screen(Routes.Shop, it.destination)
+                        SideEffect { onShopComposed?.invoke() }
                     }
                 }
             }
@@ -78,8 +76,10 @@ class TabSwitchClipTest {
     }
 
     @Composable
-    private fun Screen(route: Routes) {
-        Box(Modifier.fillMaxSize().background(Color.Green).onGloballyPositioned { coordinates[route] = it })
+    private fun Screen(route: Routes, destination: NavDestination) {
+        BottomBarAwareScreen(destination, bottomBarState) {
+            Box(Modifier.fillMaxSize().background(Color.Green).onGloballyPositioned { coordinates[route] = it })
+        }
     }
 
     /** 하단바와 같은 방식의 탭 이동 (BottomBar) */
@@ -152,7 +152,7 @@ class TabSwitchClipTest {
     }
 
     /**
-     * 하단바가 사라지는 화면(상점)에서 같은 시점에 홈으로 돌아오는 경우. 하단바가 다시 생겨 NavHost 높이도 함께 바뀐다.
+     * 하단바가 없는 화면(상점)에서 같은 시점에 홈으로 돌아오는 경우.
      * 옆으로 밀리는 전환일 수 있으므로 전환 중에는 홈이 자기 크기보다 작게 잘리는지만 보고, 위치는 끝난 뒤에 확인한다.
      */
     @Test
