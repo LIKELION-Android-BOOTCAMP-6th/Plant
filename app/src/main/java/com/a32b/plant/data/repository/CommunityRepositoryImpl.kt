@@ -11,6 +11,7 @@ import com.a32b.plant.data.source.remote.community.CommunityRemoteDataSource
 import com.a32b.plant.data.source.remote.community.ReactionRemoval
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.error.COMMENT_ALREADY_DELETED_MESSAGE
+import com.a32b.plant.domain.model.AllPosts
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommunityActivity
 import com.a32b.plant.domain.model.HiddenPostContent
@@ -72,9 +73,12 @@ class CommunityRepositoryImpl @Inject constructor(
     override suspend fun getAllPosts(
         tagIds: List<String>,
         sharedOnly: Boolean
-    ): Result<List<Post>> = safeRunCatching {
-        communityRemoteDataSource.loadAllPosts(tagIds, sharedOnly)
-            .map { it.toDomain(currentUid, emptyList()) }
+    ): Result<AllPosts> = safeRunCatching {
+        val loaded = communityRemoteDataSource.loadAllPosts(tagIds, sharedOnly)
+        AllPosts(
+            posts = loaded.posts.map { it.toDomain(currentUid, emptyList()) },
+            isFromCache = loaded.isFromCache
+        )
     }.fold(
         onSuccess = { Result.Success(it) },
         onFailure = { e ->

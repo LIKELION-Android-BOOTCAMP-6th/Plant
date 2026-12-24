@@ -1,5 +1,6 @@
 package com.a32b.plant.domain.repository
 
+import com.a32b.plant.domain.model.AllPosts
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommunityActivity
 import com.a32b.plant.domain.model.HiddenPostContent
@@ -25,7 +26,7 @@ interface CommunityRepository {
     suspend fun getAllPosts(
         tagIds: List<String>,
         sharedOnly: Boolean
-    ): Result<List<Post>>
+    ): Result<AllPosts>
 
     // 상세/댓글은 단건 조회 (pull-to-refresh로 갱신, read 비용/복잡도 절감)
     suspend fun getPostDetail(postId: String): Result<Post?>

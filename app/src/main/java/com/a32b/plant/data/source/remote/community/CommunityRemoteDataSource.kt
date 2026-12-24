@@ -35,7 +35,7 @@ interface CommunityRemoteDataSource {
     suspend fun loadAllPosts(
         tagIds: List<String>,
         sharedOnly: Boolean
-    ): List<PostDto>
+    ): LoadAllPostsResult
 
     suspend fun getPostDetail(postId: String): PostDto?
     suspend fun getComments(postId: String): List<CommentDto>

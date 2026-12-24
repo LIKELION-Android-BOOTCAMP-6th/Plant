@@ -117,13 +117,13 @@ class CommunityListViewModelSearchTest {
     fun `같은 필터에서 검색어만 바꾸면 요청과 로딩 없이 받아 둔 결과를 새 검색어로 거른다`() = runSearchTest { repository, viewModel ->
         val filteredJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.filteredPosts.collect {} }
         searchAndWait(repository, viewModel, listOf(post("apple", "사과"), post("banana", "바나나")))
-        assertEquals(listOf("apple"), viewModel.filteredPosts.value.map { it.postId })
+        assertEquals(listOf("apple"), viewModel.filteredPosts.value.posts.map { it.postId })
 
         clock.advance(REUSE_WINDOW_MS - 1)
         viewModel.onSearchQueryChanged("바나나")
 
         assertFalse(viewModel.uiState.value.isSearchLoading)
-        assertEquals(listOf("banana"), viewModel.filteredPosts.value.map { it.postId })
+        assertEquals(listOf("banana"), viewModel.filteredPosts.value.posts.map { it.postId })
         waitSearchDebounce()
         assertEquals(1, repository.allPostsRequests.size)
         filteredJob.cancel()
@@ -156,7 +156,7 @@ class CommunityListViewModelSearchTest {
         gate.complete(Unit)
         runCurrent()
         assertFalse(viewModel.uiState.value.isSearchLoading)
-        assertEquals(listOf("banana"), viewModel.filteredPosts.value.map { it.postId })
+        assertEquals(listOf("banana"), viewModel.filteredPosts.value.posts.map { it.postId })
         assertEquals(1, repository.allPostsRequests.size)
         filteredJob.cancel()
     }
@@ -225,19 +225,20 @@ class CommunityListViewModelSearchTest {
     }
 
     @Test
-    fun `응답을 기다리는 중 글이 바뀌면 그 응답은 보여 주되 다음 검색어 변경 때 다시 요청한다`() {
-        val changes: List<suspend () -> Unit> = listOf(
-            { postChanges.event.emit(PostUpdate(postId = "p1", title = "바나나")) },
-            { postChanges.postDeleted.emit("p1") },
-            { postChanges.postCreated.emit("new") }
+    fun `응답을 기다리는 중 글이 바뀌면 응답에 변경을 반영해 보여 주고 다음 검색어 변경 때 다시 요청한다`() {
+        // 응답(p1 "사과")은 바뀌기 전 내용이다
+        val changes: List<Pair<suspend () -> Unit, List<Pair<String, String>>>> = listOf(
+            suspend { postChanges.event.emit(PostUpdate(postId = "p1", title = "바나나")) } to listOf("p1" to "바나나"),
+            suspend { postChanges.postDeleted.emit("p1") } to emptyList(),
+            suspend { postChanges.postCreated.emit("new") } to listOf("p1" to "사과")
         )
-        changes.forEach { change ->
+        changes.forEach { (change, expected) ->
             runSearchTest { repository, viewModel ->
                 val gate = sendSearchAndHold(repository, viewModel, listOf(post("p1", "사과")))
                 change()
                 gate.complete(Unit)
                 runCurrent()
-                assertEquals(listOf("p1"), viewModel.uiState.value.searchResults.map { it.postId })
+                assertEquals(expected, viewModel.uiState.value.searchResults.map { it.postId to it.title })
 
                 viewModel.onSearchQueryChanged("사")
                 waitSearchDebounce()
@@ -305,6 +306,54 @@ class CommunityListViewModelSearchTest {
         gate.complete(Unit)
         waitSearchDebounce()
         assertEquals(listOf("new"), viewModel.uiState.value.searchResults.map { it.postId })
+        assertEquals(2, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `검색 중 새로고침 응답 전에 글을 지우거나 태그를 바꾸면 늦게 온 응답이 되돌리지 않고, 그 다음 응답에는 적용하지 않는다`() = runSearchTest { repository, viewModel ->
+        val serverPosts = listOf("p1", "p2", "p3").map { post(it, "사과").copy(tag = tag("a")) }
+        viewModel.selectTags(listOf(tag("a")))
+        searchAndWait(repository, viewModel, serverPosts)
+
+        val gate = CompletableDeferred<Unit>()
+        repository.allPostsGate = gate
+        viewModel.refresh()
+        postChanges.postDeleted.emit("p1")
+        postChanges.event.emit(PostUpdate(postId = "p2", tag = tag("b")))
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("p3"), viewModel.uiState.value.searchResults.map { it.postId })
+
+        // 앞 조회를 기다릴 때의 변경이 남아 새 응답에서 글을 빼면 안 된다
+        repository.allPostsGate = null
+        viewModel.onSearchQueryChanged("사")
+        waitSearchDebounce()
+        assertEquals(listOf("p1", "p2", "p3"), viewModel.uiState.value.searchResults.map { it.postId })
+    }
+
+    @Test
+    fun `좋아요 직후 새로고침한 응답이 이전 값이면 방금 바꾼 값을 유지한다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과")))
+        postChanges.event.emit(PostUpdate(postId = "p1", isLiked = true, likeCount = 1))
+        viewModel.refresh()
+        assertEquals(2, repository.allPostsRequests.size)
+        assertEquals(listOf(1), viewModel.uiState.value.searchResults.map { it.likeCount })
+    }
+
+    @Test
+    fun `기기에 저장된 글로 온 결과는 보여 주되 다음 검색어 변경 때 다시 요청한다`() = runSearchTest { repository, viewModel ->
+        repository.allPostsFromCache = true
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과")))
+
+        // 다시 연결됨
+        repository.allPostsFromCache = false
+        repository.allPostsResult = Result.Success(listOf(post("p1", "사과"), post("p2", "사과즙")))
+        viewModel.onSearchQueryChanged("사")
+        waitSearchDebounce()
+        assertEquals(listOf("p1", "p2"), viewModel.uiState.value.searchResults.map { it.postId })
+
+        viewModel.onSearchQueryChanged("사과")
+        waitSearchDebounce()
         assertEquals(2, repository.allPostsRequests.size)
     }
 
@@ -483,7 +532,7 @@ class CommunityListViewModelSearchTest {
             searchAndWait(repository, viewModel, listOf(badPost.copy(author = badPost.author.copy(id = "bad")), post("p2", "사과")))
 
             assertTrue(viewModel.uiState.value.isBlockedUsersFailed)
-            assertTrue(viewModel.filteredPosts.value.isEmpty())
+            assertTrue(viewModel.filteredPosts.value.posts.isEmpty())
 
             // 다시 시도 중(응답 전)에도 계속 가리고, 진행 중에는 다시 시작하지 않는다
             blockRepository.observeFailure = null
@@ -493,7 +542,7 @@ class CommunityListViewModelSearchTest {
             runCurrent()
             assertTrue(viewModel.uiState.value.isBlockedUsersFailed)
             assertTrue(viewModel.uiState.value.isBlockedUsersRetrying)
-            assertTrue(viewModel.filteredPosts.value.isEmpty())
+            assertTrue(viewModel.filteredPosts.value.posts.isEmpty())
             assertEquals(2, blockRepository.observedUids.size)
             filteredJob.cancel()
         }
@@ -516,7 +565,7 @@ class CommunityListViewModelSearchTest {
 
             assertFalse(viewModel.uiState.value.isBlockedUsersFailed)
             assertFalse(viewModel.uiState.value.isBlockedUsersRetrying)
-            assertEquals(listOf("p2"), viewModel.filteredPosts.value.map { it.postId })
+            assertEquals(listOf("p2"), viewModel.filteredPosts.value.posts.map { it.postId })
             filteredJob.cancel()
         }
     }

@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -24,6 +25,7 @@ import com.a32b.plant.core.util.SystemDeviceClock
 import com.a32b.plant.domain.community.PostUpdate
 import com.a32b.plant.domain.community.PostUpdateObserver
 import com.a32b.plant.domain.error.AppError
+import com.a32b.plant.domain.model.AllPosts
 import com.a32b.plant.domain.model.BlockedUser
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostAuthor
@@ -709,6 +711,65 @@ class CommunityListSearchLoadingTest {
         waitForText(BANANA)
     }
 
+    @Test
+    fun changingQueryShowsReusedResultsFromTop() {
+        showLongSearchResults()
+        scrollToIndex(LONG_COUNT - 1)
+
+        // 보던 글이 새 결과에도 있어도, 그 앞에 새로 들어온 글부터 보인다
+        replaceQuery("과")
+        waitForTopResult("배과 0")
+
+        // 맨 위에서 보던 글 앞에 다른 글이 들어오는 경우
+        replaceQuery("사과")
+        waitForTopResult("사과 0")
+        replaceQuery("과")
+        waitForTopResult("배과 0")
+        assertSearchRequestsStay(1)
+    }
+
+    @Test
+    fun searchingAgainAfterScrollingListShowsReusedResultsFromTop() {
+        showLongSearchResults()
+        clearQuery()
+        waitForText(title(0, 0))
+        scrollToIndex(PAGE_SIZE - 1)
+
+        search("사과")
+        waitForTopResult("사과 0")
+        assertSearchRequestsStay(1)
+    }
+
+    @Test
+    fun resumeKeepsScrollPositionOfSearchResults() {
+        showLongSearchResults()
+        scrollToIndex(LONG_COUNT / 2)
+        val position = "사과 ${LONG_COUNT / 2}"
+        composeRule.onNodeWithText(position).assertIsDisplayed()
+
+        leaveAndReturn(createPost = false)
+        composeRule.onNodeWithText(position).assertIsDisplayed()
+    }
+
+    @Test
+    fun filterChangeWhileRefreshWaitsForSearchStillLoadsNextPage() {
+        showSearchResults()
+        repository.searchGate = CompletableDeferred()
+        repository.filteredPageGate.complete(Unit)
+        composeRule.runOnIdle { viewModel.refresh() }
+        waitForPageRequests(2)
+        Thread.sleep(SETTLE_MS)
+        assertTrue("검색을 기다리는 중이 아님", viewModel.uiState.value.isRefreshing)
+
+        toggleSharedOnly()
+        waitForPageRequests(3)
+        clearQuery()
+        waitForText(title(0, 0))
+        assertFalse("다음 페이지 차단이 남음", viewModel.uiState.value.suppressLoadMore)
+        scrollToIndex(PAGE_SIZE - 1)
+        waitForPageRequests(4)
+    }
+
     // ---------- 차단 목록을 받지 못한 뒤 화면 복귀 (#873) ----------
 
     /** 상세에서 다시 시도해 복구하고 돌아온 경우도 같은 경로다 */
@@ -891,6 +952,21 @@ class CommunityListSearchLoadingTest {
         waitForText(APPLE)
     }
 
+    /** "사과"로 검색해 한 화면을 넘는 결과를 보여 준다. 받은 결과의 맨 앞에는 "과"로 검색할 때만 나오는 글이 있다 */
+    private fun showLongSearchResults() {
+        repository.searchResults = List(3) { post("n$it", "배과 $it") } + List(LONG_COUNT) { post("s$it", "사과 $it") }
+        repository.searchGate.complete(Unit)
+        showScreen()
+        search("사과")
+        waitForTopResult("사과 0")
+    }
+
+    private fun waitForTopResult(title: String) {
+        waitForText(title)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(title).assertIsDisplayed()
+    }
+
     /** 디바운스(300ms)가 지나도 검색 요청이 늘지 않는지 본다 */
     private fun assertSearchRequestsStay(count: Int) {
         Thread.sleep(SETTLE_MS)
@@ -967,16 +1043,17 @@ class CommunityListSearchLoadingTest {
             return Result.Success(PostPage(items = items, nextCursor = page + 1L, hasMore = items.isNotEmpty()))
         }
 
-        override suspend fun getAllPosts(tagIds: List<String>, sharedOnly: Boolean): Result<List<Post>> {
+        override suspend fun getAllPosts(tagIds: List<String>, sharedOnly: Boolean): Result<AllPosts> {
             searchRequests.incrementAndGet()
             searchGate.await()
-            return if (searchFails) Result.Failure(AppError.Network()) else Result.Success(searchResults)
+            return if (searchFails) Result.Failure(AppError.Network()) else Result.Success(AllPosts(searchResults, isFromCache = false))
         }
     }
 
     private companion object {
         const val PAGE_SIZE = 20
         const val WAIT_MS = 5_000L
+        const val LONG_COUNT = 30
         const val SETTLE_MS = 500L
         const val NO_RESULT_TEXT = "검색어에 해당하는 게시글이 없어요"
         const val EMPTY_LIST_TEXT = "찾으시는 게시글이 없어요"
