@@ -5,8 +5,13 @@ import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -16,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -27,6 +33,8 @@ import com.a32b.plant.presentation.community.ui.CommunityActivityScreen
 import com.a32b.plant.presentation.community.ui.CommunityDetailScreen
 import com.a32b.plant.presentation.community.ui.CommunityListScreen
 import com.a32b.plant.presentation.community.ui.CommunityPostScreen
+import com.a32b.plant.presentation.core.component.BottomBarScaffold
+import com.a32b.plant.presentation.core.component.BottomBarState
 import com.a32b.plant.presentation.core.component.WidthLimitedScreen
 import com.a32b.plant.presentation.feedback.ui.BugReportScreen
 import com.a32b.plant.presentation.feedback.ui.ImprovementSuggestionScreen
@@ -55,7 +63,7 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.isBetweenBottomTab
     initialState.destination.isBottomTab() && targetState.destination.isBottomTab()
 
 @Composable
-fun PlantAppNavigation(navController: NavHostController, viewModel: SplashViewModel) {
+internal fun PlantAppNavigation(navController: NavHostController, viewModel: SplashViewModel, bottomBarState: BottomBarState) {
 
     val splashUiState by viewModel.uiState.collectAsState()
     val destination by viewModel.destination.collectAsState()
@@ -66,50 +74,78 @@ fun PlantAppNavigation(navController: NavHostController, viewModel: SplashViewMo
             shouldDiscardBackStack = viewModel::onNavHostStarting
         ) {
 
-            widthLimitedComposable<Routes.HomeMain> {
+            widthLimitedComposable<Routes.HomeMain>(bottomBarState) {
                 HomeScreen(
                     navController,
                     isSplashFinished = splashUiState.isFirstScreenReady && splashUiState.isSplashExitFinished
                 )
             }
-            widthLimitedComposable<Routes.Mypage> { MyPageScreen(navController) }
-            widthLimitedComposable<Routes.FeedbackMenu> { FeedbackMenuScreen(navController) }
-            widthLimitedComposable<Routes.TermsAndPolicies> { TermsAndPoliciesScreen(navController) }
-            widthLimitedComposable<Routes.AccountManage> { AccountManageScreen(navController) }
-            widthLimitedComposable<Routes.OpenSourceLicense> { OpenSourceLicenseScreen(navController) }
-            widthLimitedComposable<Routes.BlockedUsers> { BlockedUsersScreen(navController) }
+            widthLimitedComposable<Routes.Mypage>(bottomBarState) { MyPageScreen(navController) }
+            widthLimitedComposable<Routes.FeedbackMenu>(bottomBarState) { FeedbackMenuScreen(navController) }
+            widthLimitedComposable<Routes.TermsAndPolicies>(bottomBarState) { TermsAndPoliciesScreen(navController) }
+            widthLimitedComposable<Routes.AccountManage>(bottomBarState) { AccountManageScreen(navController) }
+            widthLimitedComposable<Routes.OpenSourceLicense>(bottomBarState) { OpenSourceLicenseScreen(navController) }
+            widthLimitedComposable<Routes.BlockedUsers>(bottomBarState) { BlockedUsersScreen(navController) }
 
-            widthLimitedComposable<Routes.CommunityList> {
+            widthLimitedComposable<Routes.CommunityList>(bottomBarState) {
                 CommunityListScreen(navController)
             }
 
-            widthLimitedComposable<Routes.CommunityPost> { CommunityPostScreen(navController) }
+            widthLimitedComposable<Routes.CommunityPost>(bottomBarState) { CommunityPostScreen(navController) }
 
-            widthLimitedComposable<Routes.CommunityDetail> {
+            widthLimitedComposable<Routes.CommunityDetail>(bottomBarState) {
                 CommunityDetailScreen(navController)
             }
 
-            widthLimitedComposable<Routes.Studying> { StudyingScreen(navController) }
-            widthLimitedComposable<Routes.StudyResult> { StudyResultScreen(navController) }
+            widthLimitedComposable<Routes.Studying>(bottomBarState) { StudyingScreen(navController) }
+            widthLimitedComposable<Routes.StudyResult>(bottomBarState) { StudyResultScreen(navController) }
             // 배경색이 화면 전체를 채워야 해서 폭 제한은 화면 안의 카드에만 둔다 (#613)
             composable<Routes.SignIn> { SignInScreen(navController) }
-            widthLimitedComposable<Routes.NewBornTree> { NewBornTreeScreen(navController) }
-            widthLimitedComposable<Routes.StudyPlanDetail> { StudyPlanDetailScreen(navController = navController) }
-            widthLimitedComposable<Routes.GoalPresets> { GoalPresetsScreen(navController) }
+            widthLimitedComposable<Routes.NewBornTree>(bottomBarState) { NewBornTreeScreen(navController) }
+            widthLimitedComposable<Routes.StudyPlanDetail>(bottomBarState) { StudyPlanDetailScreen(navController = navController) }
+            widthLimitedComposable<Routes.GoalPresets>(bottomBarState) { GoalPresetsScreen(navController) }
 
-            widthLimitedComposable<Routes.PotList> { PotListScreen(navController = navController) }
-            widthLimitedComposable<Routes.Report> { ReportScreen(navController) }
-            widthLimitedComposable<Routes.CommunityActivity> { CommunityActivityScreen(navController) }
-            widthLimitedComposable<Routes.BugReport> { BugReportScreen(navController) }
-            widthLimitedComposable<Routes.ImprovementSuggestion> { ImprovementSuggestionScreen(navController) }
-            widthLimitedComposable<Routes.Shop> { ShopScreen(navController) }
+            widthLimitedComposable<Routes.PotList>(bottomBarState) { PotListScreen(navController = navController) }
+            widthLimitedComposable<Routes.Report>(bottomBarState) { ReportScreen(navController) }
+            widthLimitedComposable<Routes.CommunityActivity>(bottomBarState) { CommunityActivityScreen(navController) }
+            widthLimitedComposable<Routes.BugReport>(bottomBarState) { BugReportScreen(navController) }
+            widthLimitedComposable<Routes.ImprovementSuggestion>(bottomBarState) { ImprovementSuggestionScreen(navController) }
+            widthLimitedComposable<Routes.Shop>(bottomBarState) { ShopScreen(navController) }
         }
     }
 }
 
-/** 넓은 화면에서 내용 폭을 제한하는 화면 (#613). 새 화면은 배경을 화면 전체에 칠해야 하는 경우가 아니면 이 함수로 등록한다 */
-private inline fun <reified T : Routes> NavGraphBuilder.widthLimitedComposable(noinline content: @Composable () -> Unit) {
-    composable<T> { WidthLimitedScreen(content) }
+/**
+ * 넓은 화면에서 내용 폭을 제한하고(#613), 하단바 여백·배경도 함께 처리하는 화면([BottomBarAwareScreen], #1022)
+ * 새 화면은 배경을 화면 전체에 칠해야 하는 경우가 아니면 이 함수로 등록한다.
+ * composable로 직접 등록하는 화면은 배경을 화면 전체에 칠해야 전환 중 하단바가 비치지 않는다
+ */
+private inline fun <reified T : Routes> NavGraphBuilder.widthLimitedComposable(
+    bottomBarState: BottomBarState,
+    noinline content: @Composable () -> Unit
+) {
+    composable<T> { entry ->
+        BottomBarAwareScreen(destination = entry.destination, bottomBarState = bottomBarState) {
+            WidthLimitedScreen(content)
+        }
+    }
+}
+
+/**
+ * NavHost 뒤에 있는 하단바([BottomBarScaffold])를 탭 화면은 보여 주고, 나머지 화면은 배경으로 덮는다 (#1022)
+ * 배경은 폭 제한 바깥에서 칠해야 넓은 화면의 양옆으로도 하단바가 비치지 않는다
+ */
+@Composable
+internal fun BottomBarAwareScreen(destination: NavDestination, bottomBarState: BottomBarState, content: @Composable () -> Unit) {
+    val isBottomTab = destination.isBottomTab()
+    if (isBottomTab) {
+        DisposableEffect(destination, bottomBarState) {
+            bottomBarState.shownTabs += destination
+            onDispose { bottomBarState.shownTabs -= destination }
+        }
+    }
+    val modifier = if (isBottomTab) Modifier.windowInsetsPadding(bottomBarState.insets) else Modifier.background(MaterialTheme.colorScheme.background)
+    Box(modifier = Modifier.fillMaxSize().then(modifier)) { content() }
 }
 
 /**

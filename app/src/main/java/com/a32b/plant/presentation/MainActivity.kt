@@ -12,12 +12,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,13 +36,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.a32b.plant.R
 import com.a32b.plant.core.navigation.PlantAppNavigation
-import com.a32b.plant.core.navigation.isBottomTab
+import com.a32b.plant.core.navigation.visibleBottomTab
 import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.session.SessionExpiredObserver
 import com.a32b.plant.domain.usecase.auth.SignOutUseCase
 import com.a32b.plant.domain.session.SessionExpiredReason
 import com.a32b.plant.presentation.core.component.BottomBar
+import com.a32b.plant.presentation.core.component.BottomBarScaffold
+import com.a32b.plant.presentation.core.component.BottomBarState
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.extension.openPlayStoreDetails
 import com.a32b.plant.presentation.home.viewmodel.HomeViewModel
@@ -279,26 +277,20 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val showBottomBar = navBackStackEntry?.destination?.isBottomTab() ?: false
-                    Scaffold(
-                        modifier = Modifier.fillMaxSize(),
+                    val bottomBarState = remember { BottomBarState() }
+                    val visibleTab = visibleBottomTab(navController, bottomBarState)
+                    BottomBarScaffold(
+                        state = bottomBarState,
+                        isBottomBarVisible = visibleTab != null,
                         bottomBar = {
-                            if (showBottomBar) BottomBar(
+                            BottomBar(
                                 navController = navController,
+                                selectedTab = visibleTab,
                                 enabled = recoverySession == null
                             )
                         }
-                    ) { innerPadding ->
-                        // Modifier.padding()은 inset을 소비하지 않아, 하위 화면의 Scaffold나
-                        // imePadding() 등이 같은 시스템 인셋(내비바 등)을 중복으로 더하게 됨.
-                        // consumeWindowInsets로 여기서 소비해 하위에서 중복 적용되지 않도록 한다.
-                        Box(
-                            modifier = Modifier
-                                .padding(innerPadding)
-                                .consumeWindowInsets(innerPadding)
-                        ) {
-                            PlantAppNavigation(navController = navController, viewModel = viewModel)
-                        }
+                    ) {
+                        PlantAppNavigation(navController = navController, viewModel = viewModel, bottomBarState = bottomBarState)
                     }
                 }
 
