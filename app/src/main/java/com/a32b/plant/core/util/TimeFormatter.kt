@@ -29,7 +29,8 @@ object TimeFormatter {
         val minute = (totalSec % 3600) / 60
         val secs = totalSec % 60
 
-        return String.format("%02d:%02d:%02d", hours, minute, secs)
+        // 기기 언어에 따라 숫자 모양이 바뀌지 않게 Locale을 고정한다 (#630)
+        return String.format(Locale.ROOT, "%02d:%02d:%02d", hours, minute, secs)
     }
 
     fun formatToHoursMinutes(millis: Long): String {

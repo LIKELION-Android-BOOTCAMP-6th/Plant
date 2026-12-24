@@ -3,7 +3,7 @@ package com.a32b.plant.presentation.core.extension
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import com.a32b.plant.BuildConfig
 
 /**
@@ -12,7 +12,7 @@ import com.a32b.plant.BuildConfig
  */
 fun Context.openUrl(url: String) {
     try {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
     } catch (error: Exception) {
         showToast("브라우저 앱을 찾을 수 없어요.")
     }
@@ -26,7 +26,7 @@ fun Context.openPlayStoreDetails() {
     // debug 빌드의 packageName은 ".dev"가 붙어 스토어에 없으므로 운영 패키지명을 쓴다 (#846)
     val storeAppId = BuildConfig.PLAY_STORE_APPLICATION_ID
     // 다른 스토어 앱도 market:// 주소를 받을 수 있어 Play 스토어 앱으로 지정한다
-    val storeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$storeAppId"))
+    val storeIntent = Intent(Intent.ACTION_VIEW, "market://details?id=$storeAppId".toUri())
         .setPackage(PLAY_STORE_PACKAGE)
     try {
         startActivity(storeIntent)

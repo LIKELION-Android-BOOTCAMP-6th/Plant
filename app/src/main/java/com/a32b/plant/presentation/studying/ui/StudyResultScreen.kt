@@ -44,12 +44,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -353,19 +355,20 @@ private fun StudyRewardSection(reward: StudyReward) {
 @Composable
 fun captureBitmap(content: @Composable () -> Unit): () -> Bitmap{
     val context = LocalContext.current
+    val resources = LocalResources.current
     val composeView = remember { ComposeView(context) }
 
     fun captureBitmap(): Bitmap {
         val width = composeView.width.takeIf { it > 0 }
             ?: context.findActivity()?.window?.decorView?.width?.takeIf { it > 0 }
-            ?: context.resources.displayMetrics.widthPixels
+            ?: resources.displayMetrics.widthPixels
         val widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
         // 화면 높이로 측정하면 긴 로그가 잘려서 캡처되므로, 높이는 무제한으로 재측정해 전체 콘텐츠를 담는다
         val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         composeView.measure(widthSpec, heightSpec)
         composeView.layout(0, 0, composeView.measuredWidth, composeView.measuredHeight)
 
-        val bitmap = Bitmap.createBitmap(composeView.measuredWidth, composeView.measuredHeight, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(composeView.measuredWidth, composeView.measuredHeight)
         composeView.draw(Canvas(bitmap))
         return bitmap
     }

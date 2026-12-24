@@ -61,6 +61,7 @@ fun StudyingUsersMoreDialog(
                 Text("$category 함께 공부 중", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(12.dp))
 
+                //noinspection ConfigurationScreenWidthHeight -- containerSize는 시스템 바를 뺀 높이가 아닐 수 있어 창 최대 높이가 달라진다 (#630)
                 val maxListHeight = LocalConfiguration.current.screenHeightDp.dp * MORE_LIST_MAX_HEIGHT_RATIO
                 when {
                     isLoading -> InlineLoadingIndicator(Modifier.fillMaxWidth().padding(vertical = 24.dp))

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 /** 시간 표기 규칙 (#649): 흘러가는 시간은 HH:mm:ss 고정, 누적·요약 시간은 "n시간 n분" */
 class TimeFormatterTest {
@@ -22,6 +23,18 @@ class TimeFormatterTest {
     @Test
     fun 흘러가는_시간은_1초_미만을_버린다() {
         assertEquals("00:00:00", TimeFormatter.formatToDigitalClock(999L))
+    }
+
+    @Test
+    fun 흘러가는_시간은_기기_언어가_달라도_같은_숫자로_쓴다() {
+        val original = Locale.getDefault()
+        try {
+            // %d를 아랍 숫자(٠١٢)로 쓰는 언어 (#630)
+            Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"))
+            assertEquals("00:47:12", TimeFormatter.formatToDigitalClock(47 * MINUTE + 12 * SECOND))
+        } finally {
+            Locale.setDefault(original)
+        }
     }
 
     @Test

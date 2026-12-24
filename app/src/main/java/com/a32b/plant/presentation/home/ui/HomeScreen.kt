@@ -40,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -96,7 +97,7 @@ import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.FitOneLineText
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.StepButton
-import com.a32b.plant.presentation.core.component.getLogoImage
+import com.a32b.plant.presentation.core.component.LogoImage
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.home.viewmodel.HomeEvent
@@ -142,6 +143,7 @@ fun HomeScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val isBoxOpening by viewModel.isBoxOpening.collectAsState()
     // 큰 화면 회전 등으로 Activity가 다시 만들어져도 창이 닫히지 않게 저장한다 (#613). ArrayList: 저장할 수 있는(Serializable) 목록이어야 한다
+    //noinspection MutableCollectionMutableState -- 목록 내용은 바꾸지 않고 통째로 새 목록으로 바꾼다 (#630)
     var bonusBoxResult by rememberSaveable { mutableStateOf<ArrayList<ItemType>?>(null) }
     var showOpenDialog by rememberSaveable { mutableStateOf(false) }
     var showLevelUpConfetti by remember { mutableStateOf(false) }
@@ -905,7 +907,7 @@ internal fun MainPlantCard(
                             .aspectRatio(1f, matchHeightConstraintsFirst = true),
                         contentAlignment = Alignment.Center
                     ){
-                        getLogoImage()
+                        LogoImage()
                     }
                 }
             } else {
@@ -1626,7 +1628,7 @@ fun BonusBoxOpenDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit
 ) {
-    var count by rememberSaveable { mutableStateOf(1) }
+    var count by rememberSaveable { mutableIntStateOf(1) }
     var showConfirm by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(maxCount) {

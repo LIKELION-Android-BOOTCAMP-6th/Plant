@@ -79,6 +79,7 @@ fun ConfirmDialog(
                     modifier = Modifier.padding(22.dp)) {
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    //noinspection ConfigurationScreenWidthHeight -- containerSize는 시스템 바를 뺀 높이가 아닐 수 있어 창 최대 높이가 달라진다 (#630)
                     val maxContentHeight = LocalConfiguration.current.screenHeightDp.dp * DIALOG_CONTENT_MAX_HEIGHT_RATIO
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier

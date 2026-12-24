@@ -24,7 +24,7 @@ import com.a32b.plant.R
 private const val LOGO_CIRCLE_CENTER_OFFSET_RATIO = 0.06f
 
 @Composable
-fun getLogoImage(){
+fun LogoImage(){
     // 흰 원 배경과 로고 이미지를 분리: 배경은 칸 가운데에 두고, 로고만 원 중심이 맞도록 위로 옮긴다 (#680)
     Box(
         modifier = Modifier

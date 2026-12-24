@@ -102,8 +102,8 @@ fun LimitedEditionRibbon(modifier: Modifier = Modifier) {
 @Composable
 fun LimitedSaleEndText(
     saleEndsAtMillis: Long?,
-    reserveSpace: Boolean = false,
     modifier: Modifier = Modifier,
+    reserveSpace: Boolean = false,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null
 ) {
     if (saleEndsAtMillis == null && !reserveSpace) return

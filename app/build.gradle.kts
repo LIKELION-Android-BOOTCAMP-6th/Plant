@@ -144,26 +144,26 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     //파이어베이스 버전 관리자 bom
-    implementation (platform("com.google.firebase:firebase-bom:34.10.0"))
-    implementation("com.google.firebase:firebase-analytics")
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
     //크래시 수집 (#622)
-    implementation("com.google.firebase:firebase-crashlytics")
+    implementation(libs.firebase.crashlytics)
 
     //파이어베이스 인증(이메일/구글)
-    implementation("com.google.firebase:firebase-auth")
+    implementation(libs.firebase.auth)
 
     //구글 로그인 최신 버전 후순위 개발로 미뤄둘 것 -> '주석 해제'
-    implementation("androidx.credentials:credentials:1.3.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
     ///파이어스토어
-    implementation("com.google.firebase:firebase-firestore")
+    implementation(libs.firebase.firestore)
     //function
-    implementation("com.google.firebase:firebase-functions")
+    implementation(libs.firebase.functions)
     //App Check (#608): release는 Play Integrity, debug는 디버그 제공자
     //제공자 선택 코드는 src/release·src/debug의 AppCheckProvider.kt
-    implementation("com.google.firebase:firebase-appcheck-playintegrity")
-    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    implementation(libs.firebase.appcheck.playintegrity)
+    debugImplementation(libs.firebase.appcheck.debug)
 
     implementation(libs.compose.nav)
     implementation(libs.coroutine.core)
