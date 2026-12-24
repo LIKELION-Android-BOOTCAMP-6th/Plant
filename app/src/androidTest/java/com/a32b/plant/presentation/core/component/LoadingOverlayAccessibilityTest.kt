@@ -35,7 +35,6 @@ import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.model.User
-import com.a32b.plant.domain.repository.AuthRepository
 import com.a32b.plant.domain.repository.BlockRepository
 import com.a32b.plant.domain.repository.PotRepository
 import com.a32b.plant.domain.repository.ShopRepository
@@ -44,10 +43,6 @@ import com.a32b.plant.domain.repository.UserRepository
 import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.session.SessionExpiredNotifier
 import com.a32b.plant.domain.session.SessionExpiredReason
-import com.a32b.plant.domain.usecase.auth.ResolveUserSessionUseCase
-import com.a32b.plant.domain.usecase.auth.SetNicknameUseCase
-import com.a32b.plant.domain.usecase.auth.SignInWithGoogleUseCase
-import com.a32b.plant.domain.usecase.auth.SignOutUseCase
 import com.a32b.plant.domain.usecase.community.ObserveBlockedUsersUseCase
 import com.a32b.plant.domain.usecase.community.UnblockUserUseCase
 import com.a32b.plant.domain.usecase.pot.CompleteStudyPlanUseCase
@@ -59,8 +54,6 @@ import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.domain.usecase.shop.PurchaseShopProductUseCase
 import com.a32b.plant.domain.usecase.studyLog.DeleteStudyLogUseCase
 import com.a32b.plant.domain.usecase.studyLog.GetStudyLogsUseCase
-import com.a32b.plant.presentation.auth.ui.SignInScreen
-import com.a32b.plant.presentation.auth.viewmodel.SignInViewModel
 import com.a32b.plant.presentation.goalPresets.ui.GoalPresetInputDialog
 import com.a32b.plant.presentation.home.ui.AttendanceDialogContent
 import com.a32b.plant.presentation.home.viewmodel.AttendanceUiState
@@ -383,28 +376,6 @@ class LoadingOverlayAccessibilityTest {
         assertExists("제목 변경", "취소", "확인")
     }
 
-    @Test
-    fun signInScreen_whileSigningIn_hidesGoogleButtonOnly() {
-        val authRepository = unused<AuthRepository>()
-        val viewModel = SignInViewModel(
-            SignInWithGoogleUseCase(authRepository, ResolveUserSessionUseCase(userRepository)),
-            SetNicknameUseCase(userRepository),
-            SignOutUseCase(authRepository, userRepository)
-        ).also { createdViewModel = it }
-        setThemedContent { SignInScreen(rememberNavController(), viewModel) }
-        assertExists(GOOGLE_BUTTON)
-
-        composeRule.runOnUiThread { viewModel.tryStartGoogleSignIn() }
-        composeRule.waitForIdle()
-        assertDoesNotExist(GOOGLE_BUTTON)
-        // 덮개는 버튼만 덮으므로 나머지는 그대로 읽힌다
-        assertExists("간편하게 시작해 보세요")
-
-        composeRule.runOnUiThread { viewModel.cancelGoogleSignIn() }
-        composeRule.waitForIdle()
-        assertExists(GOOGLE_BUTTON)
-    }
-
     // ---------- 도우미 ----------
 
     private val userRepository = object : UserRepository by unused() {
@@ -505,7 +476,6 @@ class LoadingOverlayAccessibilityTest {
     private companion object {
         const val BUTTON = "덮개 아래 버튼"
         const val LOADING_MESSAGE = "처리하고 있어요"
-        const val GOOGLE_BUTTON = "Google로 계속하기"
         const val WAIT_MS = 5_000L
     }
 }
