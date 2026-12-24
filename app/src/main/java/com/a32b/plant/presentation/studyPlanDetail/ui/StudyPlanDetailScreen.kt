@@ -43,6 +43,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 
+// M3 기본(좌우 24dp, 위아래 8dp)에서 위아래만 줄여, 글꼴 1.0에서 titleMedium 한 줄(줄 높이 23sp)이 버튼 최소 높이 36dp 안에 들어가게 한다
+private val RENAME_BUTTON_PADDING = PaddingValues(horizontal = 24.dp, vertical = 6.dp)
+
 @Composable
 fun StudyPlanDetailScreen(
     navController: NavController,
@@ -53,7 +56,7 @@ fun StudyPlanDetailScreen(
     val logs by viewModel.studyLogs.collectAsState()
     val logsLoadState by viewModel.studyLogsLoadState.collectAsState()
 
-    // 제목 변경 다이얼로그 상태
+    // 이름 변경 다이얼로그 상태
     val isEditDialogShown by viewModel.isEditDialogShown.collectAsState()
     // 이름 저장 중 여부 (다이얼로그 로딩 표시)
     val isRenaming by viewModel.isRenaming.collectAsState()
@@ -222,7 +225,7 @@ fun StudyPlanDetailScreen(
                             isDestructive = true
                         )
                     }
-                    // 제목 변경 다이얼로그
+                    // 이름 변경 다이얼로그
                     if (isEditDialogShown) {
                         Dialog(onDismissRequest = { viewModel.setEditDialogShown(false) }) {
                             // 다이얼로그는 별도 창이라 화면의 LoadingBox가 위에 그려지지 않으므로 다이얼로그 안에 겹쳐 표시
@@ -243,7 +246,7 @@ fun StudyPlanDetailScreen(
 
                                         // 제목
                                         // ConfirmDialog와 같은 모양이라 제목도 ConfirmDialog와 같은 titleMedium
-                                        Text("제목 변경", style = MaterialTheme.typography.titleMedium)
+                                        Text("이름 변경", style = MaterialTheme.typography.titleMedium)
 
                                         Spacer(modifier = Modifier.height(16.dp))
 
@@ -292,31 +295,37 @@ fun StudyPlanDetailScreen(
                                         Spacer(modifier = Modifier.height(22.dp))
 
                                         // 버튼 영역
-                                        Row(modifier = Modifier.fillMaxWidth()) {
-                                            Button(
-                                                onClick = { viewModel.setEditDialogShown(false) },
-                                                modifier = Modifier.height(36.dp).weight(1f),
-                                                shape = RoundedCornerShape(8.dp),
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = MaterialTheme.colorScheme.outline,
-                                                )
-                                            ) {
-                                                Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onSecondary)
-                                            }
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Button(
-                                                onClick = {
-                                                    if (editNameText.isNotBlank()) {
-                                                        viewModel.updatePotName(editNameText)
-                                                    }
-                                                },
-                                                modifier = Modifier.height(36.dp).weight(1f),
-                                                shape = RoundedCornerShape(8.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary
-                                                )
-                                            ) {
-                                                Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.titleMedium)
+                                        // 고정 height(36.dp)는 큰 글꼴에서 글자를 잘라서 heightIn(min)으로 바꿈.
+                                        // 높이가 고정되지 않으면 M3 Button이 자리를 48dp로 넓히므로 그것만 끔 (DialogSmallButton과 같은 방식)
+                                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Button(
+                                                    onClick = { viewModel.setEditDialogShown(false) },
+                                                    modifier = Modifier.heightIn(min = 36.dp).weight(1f),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    contentPadding = RENAME_BUTTON_PADDING,
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = MaterialTheme.colorScheme.outline,
+                                                    )
+                                                ) {
+                                                    Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.titleMedium,
+                                                        color = MaterialTheme.colorScheme.onSecondary)
+                                                }
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Button(
+                                                    onClick = {
+                                                        if (editNameText.isNotBlank()) {
+                                                            viewModel.updatePotName(editNameText)
+                                                        }
+                                                    },
+                                                    modifier = Modifier.heightIn(min = 36.dp).weight(1f),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    contentPadding = RENAME_BUTTON_PADDING,
+                                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary
+                                                    )
+                                                ) {
+                                                    Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.titleMedium)
+                                                }
                                             }
                                         }
                                     }
@@ -392,7 +401,7 @@ fun StudyPlanDetailScreen(
 /**
  * 화분 상세 상단바의 더보기(세로 점 3개) 버튼과 메뉴 (#808)
  *
- * - 항목 순서: 수정·커뮤니티에 공유·삭제 — 수정과 삭제를 떨어뜨려 잘못 누르기를 줄인다 (#645)
+ * - 항목 순서: 이름 변경·커뮤니티에 공유·삭제 — 이름 변경과 삭제를 떨어뜨려 잘못 누르기를 줄인다 (#645)
  * - 항목을 누르면 메뉴를 먼저 닫고 동작을 부른다. 닫힘 애니메이션 동안 남아 있는 메뉴에서
  *   들어온 클릭은 버려서, 다른 항목을 이어서 눌러도 동작은 처음 누른 항목 하나만 불린다
  * - 열림 상태는 remember: Activity가 다시 만들어지면(큰 화면 회전 등) 메뉴는 닫힌 채로 돌아온다
@@ -420,7 +429,7 @@ fun StudyPlanDetailMoreMenu(
         val menuItemMaxHeight = with(LocalDensity.current) { menuTextStyle.lineHeight.toDp() } + 16.dp
 
         val items = listOf(
-            "수정" to onEdit,
+            "이름 변경" to onEdit,
             "커뮤니티에 공유" to onShare,
             "삭제" to onDelete
         )

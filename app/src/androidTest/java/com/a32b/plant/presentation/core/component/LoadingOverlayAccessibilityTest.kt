@@ -362,18 +362,18 @@ class LoadingOverlayAccessibilityTest {
         composeRule.runOnUiThread { viewModel.setEditDialogShown(true) }
         composeRule.waitForIdle()
         composeRule.onNode(hasSetTextAction()).assertExists()
-        assertExists("제목 변경", "취소", "확인")
+        assertExists("이름 변경", "취소", "확인")
 
         composeRule.runOnUiThread { viewModel.updatePotName("새 이름") }
         composeRule.waitForIdle()
         assertTrue(viewModel.isRenaming.value)
         composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
-        assertDoesNotExist("제목 변경", "취소", "확인")
+        assertDoesNotExist("이름 변경", "취소", "확인")
 
         gate.complete(Unit)
         composeRule.waitUntil(WAIT_MS) { !viewModel.isRenaming.value }
         composeRule.onNode(hasSetTextAction()).assertExists()
-        assertExists("제목 변경", "취소", "확인")
+        assertExists("이름 변경", "취소", "확인")
     }
 
     // ---------- 도우미 ----------
