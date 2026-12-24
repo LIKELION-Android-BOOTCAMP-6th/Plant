@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.a32b.plant.presentation.theme.subtleTextColor
 
 /**
  * 목표 입력칸 — 학습 목표 창(StudyingGoalInputDialog)과 자주 쓰는 목표 창(GoalPresetInputDialog) 공용 (#895)
@@ -36,7 +37,7 @@ fun GoalTextField(
                 Text(
                     text = placeholder,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.outline
+                    color = subtleTextColor()
                 )
             },
             maxLines = 11,

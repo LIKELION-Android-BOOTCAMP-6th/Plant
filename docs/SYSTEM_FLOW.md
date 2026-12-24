@@ -292,7 +292,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
 - 레벨은 누적 시간에서 계산하지 않고 `pots.potLevel`에 저장한 값이다. 시간을 채워도 자동으로 오르지 않고, 사용자가 홈에서 레벨업해야 한다
 - 학습 기록을 지워 누적 시간이 줄어도 레벨은 내려가지 않는다
 - 화분 그림은 화분 종류와 레벨로 정한다 ([POT_TYPES.md](POT_TYPES.md))
-- 레벨별 조건은 [PRD의 레벨업 요구 조건](PRD.md#레벨업-요구-조건)에 있다
+- 화분 종류·레벨별 조건은 [PRD의 레벨업 요구 조건](PRD.md#레벨업-요구-조건)에 있다
 
 ### 2-5. 출석체크 시스템
 

@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -67,6 +68,7 @@ import com.a32b.plant.presentation.core.component.LoadingDialog
 import com.a32b.plant.presentation.core.component.StudyGoalItem
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 import com.a32b.plant.presentation.studying.viewmodel.StudyResultEvent
 import com.a32b.plant.presentation.studying.viewmodel.StudyResultViewModel
 
@@ -96,13 +98,17 @@ fun StudyResultScreen(navController: NavController, viewModel: StudyResultViewMo
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
+                    // 두 아이콘은 그림 파일에 회색이 들어 있어 다크 배경에서 잘 안 보이므로 다크에서만 글자색으로 칠한다 (#676)
+                    val iconColorFilter =
+                        if (LocalIsDarkTheme.current) ColorFilter.tint(MaterialTheme.colorScheme.onSurface) else null
                     Row(modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { popBackStackSafely() }) {
                             Image(painter = painterResource(R.drawable.ic_study_result_close),
                                 contentDescription = stringResource(R.string.common_close),
-                                modifier = Modifier.size(24.dp))
+                                modifier = Modifier.size(24.dp),
+                                colorFilter = iconColorFilter)
                         }
                         // 갤러리 저장을 지원하지 않는 기기(Android 9 이하)에서는 저장 버튼 숨김
                         if (uiState.isImageSaveSupported) {
@@ -111,7 +117,8 @@ fun StudyResultScreen(navController: NavController, viewModel: StudyResultViewMo
                             }) {
                                 Image(painter = painterResource(R.drawable.ic_study_result_download),
                                     contentDescription = "이미지 저장하기",
-                                    modifier = Modifier.size(20.dp))
+                                    modifier = Modifier.size(20.dp),
+                                    colorFilter = iconColorFilter)
                             }
                         }
                     }

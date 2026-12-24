@@ -78,6 +78,8 @@ import com.a32b.plant.presentation.shop.viewmodel.ShopPotUiState
 import com.a32b.plant.presentation.shop.viewmodel.ShopPurchaseDialogUiState
 import com.a32b.plant.presentation.shop.viewmodel.ShopViewModel
 import com.a32b.plant.presentation.shop.viewmodel.formatGold
+import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.subtleTextColor
 
 // 한 줄 칸 수 (시안: 아이템·화분 모두 3칸)
 private const val SHOP_GRID_COLUMNS = 3
@@ -311,7 +313,7 @@ private fun ShopSection(content: @Composable () -> Unit) {
     }
 }
 
-/** 판매 항목 한 칸: 홈 아이템 칸과 같은 흰(다크: 진회색) 둥근 칸. 한정판 띠는 이 칸 모서리에 걸린다 */
+/** 판매 항목 한 칸: 홈 아이템 칸과 같은 흰(다크: 짙은 초록) 둥근 칸. 한정판 띠는 이 칸 모서리에 걸린다 */
 @Composable
 private fun ShopTile(content: @Composable BoxScope.() -> Unit) {
     Box(
@@ -529,7 +531,7 @@ private fun MaterialPurchaseDialog(
                         Text("-", style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(modifier = Modifier.width(20.dp))
-                    // 다크 다이얼로그 배경 위 primary는 대비가 낮아 진한 초록(tertiary) (#643)
+                    // 강조 글자는 진한 초록(tertiary) (#643)
                     Text(
                         text = "${formatGold(quantity)}개",
                         style = MaterialTheme.typography.titleLarge,
@@ -571,7 +573,8 @@ private fun MaterialPurchaseDialog(
                 Text(
                     if (isPurchasing) "구매 중..." else "구매",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimary
+                    // 다크에서 비활성일 때는 버튼 바탕이 어두워 검정 글자가 안 보이므로 보조 글자색을 쓴다 (#676)
+                    color = if (LocalIsDarkTheme.current && isPurchasing) subtleTextColor() else MaterialTheme.colorScheme.onPrimary
                 )
             }
         },

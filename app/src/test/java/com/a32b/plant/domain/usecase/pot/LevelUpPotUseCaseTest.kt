@@ -9,6 +9,8 @@ import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.session.SessionExpiredNotifier
 import com.a32b.plant.domain.session.SessionExpiredReason
+import com.a32b.plant.domain.type.ItemType
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.fake.FakePotRepository
 import com.a32b.plant.fake.FakeUserRepository
@@ -32,7 +34,7 @@ class LevelUpPotUseCaseTest {
 
         assertEquals(Result.Success(SaveResult.Saved), result)
         assertEquals(
-            listOf(LevelUpRequest("uid-1", "pot-1", 1, PotLevelConditions.getCondition(1)!!.requiredItems)),
+            listOf(LevelUpRequest("uid-1", "pot-1", 1, PotLevelConditions.getCondition(PotType.DEFAULT, 1)!!.requiredItems)),
             pots.levelUps
         )
     }
@@ -66,6 +68,29 @@ class LevelUpPotUseCaseTest {
         val result = useCase("pot-1")
 
         assertEquals(Result.Failure(AppError.InsufficientItems("햇빛, 물이(가) 부족해요.")), result)
+        assertTrue(pots.levelUps.isEmpty())
+    }
+
+    @Test
+    fun `종류가 있는 화분은 그 종류의 재료 개수로 요청한다`() = runBlocking {
+        // 선인장 LV1 → LV2: 정성 6 · 햇빛 5 (물은 필요 없음)
+        val pots = FakePotRepository(pot(level = 1, time = 5 * hour).copy(potType = PotType.CACTUS1))
+        val useCase = createUseCase(pots, items = Item(heart = 6, sun = 5, water = 0, fertilizer = 0, nutrient = 0, box = 0))
+
+        assertEquals(Result.Success(SaveResult.Saved), useCase("pot-1"))
+        assertEquals(
+            listOf(LevelUpRequest("uid-1", "pot-1", 1, mapOf(ItemType.HEART to 6, ItemType.SUN to 5))),
+            pots.levelUps
+        )
+    }
+
+    @Test
+    fun `기본 화분에 충분한 재료여도 그 종류에 부족하면 요청하지 않는다`() = runBlocking {
+        // 기본 화분의 LV1 → LV2 재료(정성 5 · 햇빛 3 · 물 1)만 가진 선인장
+        val pots = FakePotRepository(pot(level = 1, time = 5 * hour).copy(potType = PotType.CACTUS1))
+        val useCase = createUseCase(pots, items = Item(heart = 5, sun = 3, water = 1, fertilizer = 0, nutrient = 0, box = 0))
+
+        assertEquals(Result.Failure(AppError.InsufficientItems("정성, 햇빛이(가) 부족해요.")), useCase("pot-1"))
         assertTrue(pots.levelUps.isEmpty())
     }
 

@@ -43,8 +43,8 @@ import com.a32b.plant.presentation.goalPresets.viewmodel.GOAL_PRESET_POT_MISSING
 import com.a32b.plant.presentation.goalPresets.viewmodel.GOAL_PRESET_READ_ONLY_MESSAGE
 import com.a32b.plant.presentation.goalPresets.viewmodel.GoalPresetsEvent
 import com.a32b.plant.presentation.goalPresets.viewmodel.GoalPresetsViewModel
-import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 import com.a32b.plant.presentation.theme.PlantTheme
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 // 20개를 다 채웠을 때 "추가하기" 투명도. enabled = false면 눌러도 안내할 수 없어 alpha로만 흐리게 한다
 private const val LIMIT_REACHED_ALPHA = 0.4f
@@ -129,7 +129,7 @@ internal fun GoalPresetsContent(
                         .padding(16.dp)
                         .alpha(if (presets.size >= GoalPresetRule.MAX_COUNT) LIMIT_REACHED_ALPHA else 1f)
                 ) {
-                    Text("추가하기", style = MaterialTheme.typography.titleMedium)
+                    Text("추가하기", style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary())
                 }
             }
         }
@@ -170,17 +170,13 @@ internal fun GoalPresetsContent(
 
 @Composable
 private fun GoalPresetItem(text: String, enabled: Boolean, onClick: () -> Unit) {
-    // 다크의 surfaceVariant는 밝은 색이라 글자가 잘 안 보여 카드 색을 쓴다 (#643)
-    val containerColor =
-        if (LocalIsDarkTheme.current) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceVariant
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(containerColor)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(enabled = enabled, onClickLabel = "수정", onClick = onClick)
             .padding(16.dp)
     )

@@ -793,7 +793,7 @@ class HomeViewModel @Inject constructor(
         if (_uiState.value.isLoading) return
         when {
             pot.isCompleted -> sendToast(LevelUpPotUseCase.COMPLETED_POT_MESSAGE)
-            PotLevelConditions.getCondition(pot.potLevel) == null -> sendToast(LevelUpPotUseCase.MAX_LEVEL_MESSAGE)
+            PotLevelConditions.getMinHours(pot.potLevel) == null -> sendToast(LevelUpPotUseCase.MAX_LEVEL_MESSAGE)
             else -> levelUpDialogTarget.value = LevelUpDialogTarget(pot.id, pot.potLevel)
         }
     }
