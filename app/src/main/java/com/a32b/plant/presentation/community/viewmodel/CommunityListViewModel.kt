@@ -283,7 +283,6 @@ class CommunityListViewModel @Inject constructor(
             withTimeoutOrNull(BLOCKED_USERS_WAIT_MS) { _blockedUids.filterNotNull().first() }
 
             pageResult.onSuccess { page ->
-                Log.d("CommunityListVM", "loadInitial 성공: ${page.items.size}개 로드, hasMore=${page.hasMore}, nextCursor=${page.nextCursor}")
                 markSynced(changeVersionAtStart)
                 _uiState.update {
                     it.copy(
@@ -329,7 +328,6 @@ class CommunityListViewModel @Inject constructor(
             } ?: Result.Failure(AppError.Network())
 
             pageResult.onSuccess { page ->
-                Log.d("CommunityListVM", "loadMore 성공: ${page.items.size}개 추가, 총 ${curState.posts.size + page.items.size}개, hasMore=${page.hasMore}")
                 _uiState.update {
                     it.copy(
                         // 취소가 늦게 닿은 이전 요청 등으로 이미 있는 글이 다시 오면 빼서, 목록 key가 겹치지 않게 한다 (#660)
@@ -350,7 +348,6 @@ class CommunityListViewModel @Inject constructor(
 
     // Pull-to-refresh: 필터 유지, 첫 페이지부터 재수신
     fun refresh() {
-        Log.d("CommunityListVM", "refresh() 호출됨, isRefreshing=${_uiState.value.isRefreshing}")
         // 확인과 isRefreshing = true를 update 한 번으로 하고, 코루틴을 띄우기 전에 바꾼다 — 그 사이에 loadMore()가 시작되지 않게 한다 (#660).
         // 아래에서 취소하는 loadMore가 isLoadingMore = true를 남길 수 있으므로 되돌린다.
         // 단 글이 비어 있으면(필터 재조회 중) 그대로 둬, 새로고침이 끝날 때까지 로딩 표시 대신 "글 없음"이 보이지 않게 한다
@@ -364,7 +361,6 @@ class CommunityListViewModel @Inject constructor(
         loadMoreJob?.cancel()
         val changeVersionAtStart = changeVersion
         loadJob = viewModelScope.launch(Dispatchers.IO) {
-            Log.d("CommunityListVM", "refresh 시작")
             val state = _uiState.value
 
             val pageResult = withTimeoutOrNull(10_000L) {
