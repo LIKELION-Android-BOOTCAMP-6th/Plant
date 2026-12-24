@@ -53,6 +53,7 @@ import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoad
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.home.viewmodel.AttendanceUiState
 import com.a32b.plant.presentation.theme.PlantTheme
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 @Composable
 fun AttendanceCheckDialog(
@@ -124,9 +125,10 @@ internal fun AttendanceDialogContent(
                 // enabled = false면 클릭 자체가 막혀 안내 토스트를 띄울 수 없으므로 alpha로 시각만 처리하고,
                 // 누르면 ViewModel이 요청 없이 안내한다
                 val isOfflineLooking = !isOnline && !uiState.isAttendanceCompleted
+                val isCheckEnabled = !uiState.isAttendanceCompleted && !uiState.isChecking
                 Button(
                     onClick = onCheckClick,
-                    enabled = !uiState.isAttendanceCompleted && !uiState.isChecking,
+                    enabled = isCheckEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 24.dp)
@@ -134,7 +136,7 @@ internal fun AttendanceDialogContent(
                         // alpha는 시각 표시뿐이라 TalkBack에 상태를 따로 알림
                         .semantics { if (isOfflineLooking) stateDescription = OFFLINE_STATE_DESCRIPTION }
                 ) {
-                    Text(uiState.buttonText, style = MaterialTheme.typography.titleMedium)
+                    Text(uiState.buttonText, style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary(isPrimary = isCheckEnabled))
                 }
 
                 TextButton(

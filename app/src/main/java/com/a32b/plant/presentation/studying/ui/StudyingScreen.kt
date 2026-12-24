@@ -91,6 +91,9 @@ import com.a32b.plant.presentation.studying.service.StudyingNotifications
 import com.a32b.plant.presentation.studying.viewmodel.StudyingEvent
 import com.a32b.plant.presentation.studying.viewmodel.StudyingViewModel
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.neutralButtonColor
+import com.a32b.plant.presentation.theme.subtleTextColor
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 // 스크롤 영역 위 끝과 상태바 사이 틈 — 스크롤한 내용이 상태바 아래 경계보다 이만큼 아래에서 잘림 (#847)
 private val SCROLL_TOP_GAP = 8.dp
@@ -275,8 +278,8 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
 
                 Row {
                     //일시정지/학습시작 버튼
-                    StateChangeButton(timerButtonText, timerButtonBack){ viewModel.onStudyingStatusChange()}
-                    StateChangeButton("학습 종료", MaterialTheme.colorScheme.surface) {
+                    StateChangeButton(timerButtonText, timerButtonBack, textColorOnPrimary(isPrimary = !uiState.isStudying)){ viewModel.onStudyingStatusChange()}
+                    StateChangeButton("학습 종료", neutralButtonColor(light = MaterialTheme.colorScheme.surface)) {
                         viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.FINISH)
                     }
                 }
@@ -465,7 +468,7 @@ internal fun PausedLabel(visible: Boolean) {
         Text(
             text = "일시정지",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.outline,
+            color = subtleTextColor(),
             // 숨긴 글자는 TalkBack이 읽지 않게 semantics도 비움
             modifier = if (visible) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
         )
@@ -498,7 +501,7 @@ fun SetTimer(time: Long, color: Color = Color.Unspecified){
     }
 }
 @Composable
-fun StateChangeButton(text: String, backColor: Color, function: () -> Unit){
+fun StateChangeButton(text: String, backColor: Color, textColor: Color = Color.Unspecified, function: () -> Unit){
     Card(
         modifier = Modifier.width(150.dp).padding(10.dp)
             .clickable(
@@ -511,7 +514,7 @@ fun StateChangeButton(text: String, backColor: Color, function: () -> Unit){
         // 높이는 최소 50dp(바깥 여백 포함 70dp) — 글자가 줄바꿈되는 등 더 높아지면 늘어남 (#673)
         Box(modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(8.dp),
             contentAlignment = Alignment.Center){
-            Text("$text", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text("$text", style = MaterialTheme.typography.titleMedium, color = textColor, textAlign = TextAlign.Center)
         }
     }
 }

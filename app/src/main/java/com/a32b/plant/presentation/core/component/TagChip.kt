@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 @Composable
 fun TagChip(text: String, isSelected: Boolean = true) {
@@ -23,7 +24,7 @@ fun TagChip(text: String, isSelected: Boolean = true) {
             text,
             Modifier.padding(top = 3.dp, bottom = 3.dp, start = 10.dp, end = 10.dp),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface
+            color = textColorOnPrimary(isPrimary = isSelected)
         )
     }
 }

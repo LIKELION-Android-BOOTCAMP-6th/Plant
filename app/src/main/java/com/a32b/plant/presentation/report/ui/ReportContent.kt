@@ -192,7 +192,7 @@ private fun ReportCalendarDate(
     hasRecord: Boolean,
     onClick: () -> Unit
 ) {
-    val todayCircleAlpha = if (LocalIsDarkTheme.current) 0.5f else 0.15f
+    val todayCircleAlpha = if (LocalIsDarkTheme.current) 0.35f else 0.15f
     val circleColor = when {
         isSelected -> MaterialTheme.colorScheme.primary
         isToday -> MaterialTheme.colorScheme.primary.copy(alpha = todayCircleAlpha)

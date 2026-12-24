@@ -8,7 +8,7 @@ val background = Color(0xFFFFFFFD)
 
 // 입력창 배경색
 val textFieldBackground = Color(0xFFEEEEEE)
-val textFieldBackgroundDark = Color(0xFF18181A)
+val textFieldBackgroundDark = Color(0xFF202B20)
 
 //메인 색상
 val primary = Color(0xFF97BC62)
@@ -39,6 +39,5 @@ val googleButtonContainerDark = Color(0xFF131314)
 val googleButtonBorderDark = Color(0xFF8E918F)
 val googleButtonContentDark = Color(0xFFE3E3E3)
 
-// 다크 error(CF6262)가 secondaryContainer(757575) 위에서 대비 1.22:1이라 다크 전용 글자색
-// 다크 다이얼로그 배경(primaryContainer 414141) 위 에러 글자에도 사용 (CF6262 약 2.71:1 → 약 4.41:1, #643)
-val deleteAccountButtonContentDark = Color(0xFFEC928E)
+// 다크 하단바 비선택 탭. 서브 폰트 색(B8B8B8)은 선택 색(BEE3A1)과 밝기가 비슷해(약 1.4:1) 더 어두운 색을 쓴다 (약 2.2:1, #676)
+val bottomBarUnselectedDark = Color(0xFF8A968A)

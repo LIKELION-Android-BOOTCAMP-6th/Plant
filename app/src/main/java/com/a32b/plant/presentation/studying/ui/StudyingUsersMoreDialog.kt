@@ -29,6 +29,7 @@ import androidx.compose.ui.window.Dialog
 import com.a32b.plant.R
 import com.a32b.plant.domain.model.StudyingUser
 import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 // 목록이 길어도 창이 화면을 넘지 않게 목록 높이를 화면 높이의 이 비율까지로 두고 스크롤한다 (ConfirmDialog의 본문 비율 0.5보다 넉넉하게)
 private const val MORE_LIST_MAX_HEIGHT_RATIO = 0.6f
@@ -97,7 +98,7 @@ fun StudyingUsersMoreDialog(
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
                     ) {
-                        Text(stringResource(R.string.common_close), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.common_close), style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary())
                     }
                 }
             }

@@ -113,9 +113,9 @@ import com.a32b.plant.presentation.core.component.announceLoading
 import com.a32b.plant.presentation.core.component.festiveConfettiParties
 import com.a32b.plant.presentation.core.component.LoadingDialog
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
-import com.a32b.plant.presentation.theme.deleteAccountButtonContentDark
 import com.a32b.plant.presentation.theme.homeItemLabel
 import androidx.compose.ui.graphics.Color
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -556,8 +556,7 @@ fun PotChangeDialog(
 
 // 화분 변경 다이얼로그의 칸 배경색 (화분 칸, 새 화분 만들기 칸 공용)
 // 라이트는 surfaceVariant(sub2)·secondary(sub_green1)로 기존과 같고,
-// 다크의 surfaceVariant는 밝은 색이라 onSurface 글자 대비가 약 2.3:1로 낮아 화면 배경색(background)을 쓴다
-// (다이얼로그 배경이 primaryContainer라 같은 색을 쓰면 칸이 보이지 않음, #643)
+// 다크의 surfaceVariant는 다이얼로그 배경(primaryContainer)과 거의 같아 칸이 보이지 않으므로 화면 배경색(background)을 쓴다 (#643, #676)
 @Composable
 private fun potSlotContainerColor(isSelected: Boolean): Color = when {
     isSelected -> MaterialTheme.colorScheme.secondary
@@ -991,7 +990,7 @@ internal fun MainPlantCard(
                         containerColor = MaterialTheme.colorScheme.primary
                     )
                 ) {
-                    Text("화분 레벨업", style = MaterialTheme.typography.titleMedium)
+                    Text("화분 레벨업", style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary(isPrimary = !isLoading))
                 }
             }
 
@@ -1004,7 +1003,7 @@ internal fun MainPlantCard(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !hasNoPot
             ) {
-                Text("공부 시작", style = MaterialTheme.typography.titleMedium)
+                Text("공부 시작", style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary(isPrimary = !hasNoPot))
             }
 
             Spacer(modifier = Modifier.height(5.dp.compactIf(compact)))
@@ -1350,8 +1349,8 @@ private fun HorizontalScrollIndicator(
     scrollState: ScrollState,
     modifier: Modifier = Modifier
 ) {
-    // primary는 다크 모드에서 아이템 박스 배경(secondary)과 대비가 약 1.1:1이라 막대가 거의 안 보여 tertiary 사용
-    // (대비 계산값: 라이트 약 3.3:1, 다크 약 4.1:1)
+    // primary는 라이트 모드에서 아이템 박스 배경(secondary)과 대비가 약 2.0:1이라 막대가 잘 안 보여 tertiary 사용
+    // (대비 계산값: 라이트 약 3.3:1, 다크 약 10.3:1)
     val trackColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f)
     val thumbColor = MaterialTheme.colorScheme.tertiary
     Box(
@@ -1386,8 +1385,8 @@ private fun ItemCountBadge(
             // 한 자리일 때는 원, 두 자리 이상이면 가로로 늘어나는 알약 모양
             .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
             .clip(RoundedCornerShape(percent = 50))
-            // primary + onPrimary는 글자 대비가 라이트 약 2.2:1, 다크 약 4.1:1로 10dp 글자에는 낮다 (#573 리뷰)
-            // tertiary 바탕 + primaryContainer(타일 배경색) 글자로 바꿔 라이트 약 3.7:1, 다크 약 9.2:1 (대비 계산값)
+            // primary + onPrimary는 라이트 글자 대비가 약 2.2:1로 10dp 글자에는 낮다 (#573 리뷰)
+            // tertiary 바탕 + primaryContainer(타일 배경색) 글자로 바꿔 라이트 약 3.7:1, 다크 약 8.3:1 (대비 계산값)
             // primaryContainer는 원래 배경용 색이지만, 배지 글자가 타일 배경과 같은 색으로 뚫려 보이게 하려고 글자색으로 쓴다
             .background(MaterialTheme.colorScheme.tertiary)
             .padding(horizontal = 4.dp),
@@ -1571,9 +1570,7 @@ internal fun RecoveryDialog(
                             StudySaveRejection.TOO_OLD.message
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        // 다크 다이얼로그 배경(primaryContainer 414141) 위 error(CF6262)는 대비 약 2.71:1이라
-                        // 계정 탈퇴 버튼과 같은 다크 전용 글자색(EC928E, 약 4.41:1)을 쓴다 (#643)
-                        color = if (LocalIsDarkTheme.current) deleteAccountButtonContentDark else MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
                 if (isLoading) {
@@ -1593,14 +1590,14 @@ internal fun RecoveryDialog(
                     onClick = onDiscard,
                     enabled = !isLoading
                 ) {
-                    Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary(isPrimary = !isLoading))
                 }
             } else {
                 Button(
                     onClick = onRecover,
                     enabled = !isLoading
                 ) {
-                    Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary(isPrimary = !isLoading))
                 }
             }
         },
@@ -1684,7 +1681,7 @@ fun BonusBoxOpenDialog(
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.alpha(0f).clearAndSetSemantics {}
                         )
-                        // 다크 다이얼로그 배경(primaryContainer 414141) 위 primary(627347)는 대비 약 1.97:1이라 진한 초록(tertiary) (#643)
+                        // 강조 글자는 진한 초록(tertiary) (#643)
                         Text(
                             text = "${count}개",
                             style = MaterialTheme.typography.titleLarge,
@@ -1709,7 +1706,11 @@ fun BonusBoxOpenDialog(
                 enabled = !isOpening,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text(if (isOpening) "개봉 중..." else "개봉하기", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (isOpening) "개봉 중..." else "개봉하기",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = textColorOnPrimary(isPrimary = !isOpening)
+                )
             }
         },
         dismissButton = {

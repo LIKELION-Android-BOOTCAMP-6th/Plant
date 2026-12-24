@@ -15,7 +15,12 @@ import androidx.compose.ui.unit.dp
 
 /** 목표 창 하단 버튼 — 학습 목표 창(StudyingGoalInputDialog)과 자주 쓰는 목표 창(GoalPresetInputDialog) 공용 (#895) */
 @Composable
-fun RowScope.GoalDialogButton(text: String, containerColor: Color, onClick: () -> Unit) {
+fun RowScope.GoalDialogButton(
+    text: String,
+    containerColor: Color,
+    textColor: Color = Color.Unspecified,
+    onClick: () -> Unit
+) {
     Button(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
@@ -25,5 +30,5 @@ fun RowScope.GoalDialogButton(text: String, containerColor: Color, onClick: () -
             containerColor = containerColor,
             contentColor = MaterialTheme.colorScheme.onSurface
         )
-    ) { Text(text, style = MaterialTheme.typography.titleSmall) }
+    ) { Text(text, style = MaterialTheme.typography.titleSmall, color = textColor) }
 }

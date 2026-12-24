@@ -38,6 +38,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.a32b.plant.R
 import com.a32b.plant.presentation.theme.PlantTheme
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 private const val DIALOG_CONTENT_MAX_HEIGHT_RATIO = 0.5f
 
@@ -137,10 +138,10 @@ fun ConfirmDialog(
                             } else {
                                 ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
                             }) {
-                            // Type.kt 스타일에 글자색(onSurface)이 들어 있어 contentColor만으로는 바뀌지 않으므로 color로 덮어씀. 일반 버튼은 스타일 색 그대로
+                            // Type.kt 스타일에 글자색(onSurface)이 들어 있어 contentColor만으로는 바뀌지 않으므로 color로 덮어씀
                             Text(confirmBtnText,
                                 style = buttonTextStyle ?: MaterialTheme.typography.titleMedium,
-                                color = if (isDestructive) MaterialTheme.colorScheme.onError else Color.Unspecified,
+                                color = if (isDestructive) MaterialTheme.colorScheme.onError else textColorOnPrimary(),
                                 textAlign = TextAlign.Center)
                         }
                     }

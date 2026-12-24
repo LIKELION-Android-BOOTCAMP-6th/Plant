@@ -33,6 +33,8 @@ import com.a32b.plant.presentation.core.component.GoalTextField
 import com.a32b.plant.presentation.core.component.LoadingBox
 import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.theme.PlantTheme
+import com.a32b.plant.presentation.theme.neutralButtonColor
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 private val DialogShape = RoundedCornerShape(21.dp)
 
@@ -93,7 +95,7 @@ fun GoalPresetInputDialog(
                             GoalDialogButton(
                                 stringResource(R.string.common_delete),
                                 MaterialTheme.colorScheme.error.copy(0.3f),
-                                onDelete
+                                onClick = onDelete
                             )
                         } else {
                             Spacer(Modifier.weight(1f))
@@ -102,12 +104,13 @@ fun GoalPresetInputDialog(
                         GoalDialogButton(
                             stringResource(R.string.common_save),
                             MaterialTheme.colorScheme.primary.copy(0.7f),
-                            onSave
+                            textColor = textColorOnPrimary(),
+                            onClick = onSave
                         )
                         GoalDialogButton(
                             stringResource(R.string.common_close),
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            onClose
+                            neutralButtonColor(light = MaterialTheme.colorScheme.surfaceVariant),
+                            onClick = onClose
                         )
                     }
                 }

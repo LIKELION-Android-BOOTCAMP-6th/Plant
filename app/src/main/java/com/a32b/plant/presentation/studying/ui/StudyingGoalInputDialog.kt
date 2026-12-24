@@ -44,6 +44,8 @@ import com.a32b.plant.R
 import com.a32b.plant.presentation.core.component.GoalDialogButton
 import com.a32b.plant.presentation.core.component.GoalTextField
 import com.a32b.plant.presentation.studying.StudyingConstants.MAX_STUDY_LOG_SIZE
+import com.a32b.plant.presentation.theme.neutralButtonColor
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 // 오른쪽 위 불러오기 버튼 크기
 private val LOAD_BUTTON_SIZE = 34.dp
@@ -219,10 +221,10 @@ fun StudyingGoalInputDialog(
                     }
                     // 삭제는 왼쪽 끝, 완료·닫기는 오른쪽 끝 — 가운데 한 칸을 비운다 (#895)
                     Spacer(Modifier.weight(1f))
-                    GoalDialogButton("완료", MaterialTheme.colorScheme.primary.copy(0.7f)) {
+                    GoalDialogButton("완료", MaterialTheme.colorScheme.primary.copy(0.7f), textColor = textColorOnPrimary()) {
                         if (isEditing) onConfirmEdit(localLogs[index]) else onConfirm(localLogs)
                     }
-                    GoalDialogButton(stringResource(R.string.common_close), MaterialTheme.colorScheme.surfaceVariant, onDismiss)
+                    GoalDialogButton(stringResource(R.string.common_close), neutralButtonColor(light = MaterialTheme.colorScheme.surfaceVariant), onClick = onDismiss)
                 }
             }
         }

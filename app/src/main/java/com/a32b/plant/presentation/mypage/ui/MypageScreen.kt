@@ -78,6 +78,7 @@ import com.a32b.plant.presentation.mypage.viewmodel.MyPageViewModel
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 import com.a32b.plant.presentation.theme.PlantTheme
 import com.a32b.plant.presentation.theme.mypageMenuLabel
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 @Composable
 fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hiltViewModel()) {
@@ -578,7 +579,7 @@ fun ProfileDialog(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                             )
-                        ) { Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleMedium) }
+                        ) { Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary(isPrimary = !uiState.isLoading)) }
                     }
                 }
             }

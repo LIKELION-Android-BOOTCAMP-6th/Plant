@@ -105,7 +105,10 @@ fun SignInScreen(navController: NavController, viewModel: SignInViewModel = hilt
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
+                // 다크는 다른 다이얼로그와 같은 배경색 (#676)
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background
+                ),
                 elevation = CardDefaults.cardElevation(if (isDark) 0.dp else 8.dp)
             ) {
                 Column(

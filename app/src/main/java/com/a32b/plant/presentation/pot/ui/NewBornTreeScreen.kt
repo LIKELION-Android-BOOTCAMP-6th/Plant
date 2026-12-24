@@ -66,6 +66,8 @@ import com.a32b.plant.presentation.core.component.announceLoading
 import com.a32b.plant.domain.model.Tag
 import com.a32b.plant.domain.util.PotNameRule
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.subtleTextColor
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 @Composable
 fun NewBornTreeScreen(navController: NavController,
@@ -138,7 +140,8 @@ fun NewBornTreeScreen(navController: NavController,
                             "완료",
                             style = MaterialTheme.typography.titleMedium,
                             // 저장 중에도 글자를 지우지 않고 투명하게만 해서 TalkBack에 버튼 이름이 남게 한다 (#1001)
-                            color = if (isUploading) Color.Transparent else Color.Unspecified
+                            color = if (isUploading) Color.Transparent
+                                    else textColorOnPrimary(isPrimary = checkEnable(selectedTag, potName, isUploading))
                         )
                     }
                     // 버튼과 진행 안내가 따로 읽히게 버튼 위에 겹쳐 그린다 (#1001)
@@ -270,7 +273,7 @@ fun NewBornTreeScreen(navController: NavController,
                                     modifier = Modifier.fillMaxWidth(),
                                     textAlign = TextAlign.End, // 우측 정렬
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (potName.length >= maxLength) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline // 15글자 도달 시 붉은색
+                                    color = if (potName.length >= maxLength) MaterialTheme.colorScheme.error else subtleTextColor() // 15글자 도달 시 붉은색
                                 )
                             }
                         )

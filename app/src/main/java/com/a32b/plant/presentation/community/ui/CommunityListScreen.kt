@@ -88,6 +88,7 @@ import com.a32b.plant.presentation.core.component.TabTopBar
 import com.a32b.plant.presentation.core.component.TagChip
 import com.a32b.plant.presentation.core.component.TagSheet
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.neutralButtonColor
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -368,7 +369,7 @@ fun CommunityListScreen(
                         // 레이어 순서(zIndex)를 맞추려고 같은 Box 안에 배치. 로딩 표시(3)는 터치를 받지 않아 로딩 중에도 누를 수 있다 (#827)
                         FloatingActionButton(
                             onClick = dropUnlessStarted { navController.navigate(Routes.CommunityPost()) },
-                            containerColor = MaterialTheme.colorScheme.secondary,
+                            containerColor = neutralButtonColor(light = MaterialTheme.colorScheme.secondary),
                             shape = CircleShape,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)

@@ -38,6 +38,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import com.a32b.plant.R
 import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.bottomBarUnselectedDark
 
 @Composable
 fun BottomBar(navController: NavController, enabled: Boolean = true) {
@@ -188,12 +189,11 @@ private fun BottomBarItem(
 }
 
 // 하단바 탭 아이콘·글자 색 (#643)
-// 선택: tertiary (라이트는 기존 sub_green2와 같은 값, 다크는 EBF7E4)
-// 비선택: 라이트는 서브 폰트 색(onSurfaceVariant). 다크 하단바(surface 8E9872)는 중간 밝기라
-// 밝은 서브 폰트 색(B8B8B8)은 배경 대비 약 1.5:1, 선택 색과도 약 1.8:1로 구분이 약해 화면 배경색(2D2D2D, 대비 약 4.5:1)을 쓴다
+// 선택: tertiary (라이트는 기존 sub_green2와 같은 값, 다크는 BEE3A1)
+// 비선택: 라이트는 서브 폰트 색(onSurfaceVariant), 다크는 전용 색 (하단바 202B20 위 약 4.8:1, #676)
 internal fun bottomBarItemTint(colorScheme: ColorScheme, isDark: Boolean, selected: Boolean): Color = when {
     selected -> colorScheme.tertiary
-    isDark -> colorScheme.background
+    isDark -> bottomBarUnselectedDark
     else -> colorScheme.onSurfaceVariant
 }
 
