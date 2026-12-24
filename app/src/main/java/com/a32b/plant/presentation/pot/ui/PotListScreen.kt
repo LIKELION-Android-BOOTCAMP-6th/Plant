@@ -71,7 +71,7 @@ fun PotListScreen(
                 }
             }
         ) { innerPadding ->
-            // 하단바·내비바 여백은 MainActivity의 바깥 Scaffold가 이미 처리하므로 상단(topBar) 여백만 적용 (#355)
+            // 하단바·내비바 여백은 바깥의 BottomBarAwareScreen과 BottomBarScaffold가 이미 처리하므로 상단(topBar) 여백만 적용 (#355, #1022)
             Column(
                 modifier = Modifier
                     .fillMaxSize()

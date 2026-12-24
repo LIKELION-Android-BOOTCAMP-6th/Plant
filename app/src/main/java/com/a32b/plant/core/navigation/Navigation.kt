@@ -115,7 +115,11 @@ internal fun PlantAppNavigation(navController: NavHostController, viewModel: Spl
     }
 }
 
-/** 넓은 화면에서 내용 폭을 제한하는 화면 (#613). 새 화면은 배경을 화면 전체에 칠해야 하는 경우가 아니면 이 함수로 등록한다 */
+/**
+ * 넓은 화면에서 내용 폭을 제한하고(#613), 하단바 여백·배경도 함께 처리하는 화면([BottomBarAwareScreen], #1022)
+ * 새 화면은 배경을 화면 전체에 칠해야 하는 경우가 아니면 이 함수로 등록한다.
+ * composable로 직접 등록하는 화면은 배경을 화면 전체에 칠해야 전환 중 하단바가 비치지 않는다
+ */
 private inline fun <reified T : Routes> NavGraphBuilder.widthLimitedComposable(
     bottomBarState: BottomBarState,
     noinline content: @Composable () -> Unit
