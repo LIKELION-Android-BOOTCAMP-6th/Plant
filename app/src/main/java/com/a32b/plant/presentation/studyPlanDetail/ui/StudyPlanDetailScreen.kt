@@ -46,7 +46,7 @@ import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 import com.a32b.plant.presentation.theme.subtleTextColor
 import com.a32b.plant.presentation.theme.textColorOnPrimary
 
-// M3 기본(좌우 24dp, 위아래 8dp)에서 위아래만 줄여, 글꼴 1.0에서 titleMedium 한 줄(줄 높이 23sp)이 버튼 최소 높이 36dp 안에 들어가게 한다
+// M3 기본(좌우 24dp, 위아래 8dp)에서 위아래만 줄여, 큰 글꼴에서 버튼이 덜 커지게 한다
 private val RENAME_BUTTON_PADDING = PaddingValues(horizontal = 24.dp, vertical = 6.dp)
 
 @Composable

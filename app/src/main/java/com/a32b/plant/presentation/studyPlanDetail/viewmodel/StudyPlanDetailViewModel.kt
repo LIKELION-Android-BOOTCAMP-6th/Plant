@@ -60,7 +60,7 @@ class StudyPlanDetailViewModel @Inject constructor(
     private val _studyLogsLoadState = MutableStateFlow(StudyLogsLoadState.LOADING)
     val studyLogsLoadState = _studyLogsLoadState.asStateFlow()
 
-    // 이름 수정 다이얼로그 출력 여부
+    // 이름 변경 다이얼로그 출력 여부
     private val _isEditDialogShown = MutableStateFlow(false)
     val isEditDialogShown = _isEditDialogShown.asStateFlow()
 
