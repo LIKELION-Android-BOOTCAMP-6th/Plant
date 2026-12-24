@@ -505,7 +505,9 @@ fun PotChangeDialog(
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { onPotClick(pot) },
                                 color = potSlotContainerColor(isSelected),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                // 다크는 고른 칸과 다른 칸의 배경 밝기가 비슷해(약 1.3:1) 테두리로 구분한다 (#676)
+                                border = if (isSelected && LocalIsDarkTheme.current) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
                             ) {
                                 Row(
                                     modifier = Modifier.padding(16.dp),

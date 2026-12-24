@@ -346,7 +346,7 @@ internal fun PotTypeSelector(
                     // 글자를 키워 폭이 모자라면 줄여서 한 줄로 끝까지 보인다. 최소 크기에서도 넘치는 이름만 말줄임한다 (#987)
                     FitOneLineText(
                         text = type.displayName,
-                        // 고른 종류는 테두리로만 표시한다. 글자를 primary로 바꾸면 surfaceVariant 배경에서 잘 안 보인다 (다크 모드 확인)
+                        // 고른 종류는 테두리로만 표시한다. 글자를 primary로 바꾸면 surfaceVariant 배경에서 잘 안 보인다 (라이트 약 1.9:1)
                         style = MaterialTheme.typography.bodySmall,
                         minFontSize = POT_TYPE_NAME_MIN_FONT_SIZE,
                         modifier = Modifier.padding(horizontal = SELECTED_BORDER_WIDTH),

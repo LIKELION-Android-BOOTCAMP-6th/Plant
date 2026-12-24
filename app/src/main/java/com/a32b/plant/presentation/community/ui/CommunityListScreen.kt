@@ -89,6 +89,7 @@ import com.a32b.plant.presentation.core.component.TagChip
 import com.a32b.plant.presentation.core.component.TagSheet
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.theme.neutralButtonColor
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -253,7 +254,7 @@ fun CommunityListScreen(
                                                         horizontal = 10.dp,
                                                         vertical = 4.dp
                                                     ),
-                                                    color = MaterialTheme.colorScheme.onSurface
+                                                    color = textColorOnPrimary()
                                                 )
                                             }
                                         }
