@@ -1,6 +1,7 @@
 package com.a32b.plant.fake
 
 import com.a32b.plant.domain.error.AppError
+import com.a32b.plant.domain.model.AllPosts
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommunityActivity
 import com.a32b.plant.domain.model.HiddenPostContent
@@ -11,6 +12,7 @@ import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.Tag
 import com.a32b.plant.domain.repository.CommunityRepository
 import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.result.map
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -65,6 +67,8 @@ class FakeCommunityRepository(
     var removeLikeGate: CompletableDeferred<Unit>? = null
     val removedBookmarkPostIds = mutableListOf<String>()
     val deletedActivityIds = mutableListOf<String>()
+    /** true면 검색 전체 조회가 서버 대신 기기에 저장된 글로 응답한 것으로 한다 (오프라인 재현, #837) */
+    var allPostsFromCache = false
     /** 검색 전체 조회를 부른 조건 (부른 순서대로) */
     val allPostsRequests = mutableListOf<AllPostsRequest>()
 
@@ -104,11 +108,12 @@ class FakeCommunityRepository(
         postPageGate?.await()
         return result
     }
-    override suspend fun getAllPosts(tagIds: List<String>, sharedOnly: Boolean): Result<List<Post>> {
+    override suspend fun getAllPosts(tagIds: List<String>, sharedOnly: Boolean): Result<AllPosts> {
         allPostsRequests += AllPostsRequest(tagIds, sharedOnly)
         val result = allPostsResult ?: unused()
+        val isFromCache = allPostsFromCache
         allPostsGate?.await()
-        return result
+        return result.map { AllPosts(posts = it, isFromCache = isFromCache) }
     }
     override suspend fun getPostDetail(postId: String): Result<Post?> = postDetailResult ?: unused()
     override suspend fun getComments(postId: String): Result<List<Comment>> = commentsResult ?: unused()

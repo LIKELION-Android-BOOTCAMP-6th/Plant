@@ -69,7 +69,7 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
     override suspend fun loadAllPosts(
         tagIds: List<String>,
         sharedOnly: Boolean
-    ): List<PostDto> {
+    ): LoadAllPostsResult {
         var query: com.google.firebase.firestore.Query = db.collection("posts")
             .orderBy("createdAt", Query.Direction.DESCENDING)
 
@@ -84,11 +84,12 @@ class CommunityRemoteDataSourceImpl @Inject constructor(
         val snapshot = query.get().await()
         if (snapshot.metadata.isFromCache && snapshot.isEmpty) throw AppError.Network()
 
-        return snapshot.documents.mapNotNull { doc ->
+        val posts = snapshot.documents.mapNotNull { doc ->
             safeRunCatching { doc.toObject(PostDto::class.java, SERVER_TIMESTAMP_BEHAVIOR) }
                 .onFailure { e -> Log.e("CommunityRemoteDS", "게시글 파싱 실패: ${doc.id}", e) }
                 .getOrNull()
         }
+        return LoadAllPostsResult(posts = posts, isFromCache = snapshot.metadata.isFromCache)
     }
 
     override suspend fun getPostDetail(postId: String): PostDto? {

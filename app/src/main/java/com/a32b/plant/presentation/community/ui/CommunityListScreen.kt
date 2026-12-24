@@ -45,8 +45,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.dropUnlessStarted
 import kotlinx.coroutines.CancellationException
@@ -152,15 +156,26 @@ fun CommunityListScreen(
         // State<T> 참조 보존 (collect 핸들러에서 suppressLoadMore 최신값 읽기 위해)
         val uiStateFlow = viewModel.uiState.collectAsStateWithLifecycle()
         val uiState by uiStateFlow
-        val filteredPosts by viewModel.filteredPosts.collectAsStateWithLifecycle()
+        val filtered by viewModel.filteredPosts.collectAsStateWithLifecycle()
         val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+
+        // 검색어가 바뀌면 새 결과를 맨 위부터 보여 준다 (#837). 받아 둔 결과를 다시 쓰면 목록이 비지 않아 보던 글·위치에 머물기 때문이다.
+        // 결과가 목록에 배치되기 전에 옮기도록 SideEffect에서 부르고, 상세에서 돌아올 때는 검색어가 같아 보던 위치를 유지한다
+        var shownQuery by rememberSaveable { mutableStateOf(filtered.query) }
+        val filteredQuery = filtered.query
+        SideEffect {
+            if (shownQuery != filteredQuery) {
+                shownQuery = filteredQuery
+                if (filteredQuery.isNotBlank()) listState.requestScrollToItem(0)
+            }
+        }
 
         // 태그 선택 창이 열려 있으면 시스템 뒤로가기는 창을 닫으며 고른 태그를 반영한다 (#838, 창 바깥 누르기와 같음)
         BackHandler(enabled = uiState.isTagSheetShown) { viewModel.closeTagSheet() }
 
         // 하단 도달 감지 → loadMore
         // snapshotFlow: 스크롤 상태 변화를 레이아웃 단계에서 직접 관찰 (derivedStateOf보다 안정적)
-        // 하단 근처면 지금 보이는 글 수(filteredPosts), 아니면 -1을 보낸다 (#660).
+        // 하단 근처면 지금 보이는 글 수(filtered.posts), 아니면 -1을 보낸다 (#660).
         // - 보이는 글 수가 바뀌면 다시 보내므로, 받은 페이지 일부가 차단한 사용자 글이라 목록이 화면을 채우지 못해도 이어 부른다.
         //   전부 차단한 사용자 글인 페이지는 보이는 글 수가 그대로라 여기서는 부르지 않고 ViewModel이 이어 부른다(loadMoreIfPageHidden)
         // - 로딩 표시 항목은 값에도, 하단 판단에도 세지 않는다 (아래 하단 판단 주석 참고)
@@ -175,7 +190,7 @@ fun CommunityListScreen(
                 val info = listState.layoutInfo
                 // 아래 LazyColumn의 항목 구성(보이는 글 + 로딩 표시)과 같아야 한다 — 항목을 추가하면 여기도 함께 바꿀 것
                 val showsLoadingIndicator = state.showsLoadingIndicator(searchQuery)
-                val expectedItemCount = filteredPosts.size + if (showsLoadingIndicator) 1 else 0
+                val expectedItemCount = filtered.posts.size + if (showsLoadingIndicator) 1 else 0
                 val layoutHasIndicator = info.visibleItemsInfo.any { it.key == LOADING_INDICATOR_KEY }
                 if (info.totalItemsCount != expectedItemCount ||
                     (layoutHasIndicator && !showsLoadingIndicator)
@@ -184,7 +199,7 @@ fun CommunityListScreen(
                 // 하단 근처는 글 수 기준으로 판단한다 — 로딩 표시 항목까지 세면 그 항목이 생겼다 사라질 때 하단 판단이
                 // 꺼졌다 켜져(-1 → 같은 글 수), 불러오기가 끝나자마자 다음 페이지를 한 번 더 부른다 (성공한 경우를 실기기 로그로 확인).
                 // 실패해 로딩 표시가 사라질 때도 같은 이유로 다시 부르지 않는다
-                val postCount = filteredPosts.size
+                val postCount = filtered.posts.size
                 if (postCount > 0 && lastVisible >= postCount - 3) postCount else -1
             }
                 .filterNotNull()
@@ -296,7 +311,7 @@ fun CommunityListScreen(
                             } else if (searchQuery.isBlank() && uiState.posts.isEmpty() && !uiState.isLoadingMore) {
                                 EmptyStateView()
                             } else {
-                                if (filteredPosts.isEmpty() && !uiState.isWaitingForPage(searchQuery) && !isSearchPending) {
+                                if (filtered.posts.isEmpty() && !uiState.isWaitingForPage(searchQuery) && !isSearchPending) {
                                     EmptyStateView(hasQuery = searchQuery.isNotBlank())
                                 } else {
                                     LazyColumn(
@@ -305,7 +320,7 @@ fun CommunityListScreen(
                                         contentPadding = PaddingValues(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        items(filteredPosts, key = { it.postId }) { post ->
+                                        items(filtered.posts, key = { it.postId }) { post ->
                                             PostCard(
                                                 post = post,
                                                 isLiked = post.isLiked,

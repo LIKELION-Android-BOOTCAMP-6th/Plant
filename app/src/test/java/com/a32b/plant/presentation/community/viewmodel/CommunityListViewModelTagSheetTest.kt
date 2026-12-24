@@ -12,6 +12,7 @@ import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.usecase.community.ObserveBlockedUsersUseCase
 import com.a32b.plant.fake.FakeBlockRepository
 import com.a32b.plant.fake.FakeCommunityRepository
+import com.a32b.plant.fake.FakeDeviceClock
 import com.a32b.plant.fake.FakeCommunityRepository.AllPostsRequest
 import com.a32b.plant.fake.FakeCommunityRepository.PostPageRequest
 import com.a32b.plant.fake.FakeUserRepository
@@ -338,7 +339,8 @@ class CommunityListViewModelTagSheetTest {
             val created = CommunityListViewModel(
                 repository = repository,
                 postUpdateObserver = NoPostUpdates,
-                observeBlockedUsersUseCase = ObserveBlockedUsersUseCase(FakeBlockRepository(), userRepository)
+                observeBlockedUsersUseCase = ObserveBlockedUsersUseCase(FakeBlockRepository(), userRepository),
+                deviceClock = FakeDeviceClock()
             )
             viewModel = created
             awaitPageRequests(repository, 1)   // init의 첫 페이지 조회
