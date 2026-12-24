@@ -25,7 +25,7 @@ object PlantElevation {
     /**
      * 카드 위에 겹쳐 뜨는 메뉴의 테두리. 다크에서만 있다
      *
-     * 다크는 메뉴와 카드 배경이 같은 색(2E3B2E)이라, 그림자가 없으면 메뉴 경계가 보이지 않는다
+     * 다크는 메뉴 배경(2E3B2E)이 화분 상세의 기록 카드와 같은 색이라, 그림자가 없으면 메뉴 경계가 보이지 않는다
      */
     val menuBorder: BorderStroke?
         @Composable
