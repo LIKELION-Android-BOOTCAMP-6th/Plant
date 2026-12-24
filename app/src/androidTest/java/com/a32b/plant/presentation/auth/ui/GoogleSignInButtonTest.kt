@@ -74,7 +74,7 @@ class GoogleSignInButtonTest {
     fun loading_keepsSize_twoLinesWithLargeFont() {
         setButton(width = 200.dp, fontScale = 2f)
         val height = button().fetchSemanticsNode().size.height
-        // 한 줄이면 줄 높이 20sp × 2배 + 위아래 여백 24dp = 64dp이므로, 이보다 커야 두 줄이다
+        // 한 줄이면 64dp(줄 높이 20sp의 2배 + 위아래 여백 24dp)를 넘지 않으므로, 이보다 크면 두 줄이다
         assertTrue("글자가 두 줄이 되지 않음: ${height}px", height > 64 * DENSITY + 1)
         assertSizeKeptWhileLoading()
     }
@@ -94,7 +94,7 @@ class GoogleSignInButtonTest {
 
     /** 배경·테두리는 그대로이고, 스피너 자리 밖에는 로고·글자가 남지 않으며, 스피너는 글자색인지 픽셀로 본다 */
     private fun assertOnlySpinnerWhileLoading(darkTheme: Boolean) {
-        // 스피너가 돌아가는 동안에는 화면이 멈추지 않으므로 시계를 직접 넘긴다
+        // 시계가 자동으로 가면 테스트 환경이 무한 애니메이션을 멈춘다. 스피너가 실제로 돌아간 모습을 찍으려고 시계를 직접 넘긴다
         composeRule.mainClock.autoAdvance = false
         setButton(darkTheme = darkTheme)
         composeRule.mainClock.advanceTimeBy(500)
