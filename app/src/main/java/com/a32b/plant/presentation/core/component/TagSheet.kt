@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.a32b.plant.domain.model.Tag
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 /** 칩 하나가 차지하는 최소 크기. M3 기본값(48dp)은 칩(글꼴 1.0에서 약 18dp)보다 훨씬 커서 위아래 간격이 넓어진다 (#1021) */
@@ -54,8 +55,8 @@ fun TagSheet(tags: List<Tag>, init : List<Tag> = emptyList(),
                             disabledContainerColor = if(selectedTags.contains(tag)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
                         ),
                         elevation = CardDefaults.cardElevation(
-                            defaultElevation = 2.dp,
-                            disabledElevation = 2.dp
+                            defaultElevation = PlantElevation.card,
+                            disabledElevation = PlantElevation.card
                         ),
                         modifier = Modifier.padding(2.dp),
                         enabled = !isLocked,

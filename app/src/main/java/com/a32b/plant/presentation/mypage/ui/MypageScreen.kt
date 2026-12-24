@@ -76,6 +76,7 @@ import com.a32b.plant.presentation.mypage.viewmodel.MyPageEvent
 import com.a32b.plant.presentation.mypage.viewmodel.MyPageUiState
 import com.a32b.plant.presentation.mypage.viewmodel.MyPageViewModel
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.PlantTheme
 import com.a32b.plant.presentation.theme.mypageMenuLabel
 import com.a32b.plant.presentation.theme.textColorOnPrimary
@@ -248,7 +249,7 @@ fun DarkModeToggleButton(
             containerColor = MaterialTheme.colorScheme.secondaryContainer
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (LocalIsDarkTheme.current) 0.dp else 2.dp
+            defaultElevation = PlantElevation.card
         )
     ) {
         // 줄 전체가 스위치 — 글자를 눌러도 켜지고 꺼지고, TalkBack도 줄을 스위치 하나로 읽는다 (#880)
@@ -311,7 +312,7 @@ fun ButtonTemplate(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
         ),
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = if (LocalIsDarkTheme.current) 0.dp else 2.dp,
+            defaultElevation = PlantElevation.card,
         )
     ) {
         Row(

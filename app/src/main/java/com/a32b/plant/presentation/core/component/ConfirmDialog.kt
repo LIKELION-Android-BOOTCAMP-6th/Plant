@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.a32b.plant.R
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.PlantTheme
 import com.a32b.plant.presentation.theme.textColorOnPrimary
 
@@ -73,7 +74,7 @@ fun ConfirmDialog(
             Card(modifier = Modifier.hideFromAccessibilityWhileLoading(isLoading),
                 shape = RoundedCornerShape(30.dp),
                 colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer),
-                elevation = CardDefaults.cardElevation(3.dp)) {
+                elevation = CardDefaults.cardElevation(PlantElevation.none)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(22.dp)) {
                     Spacer(modifier = Modifier.height(10.dp))

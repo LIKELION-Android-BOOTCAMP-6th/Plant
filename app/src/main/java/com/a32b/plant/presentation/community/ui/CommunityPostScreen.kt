@@ -60,6 +60,7 @@ import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.TagSheet
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.subtleTextColor
 import kotlinx.coroutines.flow.drop
 
@@ -388,7 +389,8 @@ fun PostInputField(
             },
             modifier = modifier
                 .fillMaxWidth()
-                .shadow(elevation = 1.dp, shape = RoundedCornerShape(8.dp))
+                // 그림자가 0이면 모서리 자르기도 꺼지므로 clip을 직접 켜 다크에서도 모양을 유지한다 (#677)
+                .shadow(elevation = PlantElevation.card, shape = RoundedCornerShape(8.dp), clip = true)
                 .background(MaterialTheme.colorScheme.background),
             lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
             colors = TextFieldDefaults.colors(

@@ -32,6 +32,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -88,6 +89,7 @@ import com.a32b.plant.presentation.core.component.TabTopBar
 import com.a32b.plant.presentation.core.component.TagChip
 import com.a32b.plant.presentation.core.component.TagSheet
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.neutralButtonColor
 import com.a32b.plant.presentation.theme.textColorOnPrimary
 import androidx.compose.material3.SwitchDefaults
@@ -372,6 +374,13 @@ fun CommunityListScreen(
                             onClick = dropUnlessStarted { navController.navigate(Routes.CommunityPost()) },
                             containerColor = neutralButtonColor(light = MaterialTheme.colorScheme.secondary),
                             shape = CircleShape,
+                            // 지정하지 않으면 Material 기본 그림자(6dp)가 다크에서도 남는다 (#677)
+                            elevation = FloatingActionButtonDefaults.elevation(
+                                defaultElevation = PlantElevation.card,
+                                pressedElevation = PlantElevation.card,
+                                focusedElevation = PlantElevation.card,
+                                hoveredElevation = PlantElevation.card
+                            ),
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(end = 16.dp, bottom = 16.dp)
@@ -640,7 +649,7 @@ fun PostCard(post: Post, isLiked: Boolean, isBookmarked: Boolean = false, onClic
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation =  1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(
