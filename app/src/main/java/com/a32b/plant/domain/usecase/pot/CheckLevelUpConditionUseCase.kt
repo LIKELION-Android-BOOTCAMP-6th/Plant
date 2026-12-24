@@ -5,10 +5,10 @@ import javax.inject.Inject
 
 class CheckLevelUpConditionUseCase @Inject constructor() {
     operator fun invoke(potLevel: Int, potStudyTimeMs: Long): Boolean {
-        val condition = PotLevelConditions.getCondition(potLevel)
+        val minHours = PotLevelConditions.getMinHours(potLevel)
             ?: return false // Lv.6 최고 레벨
 
-        val requiredMs = condition.minHoursForLevelUp * 3_600_000L
+        val requiredMs = minHours * 3_600_000L
         return potStudyTimeMs >= requiredMs
     }
 }

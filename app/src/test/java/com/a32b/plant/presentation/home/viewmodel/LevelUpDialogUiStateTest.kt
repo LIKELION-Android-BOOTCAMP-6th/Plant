@@ -4,6 +4,7 @@ import com.a32b.plant.domain.model.Item
 import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.PotLevelConditions
 import com.a32b.plant.domain.type.ItemType
+import com.a32b.plant.domain.type.PotType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -53,6 +54,26 @@ class LevelUpDialogUiStateTest {
 
         assertFalse(state.isReady)
         assertEquals("재료가 부족해요: 햇빛 2개, 물 1개", state.notReadyMessage)
+    }
+
+    // 선인장 Lv.1 → 2 조건: 5시간, 정성 6·햇빛 5 (#1023)
+    @Test
+    fun 종류가_있는_화분은_그_종류의_재료_개수로_표시하고_안내한다() {
+        val state = buildLevelUpDialogUiState(
+            pot(1, 5 * HOUR).copy(potType = PotType.CACTUS1),
+            item(heart = 6, sun = 3, water = 1)
+        )!!
+
+        // 필요 없는 물은 목록에 나오지 않는다
+        assertEquals(
+            listOf(
+                LevelUpItemRequirement(ItemType.HEART, owned = 6, required = 6),
+                LevelUpItemRequirement(ItemType.SUN, owned = 3, required = 5)
+            ),
+            state.items
+        )
+        assertEquals("재료가 부족해요: 햇빛 2개", state.notReadyMessage)
+        assertEquals("5시간", state.requiredStudyTimeText)
     }
 
     @Test

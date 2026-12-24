@@ -128,7 +128,7 @@ npm --prefix rules-test test
 | `test/potType.test.js` | 화분 종류(`potType`): 산 종류만 만들기, 만든 뒤 변경 금지, 서버만 쓰는 필드 (#889) |
 | `test/potGoalPresets.test.js` | 화분별 자주 쓰는 목표(`goalPresets`) 개수·길이·중복 검사 (#895) |
 | `test/potCompleteDelete.test.js` | 화분 완료·완료 되돌리기·학습 기록 삭제·화분 삭제 batch 검증 (#455, #887) |
-| `test/potLevelUp.test.js` | 화분 레벨업 batch 검증(레벨 +1, 학습 시간 조건, 아이템 차감량). 앱 `LevelUpCondition.kt`를 읽어 레벨마다 경계값을 확인하므로 조건 표가 앱과 규칙에서 다르면 실패 (#456) |
+| `test/potLevelUp.test.js` | 화분 레벨업 batch 검증(레벨 +1, 학습 시간 조건, 아이템 차감량). 앱 `LevelUpCondition.kt`를 읽어 화분 종류·레벨마다 경계값을 확인하므로 조건 표가 앱과 규칙에서 다르면 실패 (#456, #1023) |
 | `test/posts.test.js` | `posts`(작성·수정·좋아요·신고·숨김 글), 하위 `comments`, `reports`, `moderation`(하위 `hiddenComments`) |
 | `test/activities.test.js` | `activities` 내 활동 목록(게시글·댓글·좋아요·북마크) (#625) |
 | `test/config.test.js` | `config/app` 최소 지원 버전 설정 (#662) |
