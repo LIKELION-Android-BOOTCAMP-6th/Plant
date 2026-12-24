@@ -314,9 +314,9 @@ firebase firestore:databases:delete restore-20261118 --project plant-82b09
 | 지운 컬렉션 | `users`, `posts`, `activities`, `nicknames`, `reports`, `feedbacks`, `studying` (하위 컬렉션 포함, `13:03:18Z`에 끝남) |
 | 남긴 컬렉션 | `Tags`, `config` |
 | `Tags` 문서 수 | 전후 모두 32개. 2단계의 Cloud Shell 명령이 아니라 Firestore REST API 집계로 셈 |
-| Auth 사용자 | 9명을 따로 삭제 (`13:05:46Z`). Auth는 Firestore 백업·PITR로 되살릴 수 없음 |
+| Auth 사용자 | 9명을 따로 삭제 (`13:05:46Z` 시작). Auth는 Firestore 백업·PITR로 되살릴 수 없음 |
 
-자세한 기록은 [#642 댓글](https://github.com/LIKELION-Android-BOOTCAMP-6th/Plant/issues/642#issuecomment-7279305852)에 있다.
+자세한 기록은 #642의 [Firestore 초기화 댓글](https://github.com/LIKELION-Android-BOOTCAMP-6th/Plant/issues/642#issuecomment-7279305852)과 [Auth 삭제 댓글](https://github.com/LIKELION-Android-BOOTCAMP-6th/Plant/issues/642#issuecomment-7279355978)에 있다. 앞 댓글의 "Auth 사용자는 지우지 않음"은 삭제 전 상태다.
 
 ## 복원 테스트 기록
 
