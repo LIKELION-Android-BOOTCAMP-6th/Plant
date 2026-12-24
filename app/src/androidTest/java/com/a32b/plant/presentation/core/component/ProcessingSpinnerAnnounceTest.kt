@@ -59,7 +59,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 로딩 덮개([LoadingBox])를 쓰지 않는 처리 중 스피너 3곳의 TalkBack 진행 안내 (#1001)
+ * 로딩 덮개([LoadingBox])를 쓰지 않는 처리 중 스피너 4곳의 TalkBack 진행 안내 (#1001, #1025)
  *
  * 실제로 소리 내어 읽는지는 볼 수 없어, TalkBack이 읽는 데 쓰는 정보를 확인한다.
  * - 처리 중에만 진행 안내(문구 + liveRegion)가 있다
@@ -79,6 +79,23 @@ class ProcessingSpinnerAnnounceTest {
         gate.complete(Unit)
         createdViewModel?.viewModelScope?.cancel()
         CurrentUser.clear()
+    }
+
+    @Test
+    fun googleSignInButton() {
+        val authRepository = unused<AuthRepository>()
+        val userRepository = unused<UserRepository>()
+        val viewModel = SignInViewModel(
+            SignInWithGoogleUseCase(authRepository, ResolveUserSessionUseCase(userRepository)),
+            SetNicknameUseCase(userRepository),
+            SignOutUseCase(authRepository, userRepository)
+        ).also { createdViewModel = it }
+        setThemedContent { SignInScreen(rememberNavController(), viewModel) }
+
+        // 실제로 누르면 계정 선택 창이 뜨므로, 누른 뒤 상태(로그인 중)와 취소·실패 뒤 상태를 ViewModel로 만든다
+        assertAnnouncedOutsideButton("Google로 계속하기", finish = { viewModel.cancelGoogleSignIn() }) {
+            composeRule.runOnUiThread { viewModel.tryStartGoogleSignIn() }
+        }
     }
 
     @Test

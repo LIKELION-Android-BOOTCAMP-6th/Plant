@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -48,10 +47,8 @@ import com.a32b.plant.presentation.auth.viewmodel.SignInEvent
 import com.a32b.plant.presentation.auth.viewmodel.SignInViewModel
 import com.a32b.plant.presentation.auth.viewmodel.SignUpConsent
 import com.a32b.plant.presentation.core.component.LoadableScreen
-import com.a32b.plant.presentation.core.component.LoadingBox
 import com.a32b.plant.presentation.core.component.SCREEN_MAX_WIDTH
 import com.a32b.plant.presentation.core.component.announceLoading
-import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.core.extension.openUrl
 import com.a32b.plant.presentation.core.extension.showToast
@@ -414,24 +411,14 @@ private fun SignInCard(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            Box(
+            // 로그인 중에는 버튼이 스피너만 보이고 눌리지 않는다 (중복 시작은 tryStartGoogleSignIn 가드로도 방지)
+            GoogleSignInButton(
+                onClick = onGoogleSignInClick,
                 modifier = Modifier
                     .widthIn(max = 400.dp) // fillMaxWidth보다 먼저 와야 최대 너비가 적용됨
-                    .fillMaxWidth()
-                    .clip(GoogleSignInButtonShape) // 로딩 오버레이가 버튼 모양 밖으로 나가지 않도록 버튼과 같은 모양 사용
-            ) {
-                GoogleSignInButton(
-                    onClick = onGoogleSignInClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .hideFromAccessibilityWhileLoading(isLoading)
-                )
-
-                // 로그인 진행 중: 버튼 위 로딩 + 터치 차단 (중복 탭은 tryStartGoogleSignIn 가드로도 방지)
-                if (isLoading) {
-                    LoadingBox(modifier = Modifier.matchParentSize())
-                }
-            }
+                    .fillMaxWidth(),
+                isLoading = isLoading
+            )
             // 약관·개인정보처리방침 동의는 첫 로그인 닉네임 설정 다이얼로그에서 직접 체크받는다 (#661)
         }
     }
