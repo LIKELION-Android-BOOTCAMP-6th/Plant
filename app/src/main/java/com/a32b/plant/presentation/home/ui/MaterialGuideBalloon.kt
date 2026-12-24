@@ -57,6 +57,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.a32b.plant.R
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.PlantTheme
 
 /** "?" 버튼 설명과 말풍선 제목으로 TalkBack이 읽는 문구 */
@@ -154,7 +155,7 @@ internal fun MaterialGuideBalloon(isTailAtBottom: Boolean, modifier: Modifier = 
         shape = remember(isTailAtBottom) { BalloonShape(isTailAtBottom) },
         color = MaterialTheme.colorScheme.primaryContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 4.dp
+        shadowElevation = PlantElevation.card
     ) {
         Column(
             modifier = Modifier

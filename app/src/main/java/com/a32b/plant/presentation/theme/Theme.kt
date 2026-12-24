@@ -25,7 +25,7 @@ internal val DarkColorScheme = darkColorScheme(
     surface = Color(0xFF202B20),
 
     // Material은 surface와 같은 색 위에 높이(tonalElevation)만큼 surfaceTint(기본값 primary)를 덧칠한다
-    // 홈 카드(secondary)가 surface와 같은 색이라 재료 칸 등이 다른 색이 되므로 덧칠해도 그대로인 색으로 둔다 (#676)
+    // 홈 카드(secondary)도 surface와 같은 색이라, tonalElevation을 쓰더라도 카드 색이 달라지지 않게 덧칠해도 그대로인 색으로 둔다 (#676)
     surfaceTint = Color(0xFF202B20),
 
     //보조 배경, 진행 바의 빈 부분

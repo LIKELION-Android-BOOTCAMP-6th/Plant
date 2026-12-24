@@ -43,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.subtleTextColor
 import com.a32b.plant.presentation.theme.textColorOnPrimary
 
@@ -243,7 +244,7 @@ fun StudyPlanDetailScreen(
                                     shape = RoundedCornerShape(30.dp),
                                     colors = CardDefaults.cardColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer),
-                                    elevation = CardDefaults.cardElevation(3.dp)
+                                    elevation = CardDefaults.cardElevation(PlantElevation.none)
                                 ) {
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -444,7 +445,9 @@ fun StudyPlanDetailMoreMenu(
 
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            shadowElevation = PlantElevation.card,
+            border = PlantElevation.menuBorder
         ) {
             items.forEach { (label, action) ->
                 DropdownMenuItem(
@@ -475,8 +478,8 @@ fun StudyRecordCard(
         // 다이얼로그와 같은 카드 배경 역할 색 (#682)
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         shape = RoundedCornerShape(12.dp),
-        // #677 기준: 다크는 그림자 없이 색으로 구분, 라이트는 카드(FFFFFF)와 배경(FFFFFD)이 거의 같아 2dp 유지
-        elevation = CardDefaults.cardElevation(defaultElevation = if (LocalIsDarkTheme.current) 0.dp else 2.dp)
+        // 라이트는 카드(FFFFFF)와 배경(FFFFFD)이 거의 같아 그림자로 구분한다 (#677)
+        elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card)
     ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),

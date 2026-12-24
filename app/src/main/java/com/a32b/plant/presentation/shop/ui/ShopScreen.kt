@@ -306,8 +306,7 @@ private fun ShopSection(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.secondary,
-        tonalElevation = 2.dp
+        color = MaterialTheme.colorScheme.secondary
     ) {
         Box(modifier = Modifier.padding(10.dp)) { content() }
     }

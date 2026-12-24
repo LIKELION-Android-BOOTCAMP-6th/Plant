@@ -54,6 +54,7 @@ import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoad
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.core.component.TagGroup
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.PlantElevation
 
 @Composable
 fun CommunityActivityScreen(navController: NavController, viewModel: CommunityActivityViewModel = hiltViewModel()) {
@@ -249,7 +250,7 @@ fun ContentList(
                     .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
                 shape = RoundedCornerShape(7.dp),
                 colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card),
                 onClick = {
                     if (isSelectionMode) onToggleSelection(list.id)
                     else onClick(list.targetId)

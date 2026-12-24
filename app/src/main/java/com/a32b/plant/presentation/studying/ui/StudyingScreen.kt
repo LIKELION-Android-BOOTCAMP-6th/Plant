@@ -95,7 +95,7 @@ import com.a32b.plant.presentation.studying.classifyNotificationAccess
 import com.a32b.plant.presentation.studying.service.StudyingNotifications
 import com.a32b.plant.presentation.studying.viewmodel.StudyingEvent
 import com.a32b.plant.presentation.studying.viewmodel.StudyingViewModel
-import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.neutralButtonColor
 import com.a32b.plant.presentation.theme.subtleTextColor
 import com.a32b.plant.presentation.theme.textColorOnPrimary
@@ -257,7 +257,7 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                         .clickable{ viewModel.onChangeGoalCheckMode(StudyingGoalCheckMode.CHECK)},
                     shape = RoundedCornerShape(10.dp),
                     colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card)
                 ) {
                     val goalIconSize = 23.dp
                     Box(modifier = Modifier.padding(vertical = 13.dp, horizontal = 13.dp).width(250.dp)) {
@@ -515,7 +515,7 @@ fun StateChangeButton(text: String, backColor: Color, textColor: Color = Color.U
                 indication = null){function()},
         shape = RoundedCornerShape(10.dp),
         colors = CardDefaults.cardColors(containerColor = backColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (LocalIsDarkTheme.current) 0.dp else 3.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card)
     ) {
         // 높이는 최소 50dp(바깥 여백 포함 70dp) — 글자가 줄바꿈되는 등 더 높아지면 늘어남 (#673)
         Box(modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(8.dp),

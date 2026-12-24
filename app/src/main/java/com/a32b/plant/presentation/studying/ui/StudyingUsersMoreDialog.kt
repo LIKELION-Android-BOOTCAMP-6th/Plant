@@ -29,6 +29,7 @@ import androidx.compose.ui.window.Dialog
 import com.a32b.plant.R
 import com.a32b.plant.domain.model.StudyingUser
 import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 // 목록이 길어도 창이 화면을 넘지 않게 목록 높이를 화면 높이의 이 비율까지로 두고 스크롤한다 (ConfirmDialog의 본문 비율 0.5보다 넉넉하게)
@@ -54,7 +55,7 @@ fun StudyingUsersMoreDialog(
         Card(
             shape = RoundedCornerShape(30.dp),
             colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer),
-            elevation = CardDefaults.cardElevation(3.dp)
+            elevation = CardDefaults.cardElevation(PlantElevation.none)
         ) {
             Column(modifier = Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("$category 함께 공부 중", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)

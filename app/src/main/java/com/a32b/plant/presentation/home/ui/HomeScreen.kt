@@ -1062,8 +1062,7 @@ fun HomeItemBoxSection(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         // 상단 MainPlantCard와 같은 배경색으로 통일
-        color = MaterialTheme.colorScheme.secondary,
-        tonalElevation = 2.dp
+        color = MaterialTheme.colorScheme.secondary
     ) {
         // 6개를 한 줄에 놓는다 (#387)
         // 칸 폭은 화면 폭을 6등분하되, ITEM_MIN_WIDTH보다 좁아지는 화면에서는 최소 폭을 지키고 가로 스크롤로 넘긴다

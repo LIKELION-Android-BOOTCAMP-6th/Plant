@@ -53,6 +53,7 @@ import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.core.extension.openUrl
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
@@ -106,7 +107,7 @@ fun SignInScreen(navController: NavController, viewModel: SignInViewModel = hilt
                 colors = CardDefaults.cardColors(
                     containerColor = if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background
                 ),
-                elevation = CardDefaults.cardElevation(if (isDark) 0.dp else 8.dp)
+                elevation = CardDefaults.cardElevation(PlantElevation.none)
             ) {
                 Column(
                     modifier = Modifier
@@ -201,12 +202,7 @@ fun SignInScreen(navController: NavController, viewModel: SignInViewModel = hilt
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = ButtonDefaults.buttonElevation(
-                                defaultElevation = if (isDark) 0.dp else 4.dp,
-                                pressedElevation = if (isDark) 0.dp else 2.dp,
-                                disabledElevation = 0.dp
-                            )
+                            shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(
                                 "설정 완료",

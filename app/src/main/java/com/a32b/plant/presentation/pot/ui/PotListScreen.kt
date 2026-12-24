@@ -30,6 +30,7 @@ import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.TabTopBar
 import com.a32b.plant.presentation.pot.viewmodel.PotListViewModel
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.potCardName
 import com.a32b.plant.presentation.theme.subtleTextColor
 import kotlinx.coroutines.launch
@@ -263,7 +264,9 @@ fun PotSortDropdown(
         // 드롭다운 메뉴 리스트
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            shadowElevation = PlantElevation.card,
+            border = PlantElevation.menuBorder
         ) {
             PotSortType.entries.forEach { sortType ->
                 val isSelected = sortType == currentSort

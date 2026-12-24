@@ -114,6 +114,7 @@ import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TagChip
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.subtleTextColor
 import com.a32b.plant.presentation.theme.textColorOnPrimary
 import kotlinx.coroutines.launch
@@ -377,7 +378,7 @@ fun CommunityDetailScreen(
                         ),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        elevation = CardDefaults.elevatedCardElevation(1.dp)
+                        elevation = CardDefaults.cardElevation(PlantElevation.card)
                     ) {
                         val isPostBlind = currentPost.isBlind
                         // 숨긴 내 글이면 원래 내용 (#635). 그 밖에는 null이라 숨김 문구만 보인다
@@ -949,7 +950,7 @@ fun CommentInputSection(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (isBlocked) 0.5f else 1f),
-        elevation = CardDefaults.elevatedCardElevation(1.dp)
+        elevation = CardDefaults.cardElevation(PlantElevation.card)
     ) {
         // enabled = false는 onClick 자체를 막아 Toast를 띄울 수 없으므로, 차단 시에는 alpha로 비활성처럼 보이게 하고
         // 위에 덮은 투명 레이어가 탭을 받아 TextField 포커스(키보드)·등록 버튼 대신 onBlockedClick을 호출한다

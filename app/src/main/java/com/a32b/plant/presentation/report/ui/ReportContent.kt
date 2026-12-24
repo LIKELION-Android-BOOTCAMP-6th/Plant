@@ -43,6 +43,7 @@ import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.report.viewmodel.ReportTab
 import com.a32b.plant.presentation.report.viewmodel.ReportUiState
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
 import java.time.LocalDate
 
 @Composable
@@ -100,7 +101,7 @@ fun ReportContent(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 8.dp)
-                    .shadow(1.dp, CircleShape)
+                    .shadow(PlantElevation.card, CircleShape)
                     .background(MaterialTheme.colorScheme.background, CircleShape)
             ) {
                 Icon(
@@ -295,7 +296,7 @@ fun ReportCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card)
     ) {
         Column(Modifier.fillMaxWidth().padding(padding), verticalArrangement = Arrangement.spacedBy(spacing), content = content)
     }

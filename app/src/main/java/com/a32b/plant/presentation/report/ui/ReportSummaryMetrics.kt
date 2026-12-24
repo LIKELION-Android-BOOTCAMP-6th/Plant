@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a32b.plant.R
 import com.a32b.plant.core.util.TimeFormatter
+import com.a32b.plant.presentation.theme.PlantElevation
 
 @Composable
 fun ReportSummaryMetrics(
@@ -79,7 +80,7 @@ private fun ReportSummaryMetricChip(
         },
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = reportCardContainerColor()),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card)
     ) {
         Column(
             // 다른 칩이 두 줄이라 이 칩이 높아지면 내용을 세로 가운데에 둔다

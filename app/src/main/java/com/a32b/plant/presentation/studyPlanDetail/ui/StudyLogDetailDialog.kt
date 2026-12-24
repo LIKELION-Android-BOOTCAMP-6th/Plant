@@ -32,6 +32,7 @@ import com.a32b.plant.core.extension.isCompletedAt
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.presentation.core.component.StudyGoalItem
+import com.a32b.plant.presentation.theme.PlantElevation
 
 @Composable
 fun StudyLogDetailDialog(
@@ -46,7 +47,7 @@ fun StudyLogDetailDialog(
                 .padding(16.dp),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            elevation = CardDefaults.cardElevation(4.dp)
+            elevation = CardDefaults.cardElevation(PlantElevation.none)
             ) {
             Column(
                 modifier = Modifier

@@ -50,7 +50,7 @@ import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.core.component.PotGrowthImage
 import com.a32b.plant.presentation.core.component.StudyGoalPreview
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
-import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 /** 공부 기록 불러오기 시트 (#894). 뒤로가기·바깥 터치·아래로 끌기는 모두 [onDismiss]로 시트만 닫는다 */
@@ -263,15 +263,15 @@ private fun PickerCard(modifier: Modifier = Modifier, content: @Composable () ->
     val shape = RoundedCornerShape(12.dp)
     val shadowColor = MaterialTheme.colorScheme.scrim.copy(alpha = SHEET_SHADOW_ALPHA)
     // 화분 상세의 기록 카드(StudyRecordCard)와 같은 모양 (#682, #677).
-    // 실기기에서 같은 2dp 그림자가 시트에서는 상세보다 진하게 보여, 높이와 색을 낮춰 맞춘다.
-    // 그림자 색은 Android 9부터 적용되고, 그 아래에서는 낮춘 높이만 적용된다
+    // 실기기에서 같은 2dp 그림자가 시트에서는 상세보다 진하게 보여, 높이는 같게 두고 색만 옅게 한다.
+    // 그림자 색은 Android 9부터 적용되고, 그 아래에서는 기본 색 그림자로 보인다
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(if (LocalIsDarkTheme.current) 0.dp else 1.dp, shape, ambientColor = shadowColor, spotColor = shadowColor),
+            .shadow(PlantElevation.card, shape, ambientColor = shadowColor, spotColor = shadowColor),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.none)
     ) { Box(modifier) { content() } }
 }
 
