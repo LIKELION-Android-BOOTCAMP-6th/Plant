@@ -430,7 +430,7 @@ class SmallScreenLargeFontTest {
             .assertCountEquals(0)
     }
 
-    /** 목록을 받기 전·오프라인(#1028): 분류 이름만 보이고 혼자라고 안내하지 않으며, 카드 높이는 그대로 200dp */
+    /** 서버에서 확인하지 못했고 보일 다른 사람도 없을 때(받기 전·오프라인 등, #1028): 분류 이름만 보이고 혼자라고 안내하지 않으며, 카드 높이는 그대로 200dp */
     @Test
     fun studyingUserCard_unknown_showsOnlyCategory() {
         composeRule.setContent {

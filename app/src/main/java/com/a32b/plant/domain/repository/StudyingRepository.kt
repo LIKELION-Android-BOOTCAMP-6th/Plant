@@ -17,7 +17,8 @@ interface StudyingRepository {
 
     /**
      * 같은 분류(tag)로 공부 중인 사용자 구독 — 저장된 공부 시간 내림차순 [limit]명
-     * 구독이 실패하면 로그만 남기고 Flow가 끝난다 (마지막 목록 유지, isFromServer만 false로 바꿔 한 번 더 보낸다 #1028)
+     * - 권한 거부로 끊기면 로그인해 있는 동안 정해진 횟수까지 다시 구독하고, 그 밖의 오류이거나 횟수를 넘으면 로그만 남기고 Flow가 끝난다 (#943)
+     * - 끊길 때 그 구독에서 받은 목록이 있으면 isFromServer만 false로 바꿔 한 번 더 보낸다 (#1028)
      */
     fun observeStudyingUser(tag: String, limit: Int): Flow<StudyingUsersSnapshot>
 
