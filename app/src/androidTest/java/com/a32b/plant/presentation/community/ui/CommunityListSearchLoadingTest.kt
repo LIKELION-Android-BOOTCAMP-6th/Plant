@@ -15,10 +15,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.a32b.plant.core.util.SystemDeviceClock
 import com.a32b.plant.domain.community.PostUpdate
 import com.a32b.plant.domain.community.PostUpdateObserver
 import com.a32b.plant.domain.error.AppError
@@ -88,7 +90,8 @@ class CommunityListSearchLoadingTest {
                 userRepository = object : UserRepository by unused() {
                     override val currentUser = this@CommunityListSearchLoadingTest.currentUser
                 }
-            )
+            ),
+            deviceClock = SystemDeviceClock()
         )
     }
 
@@ -644,6 +647,68 @@ class CommunityListSearchLoadingTest {
         composeRule.onNodeWithText(EMPTY_LIST_TEXT).assertExists()
     }
 
+    // ---------- 받아 둔 검색 결과 다시 쓰기 (#837) ----------
+
+    @Test
+    fun changingOnlyQueryFiltersReceivedResultsWithoutRequest() {
+        showSearchResults()
+
+        replaceQuery("바나나")
+        waitForText(BANANA)
+        composeRule.onNodeWithText(APPLE).assertDoesNotExist()
+        assertFalse("검색 로딩이 시작됨", viewModel.uiState.value.isSearchLoading)
+        assertSearchRequestsStay(1)
+    }
+
+    @Test
+    fun failedSearchIsRequestedAgainOnNextQueryChange() {
+        repository.searchFails = true
+        repository.searchGate.complete(Unit)
+        showScreen()
+        search("사과")
+        waitForText(NO_RESULT_TEXT)
+
+        repository.searchFails = false
+        repository.searchResults = listOf(post("s1", APPLE))
+        replaceQuery("사")
+        waitForText(APPLE)
+        assertEquals(2, repository.searchRequests.get())
+    }
+
+    @Test
+    fun pullToRefreshDuringSearchKeepsResultsAndRefreshingUntilNewResultsArrive() {
+        showSearchResults()
+        repository.searchGate = CompletableDeferred()
+        repository.searchResults = listOf(post("s3", NEW_POST))
+
+        composeRule.runOnIdle { viewModel.refresh() }
+        waitForPageRequests(2)
+        Thread.sleep(SETTLE_MS)
+        composeRule.onNodeWithText(APPLE).assertExists()
+        assertTrue("검색 결과가 오기 전에 새로고침이 끝남", viewModel.uiState.value.isRefreshing)
+
+        replaceQuery("새로")
+        repository.searchGate.complete(Unit)
+        waitForText(NEW_POST)
+        composeRule.waitUntil(WAIT_MS) { !viewModel.uiState.value.isRefreshing }
+        assertSearchRequestsStay(2)
+    }
+
+    @Test
+    fun failedPullToRefreshDuringSearchKeepsResultsAndRequestsAgainOnNextQueryChange() {
+        showSearchResults()
+        repository.searchFails = true
+
+        composeRule.runOnIdle { viewModel.refresh() }
+        composeRule.waitUntil(WAIT_MS) { repository.searchRequests.get() == 2 && !viewModel.uiState.value.isRefreshing }
+        composeRule.onNodeWithText(APPLE).assertExists()
+
+        repository.searchFails = false
+        replaceQuery("바나나")
+        composeRule.waitUntil(WAIT_MS) { repository.searchRequests.get() == 3 }
+        waitForText(BANANA)
+    }
+
     // ---------- 차단 목록을 받지 못한 뒤 화면 복귀 (#873) ----------
 
     /** 상세에서 다시 시도해 복구하고 돌아온 경우도 같은 경로다 */
@@ -813,6 +878,26 @@ class CommunityListSearchLoadingTest {
         composeRule.onNode(hasSetTextAction()).performTextInput(query)
     }
 
+    private fun replaceQuery(query: String) {
+        composeRule.onNode(hasSetTextAction()).performTextReplacement(query)
+    }
+
+    /** "사과"로 검색해 [APPLE]이 보이는 상태로 만든다. 받은 결과에는 [BANANA]도 있다 */
+    private fun showSearchResults() {
+        repository.searchResults = listOf(post("s1", APPLE), post("s2", BANANA))
+        repository.searchGate.complete(Unit)
+        showScreen()
+        search("사과")
+        waitForText(APPLE)
+    }
+
+    /** 디바운스(300ms)가 지나도 검색 요청이 늘지 않는지 본다 */
+    private fun assertSearchRequestsStay(count: Int) {
+        Thread.sleep(SETTLE_MS)
+        composeRule.waitForIdle()
+        assertEquals("검색을 다시 요청함", count, repository.searchRequests.get())
+    }
+
     private fun clearQuery() {
         composeRule.onNodeWithContentDescription("초기화").performClick()
     }
@@ -859,6 +944,11 @@ class CommunityListSearchLoadingTest {
         @Volatile
         var searchResults: List<Post> = emptyList()
 
+        val searchRequests = AtomicInteger(0)
+
+        @Volatile
+        var searchFails = false
+
         override suspend fun loadPostPage(
             cursor: Long?,
             pageSize: Int,
@@ -878,8 +968,9 @@ class CommunityListSearchLoadingTest {
         }
 
         override suspend fun getAllPosts(tagIds: List<String>, sharedOnly: Boolean): Result<List<Post>> {
+            searchRequests.incrementAndGet()
             searchGate.await()
-            return Result.Success(searchResults)
+            return if (searchFails) Result.Failure(AppError.Network()) else Result.Success(searchResults)
         }
     }
 
@@ -893,6 +984,8 @@ class CommunityListSearchLoadingTest {
         const val BLOCKED_POST = "차단한 사용자의 글"
         const val NEW_POST = "새로 쓴 글"
         const val FILTERED_RESULT = "사과 공유글"
+        const val APPLE = "사과 하나"
+        const val BANANA = "바나나 하나"
 
         fun title(page: Int, index: Int) = "글 $page-$index"
 

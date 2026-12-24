@@ -3,6 +3,7 @@ package com.a32b.plant.presentation.community.viewmodel
 import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.core.base.BaseViewModel
+import com.a32b.plant.core.util.DeviceClock
 import com.a32b.plant.domain.community.PostUpdateObserver
 import com.a32b.plant.domain.community.applyUpdate
 import com.a32b.plant.domain.model.Post
@@ -49,7 +50,7 @@ data class CommunityListUiState(
     val isLoadingMore: Boolean = false,
     val isRefreshing: Boolean = false,
     val hasLoadedOnce: Boolean = false,  // LoadableScreen(최초) ↔ InlineLoadingIndicator(필터 변경) 분기용
-    val searchResults: List<Post> = emptyList(),  // 검색 전체 로드 결과
+    val searchResults: List<Post> = emptyList(),  // 검색 전체 로드 결과. 검색어를 지워도 다음 검색에 다시 쓰도록 남긴다 (#837)
     val isSearchLoading: Boolean = false,           // 검색 로딩 중 (검색어 입력 순간부터 — 디바운스 포함, #827. 검색 중 필터 변경 순간부터, #834)
     val suppressLoadMore: Boolean = false,          // refresh 후 ScrollToTop 완료 전까지 loadMore 차단
     // 차단 목록을 한 번도 받지 못하고 실패함 (#873) — 차단한 사용자의 글을 가릴 수 없으므로 글 대신 실패 안내를 보여 준다
@@ -78,7 +79,8 @@ sealed class CommunityListEvent {
 class CommunityListViewModel @Inject constructor(
     private val repository: CommunityRepository,
     private val postUpdateObserver: PostUpdateObserver,
-    private val observeBlockedUsersUseCase: ObserveBlockedUsersUseCase
+    private val observeBlockedUsersUseCase: ObserveBlockedUsersUseCase,
+    private val deviceClock: DeviceClock
 ) : BaseViewModel() {
 
     private val _uiState = MutableStateFlow(CommunityListUiState())
@@ -101,6 +103,14 @@ class CommunityListViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
     private var searchJob: Job? = null
+
+    // 검색 조회에 쓰는 필터. 태그는 고른 순서와 관계없이 같은 글을 받으므로 Set으로 비교한다
+    private data class SearchCondition(val tagIds: Set<String>, val sharedOnly: Boolean)
+    private class SearchRequest(val condition: SearchCondition, val sentAtMs: Long)
+
+    // 검색어만 바뀌었을 때 응답을 다시 써도 되는 검색 요청 (#837) — 응답을 기다리는 중이거나 searchResults로 받아 둔 것.
+    // null이면 다시 쓸 수 없어 다음 검색어 변경 때 새로 받는다. 화면에 보이는 searchResults는 null이 되어도 그대로 둔다
+    private var reusableSearch: SearchRequest? = null
 
     // postId → 로컬 패치가 적용된 시각. TTL(LOCAL_PATCH_PROTECTION_WINDOW_MS) 내에는
     // silentRefresh()의 서버 응답이 이 패치를 덮어쓰지 않도록 보호하는 데 사용.
@@ -134,6 +144,8 @@ class CommunityListViewModel @Inject constructor(
         private const val BLOCKED_USERS_WAIT_MS = 2_000L
         // 검색 요청 디바운스 (검색어 입력·검색 중 필터 변경)
         private const val SEARCH_DEBOUNCE_MS = 300L
+        // 받아 둔 검색 결과를 다시 쓰는 시간 (#837) — 다른 사용자의 새 글이 이보다 늦게 반영되지 않게 한다. 목록 재동기화 주기와 같은 기준
+        private const val SEARCH_REUSE_WINDOW_MS = BACKGROUND_RESYNC_INTERVAL_MS
     }
 
     init {
@@ -191,6 +203,7 @@ class CommunityListViewModel @Inject constructor(
             postUpdateObserver.postDeleted.collect { postId ->
                 recentLocalPatches.remove(postId)
                 changeVersion++
+                dropReusableSearchIfInFlight()
                 _uiState.update { state ->
                     state.copy(
                         posts = state.posts.filterNot { it.postId == postId },
@@ -207,6 +220,7 @@ class CommunityListViewModel @Inject constructor(
             postUpdateObserver.postCreated.collect {
                 changeVersion++
                 lastCreatedChangeVersion = changeVersion
+                reusableSearch = null   // 받아 둔 검색 결과에도 새 글이 없다 (#837)
             }
         }
     }
@@ -220,14 +234,31 @@ class CommunityListViewModel @Inject constructor(
                 // 만료된 기록 정리 — map이 무한정 커지는 것 방지
                 recentLocalPatches.entries.removeAll { now - it.value >= LOCAL_PATCH_PROTECTION_WINDOW_MS }
                 changeVersion++
+                dropReusableSearchIfInFlight()
+
+                // 받아 둔 검색 결과의 태그 조건. 다시 쓸 수 없는 결과면 화면에 보이는 결과이므로 지금 필터와 같다
+                val searchTagIds = reusableSearch?.condition?.tagIds ?: _uiState.value.searchCondition().tagIds
+                val editedTag = update.tag
+                val matchesSearchTags = editedTag == null || searchTagIds.isEmpty() || editedTag.id in searchTagIds
+                // 태그를 고쳐 조건에 새로 맞게 된 글은 받아 둔 결과에 없으므로 다음 검색어 변경 때 다시 받는다 (#837)
+                if (editedTag != null && searchTagIds.isNotEmpty() && matchesSearchTags &&
+                    _uiState.value.searchResults.none { it.postId == update.postId }
+                ) {
+                    reusableSearch = null
+                }
 
                 _uiState.update { state ->
                     state.copy(
                         posts = state.posts.map { post ->
                             if (post.postId == update.postId) post.applyUpdate(update) else post
                         },
-                        searchResults = state.searchResults.map { post ->
-                            if (post.postId == update.postId) post.applyUpdate(update) else post
+                        // 태그를 고쳐 검색 조건에 맞지 않게 된 글은 뺀다 (#837)
+                        searchResults = state.searchResults.mapNotNull { post ->
+                            when {
+                                post.postId != update.postId -> post
+                                matchesSearchTags -> post.applyUpdate(update)
+                                else -> null
+                            }
                         }
                     )
                 }
@@ -346,7 +377,7 @@ class CommunityListViewModel @Inject constructor(
         }
     }
 
-    // Pull-to-refresh: 필터 유지, 첫 페이지부터 재수신
+    // Pull-to-refresh: 필터 유지, 첫 페이지부터 재수신. 검색 중이면 검색 결과도 다시 받고, 둘 다 끝날 때까지 새로고침 표시를 둔다 (#837)
     fun refresh() {
         // 확인과 isRefreshing = true를 update 한 번으로 하고, 코루틴을 띄우기 전에 바꾼다 — 그 사이에 loadMore()가 시작되지 않게 한다 (#660).
         // 아래에서 취소하는 loadMore가 isLoadingMore = true를 남길 수 있으므로 되돌린다.
@@ -360,6 +391,7 @@ class CommunityListViewModel @Inject constructor(
         loadJob?.cancel()
         loadMoreJob?.cancel()
         val changeVersionAtStart = changeVersion
+        val searchRefreshJob = refreshSearchResults()
         loadJob = viewModelScope.launch(Dispatchers.IO) {
             val state = _uiState.value
 
@@ -371,6 +403,9 @@ class CommunityListViewModel @Inject constructor(
                     sharedOnly = state.isSharedShown
                 )
             } ?: Result.Failure(AppError.Network())
+
+            // 검색 조회가 늦어져도 새로고침 표시가 계속 남지 않게 기다리는 시간을 제한한다 (검색 조회는 계속된다)
+            searchRefreshJob?.let { withTimeoutOrNull(10_000L) { it.join() } }
 
             pageResult.onSuccess { page ->
                 markSynced(changeVersionAtStart)
@@ -455,19 +490,21 @@ class CommunityListViewModel @Inject constructor(
     }
 
     // 검색어 변경: 비어있으면 페이지네이션 모드 복귀, 있으면 300ms 디바운스 후 전체 로드.
+    // 같은 필터로 받아 둔 결과가 있거나 그 응답을 기다리는 중이면 다시 요청하지 않는다 (#837) — filteredPosts가 새 검색어로 거른다
     // 태그 선택 창이 열려 있고 고르는 중인 태그가 바뀌었으면 함께 반영한다 (#838) — 검색은 아래에서 새 태그로 한 번만 요청한다
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
         if (takeSheetSelected()) loadInitial()
 
         if (query.isBlank()) {
+            // 검색 모드 해제 → 기존 페이지네이션 목록으로 복귀. 받아 둔 결과는 다음 검색에 다시 쓰도록 남긴다 (#837)
+            dropReusableSearchIfInFlight()
             searchJob?.cancel()
-            // 검색 모드 해제 → 기존 페이지네이션 목록으로 복귀
-            _uiState.update { it.copy(searchResults = emptyList(), isSearchLoading = false) }
+            _uiState.update { it.copy(isSearchLoading = false) }
             return
         }
 
-        startSearch()
+        if (!canReuseSearch()) startSearch()
     }
 
     // 필터를 바꾸면 검색 결과도 새 필터로 다시 받는다 (#834). 검색 결과는 검색을 시작할 때의 필터로 받아 두기 때문에,
@@ -476,12 +513,29 @@ class CommunityListViewModel @Inject constructor(
         if (_searchQuery.value.isNotBlank()) startSearch()
     }
 
+    private fun CommunityListUiState.searchCondition() =
+        SearchCondition(tagIds = selected.map { it.id }.toSet(), sharedOnly = isSharedShown)
+
+    // 받아 둔(또는 응답을 기다리는) 검색이 지금 필터와 같은 조건이고 유효 시간 안인지 (#837)
+    private fun canReuseSearch(): Boolean {
+        val search = reusableSearch ?: return false
+        return search.condition == _uiState.value.searchCondition() &&
+            deviceClock.elapsedMs() - search.sentAtMs < SEARCH_REUSE_WINDOW_MS
+    }
+
+    // 검색 응답을 기다리는 중이면 그 응답을 다시 쓰지 않게 한다 (#837). 응답은 오면 보여 주지만,
+    // 기다리는 사이의 변경이 빠졌을 수 있다. 이미 받아 둔 결과에는 변경을 직접 반영하므로 그대로 다시 쓴다
+    private fun dropReusableSearchIfInFlight() {
+        if (searchJob?.isActive == true) reusableSearch = null
+    }
+
     // 지금 필터(selected·isSharedShown)로 검색 전체 목록을 받는다.
     // 검색어 입력·필터 변경 모두 디바운스 뒤에 요청해, 디바운스 안에 연달아 바꾸면 마지막 것만 요청한다 (#834).
     // 코루틴을 취소해도 이미 보낸 Firestore 조회는 취소되지 않으므로(읽기 비용이 나감), 보내기 전에 거른다.
-    // 앞서 시작한 검색은 취소해, 늦게 도착한 이전 검색어·이전 필터의 결과가 들어오지 않게 한다
+    // 앞서 시작한 검색은 취소해, 늦게 도착한 이전 필터의 결과가 들어오지 않게 한다
     private fun startSearch() {
         searchJob?.cancel()
+        reusableSearch = null
 
         // 시작 즉시 이전 결과를 비우고 로딩으로 둔다 (#827). 로딩 표시에 덮개가 없어, 남겨 두면 새 결과가 올 때까지
         // 예전에 받은 글을 새 검색어로 거른 목록이 보였다가 바뀌고, 첫 검색이면 디바운스 동안 "결과 없음"이 보인다
@@ -489,18 +543,39 @@ class CommunityListViewModel @Inject constructor(
 
         searchJob = viewModelScope.launch {
             kotlinx.coroutines.delay(SEARCH_DEBOUNCE_MS) // 타이핑·필터 연타 중 불필요한 요청 방지
+            loadSearchResults()
+        }
+    }
 
-            val state = _uiState.value
-            repository.getAllPosts(
-                tagIds = state.selected.map { it.id },
-                sharedOnly = state.isSharedShown
-            ).onSuccess { posts ->
-                _uiState.update { it.copy(searchResults = posts, isSearchLoading = false) }
-            }.onFailure { e ->
-                Log.e("CommunityListVM", "검색 실패: ${e.message}", e)
-                _uiState.update { it.copy(isSearchLoading = false) }
-                _events.trySend(CommunityListEvent.ShowToast(e.message ?: "검색에 실패했어요."))
-            }
+    // 당겨서 새로고침: 검색 중이면 검색 결과도 다시 받는다 (#837). 이미 받는 중이면 그 요청을 기다린다.
+    // 새로고침 표시가 따로 보이므로 보이던 결과는 비우지 않는다 — 실패해도 그대로 남는다.
+    // 검색 중이 아니면 받아 둔 결과를 버려 다음 검색 때 새로 받게 한다
+    private fun refreshSearchResults(): Job? {
+        val inFlightJob = searchJob?.takeIf { it.isActive }
+        if (inFlightJob != null) return inFlightJob
+        reusableSearch = null
+        if (_searchQuery.value.isBlank()) return null
+        return viewModelScope.launch { loadSearchResults() }.also { searchJob = it }
+    }
+
+    private suspend fun loadSearchResults() {
+        val state = _uiState.value
+        // 방금 바꾼 좋아요·수정 등은 서버에 아직 저장되지 않아 응답에 빠질 수 있으므로 다시 쓰지 않는다 (#837)
+        val now = System.currentTimeMillis()
+        val hasRecentPatch = recentLocalPatches.values.any { now - it < LOCAL_PATCH_PROTECTION_WINDOW_MS }
+        reusableSearch =
+            if (hasRecentPatch) null else SearchRequest(state.searchCondition(), deviceClock.elapsedMs())
+
+        repository.getAllPosts(
+            tagIds = state.selected.map { it.id },
+            sharedOnly = state.isSharedShown
+        ).onSuccess { posts ->
+            _uiState.update { it.copy(searchResults = posts, isSearchLoading = false) }
+        }.onFailure { e ->
+            reusableSearch = null
+            Log.e("CommunityListVM", "검색 실패: ${e.message}", e)
+            _uiState.update { it.copy(isSearchLoading = false) }
+            _events.trySend(CommunityListEvent.ShowToast(e.message ?: "검색에 실패했어요."))
         }
     }
 

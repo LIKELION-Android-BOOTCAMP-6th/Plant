@@ -16,13 +16,13 @@ import com.a32b.plant.domain.usecase.community.ObserveBlockedUsersUseCase
 import com.a32b.plant.fake.FakeBlockRepository
 import com.a32b.plant.fake.FakeCommunityRepository
 import com.a32b.plant.fake.FakeCommunityRepository.AllPostsRequest
+import com.a32b.plant.fake.FakeDeviceClock
 import com.a32b.plant.fake.FakeUserRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -38,16 +38,20 @@ import org.junit.Test
 
 /**
  * 커뮤니티 검색의 상태 순서를 확인한다 (#827).
- * 로딩 표시에 덮개가 없으므로, 검색어를 바꾸는 순간부터 새 결과가 올 때까지 이전 결과가 상태에 남지 않아야 한다
+ * 로딩 표시에 덮개가 없으므로, 다시 조회할 때는 바꾸는 순간부터 새 결과가 올 때까지 이전 결과가 상태에 남지 않아야 한다
  * (남으면 화면에 이전 결과가 보이고, 첫 검색이면 디바운스 동안 "결과 없음"이 보인다).
  * 검색어가 있을 때 태그·공유글 필터를 바꾸면 새 필터로 다시 검색하는지도 확인한다 (#834).
+ * 필터가 그대로면 검색어를 바꿔도 받아 둔 결과를 다시 쓰고 요청하지 않는지도 확인한다 (#837).
  *
  * 첫 페이지 조회(Dispatchers.IO, 필터 변경 시의 재조회 포함)는 검색 상태(searchResults·isSearchLoading)를 건드리지 않으므로 응답하지 않게 막아 둔다.
  * 응답하면 성공 처리에서 android.util.Log를 불러 JVM 테스트가 실패한다.
- * 같은 이유(Log.e)로 검색 실패 경로는 여기서 확인하지 않는다 — 실패 시 처리(isSearchLoading = false + 안내)는 이번에 바꾸지 않았다.
+ * 같은 이유(Log.e)로 검색 실패 경로는 여기서 확인하지 않는다 — 계측 테스트 CommunityListSearchLoadingTest에서 확인한다 (#837).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommunityListViewModelSearchTest {
+
+    private val clock = FakeDeviceClock()
+    private val postChanges = FakePostChanges()
 
     @Test
     fun `검색어를 입력하면 디바운스 전부터 로딩이고 결과가 오면 로딩을 해제한다`() = runSearchTest { repository, viewModel ->
@@ -65,12 +69,9 @@ class CommunityListViewModelSearchTest {
     }
 
     @Test
-    fun `다시 검색하면 새 결과가 올 때까지 이전 결과가 상태에 남지 않는다`() = runSearchTest { repository, viewModel ->
-        repository.allPostsResult = Result.Success(listOf(post("p1", "사과")))
-        viewModel.onSearchQueryChanged("사과")
-        advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
-        runCurrent()
-        assertEquals(listOf("p1"), viewModel.uiState.value.searchResults.map { it.postId })
+    fun `유효 시간이 지나 다시 검색하면 새 결과가 올 때까지 이전 결과가 상태에 남지 않는다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과")))
+        clock.advance(REUSE_WINDOW_MS)
 
         val gate = CompletableDeferred<Unit>()
         repository.allPostsGate = gate
@@ -80,8 +81,7 @@ class CommunityListViewModelSearchTest {
         states.clear()   // 처음 받은 값(재검색 전 상태)은 보지 않는다
 
         viewModel.onSearchQueryChanged("사과즙")
-        advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
-        runCurrent()
+        waitSearchDebounce()
         // 디바운스가 지나 서버 응답을 기다리는 중
         assertTrue(viewModel.uiState.value.isSearchLoading)
 
@@ -98,36 +98,6 @@ class CommunityListViewModelSearchTest {
     }
 
     @Test
-    fun `느린 응답을 기다리는 중 검색어를 다시 바꾸면 먼저 보낸 요청의 결과는 반영되지 않는다`() = runSearchTest { repository, viewModel ->
-        // 첫 검색: 서버 응답이 오지 않은 채로 둔다 (게이트 대기)
-        val slowGate = CompletableDeferred<Unit>()
-        repository.allPostsGate = slowGate
-        repository.allPostsResult = Result.Success(listOf(post("old", "사과")))
-        viewModel.onSearchQueryChanged("사")
-        advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
-        runCurrent()
-        assertTrue(viewModel.uiState.value.isSearchLoading)
-
-        // 응답 전에 검색어를 바꾼다 — 이번 요청은 바로 응답한다
-        repository.allPostsGate = null
-        repository.allPostsResult = Result.Success(listOf(post("new", "사과즙")))
-        val states = mutableListOf<CommunityListUiState>()
-        val statesJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect { states += it } }
-        viewModel.onSearchQueryChanged("사과")
-        advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
-        runCurrent()
-
-        // 그 뒤에 첫 요청의 응답이 늦게 도착한다
-        slowGate.complete(Unit)
-        runCurrent()
-        statesJob.cancel()
-
-        assertTrue(states.none { state -> state.searchResults.any { it.postId == "old" } })
-        assertEquals(listOf("new"), viewModel.uiState.value.searchResults.map { it.postId })
-        assertFalse(viewModel.uiState.value.isSearchLoading)
-    }
-
-    @Test
     fun `디바운스 중에 검색어를 지우면 로딩을 해제하고 요청하지 않는다`() = runSearchTest { repository, viewModel ->
         // 요청하면 실패하도록 결과를 넣지 않는다 (FakeCommunityRepository: 넣지 않은 조회는 호출 시 실패)
         repository.allPostsResult = null
@@ -139,6 +109,225 @@ class CommunityListViewModelSearchTest {
 
         assertFalse(viewModel.uiState.value.isSearchLoading)
         assertTrue(viewModel.uiState.value.searchResults.isEmpty())
+    }
+
+    // ---------- 받아 둔 결과 다시 쓰기 (#837) ----------
+
+    @Test
+    fun `같은 필터에서 검색어만 바꾸면 요청과 로딩 없이 받아 둔 결과를 새 검색어로 거른다`() = runSearchTest { repository, viewModel ->
+        val filteredJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.filteredPosts.collect {} }
+        searchAndWait(repository, viewModel, listOf(post("apple", "사과"), post("banana", "바나나")))
+        assertEquals(listOf("apple"), viewModel.filteredPosts.value.map { it.postId })
+
+        clock.advance(REUSE_WINDOW_MS - 1)
+        viewModel.onSearchQueryChanged("바나나")
+
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+        assertEquals(listOf("banana"), viewModel.filteredPosts.value.map { it.postId })
+        waitSearchDebounce()
+        assertEquals(1, repository.allPostsRequests.size)
+        filteredJob.cancel()
+    }
+
+    @Test
+    fun `디바운스 중에 검색어를 이어서 바꾸면 마지막 입력에서 디바운스가 지난 뒤 한 번만 요청한다`() = runSearchTest { repository, viewModel ->
+        repository.allPostsResult = Result.Success(listOf(post("p1", "사과")))
+        viewModel.onSearchQueryChanged("사")
+        advanceTimeBy(SEARCH_DEBOUNCE_MS - 1)
+        viewModel.onSearchQueryChanged("사과")
+        advanceTimeBy(SEARCH_DEBOUNCE_MS - 1)
+        runCurrent()
+        assertTrue(repository.allPostsRequests.isEmpty())
+
+        waitSearchDebounce()
+        assertEquals(1, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `응답을 기다리는 중 검색어만 바꾸면 다시 요청하지 않고 그 응답을 새 검색어로 거른다`() = runSearchTest { repository, viewModel ->
+        val filteredJob = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.filteredPosts.collect {} }
+        val gate = sendSearchAndHold(repository, viewModel, listOf(post("apple", "사과"), post("banana", "바나나")))
+
+        viewModel.onSearchQueryChanged("바나나")
+        waitSearchDebounce()
+        assertTrue(viewModel.uiState.value.isSearchLoading)
+        assertEquals(1, repository.allPostsRequests.size)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+        assertEquals(listOf("banana"), viewModel.filteredPosts.value.map { it.postId })
+        assertEquals(1, repository.allPostsRequests.size)
+        filteredJob.cancel()
+    }
+
+    @Test
+    fun `검색어를 지웠다가 같은 필터로 다시 검색하면 받아 둔 결과를 쓴다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과")))
+
+        viewModel.onSearchQueryChanged("")
+        viewModel.onSearchQueryChanged("과")
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+        waitSearchDebounce()
+
+        assertEquals(listOf("p1"), viewModel.uiState.value.searchResults.map { it.postId })
+        assertEquals(1, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `응답을 기다리는 중 검색어를 지우면 로딩을 해제하고 다음 검색 때 다시 요청한다`() = runSearchTest { repository, viewModel ->
+        sendSearchAndHold(repository, viewModel, listOf(post("p1", "사과")))
+        viewModel.onSearchQueryChanged("")
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+
+        repository.allPostsGate = null
+        viewModel.onSearchQueryChanged("사과")
+        assertTrue(viewModel.uiState.value.isSearchLoading)
+        waitSearchDebounce()
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+        assertEquals(2, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `검색어를 지운 사이 필터를 바꾸면 다음 검색 때 새 필터로 다시 요청한다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과")))
+        viewModel.onSearchQueryChanged("")
+        viewModel.onSharedShownChange()
+
+        viewModel.onSearchQueryChanged("사과")
+        assertTrue(viewModel.uiState.value.searchResults.isEmpty())
+        waitSearchDebounce()
+        assertEquals(AllPostsRequest(emptyList(), sharedOnly = true), repository.allPostsRequests.last())
+        assertEquals(2, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `새 글을 등록하면 보이던 결과는 두고 다음 검색어 변경 때 다시 요청한다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과")))
+        postChanges.postCreated.emit("new")
+        assertEquals(listOf("p1"), viewModel.uiState.value.searchResults.map { it.postId })
+
+        viewModel.onSearchQueryChanged("사")
+        waitSearchDebounce()
+        assertEquals(2, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `받아 둔 결과의 글을 고치거나 지우면 결과에 반영하고 다시 요청하지 않는다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과"), post("p2", "사과")))
+        postChanges.event.emit(PostUpdate(postId = "p1", title = "바나나"))
+        postChanges.postDeleted.emit("p2")
+
+        viewModel.onSearchQueryChanged("바나나")
+        waitSearchDebounce()
+        assertEquals(listOf("p1" to "바나나"), viewModel.uiState.value.searchResults.map { it.postId to it.title })
+        assertEquals(1, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `응답을 기다리는 중 글이 바뀌면 그 응답은 보여 주되 다음 검색어 변경 때 다시 요청한다`() {
+        val changes: List<suspend () -> Unit> = listOf(
+            { postChanges.event.emit(PostUpdate(postId = "p1", title = "바나나")) },
+            { postChanges.postDeleted.emit("p1") },
+            { postChanges.postCreated.emit("new") }
+        )
+        changes.forEach { change ->
+            runSearchTest { repository, viewModel ->
+                val gate = sendSearchAndHold(repository, viewModel, listOf(post("p1", "사과")))
+                change()
+                gate.complete(Unit)
+                runCurrent()
+                assertEquals(listOf("p1"), viewModel.uiState.value.searchResults.map { it.postId })
+
+                viewModel.onSearchQueryChanged("사")
+                waitSearchDebounce()
+                assertEquals(2, repository.allPostsRequests.size)
+            }
+        }
+    }
+
+    @Test
+    fun `글을 바꾼 직후에 받은 결과는 다음 검색어 변경 때 다시 요청한다`() = runSearchTest { repository, viewModel ->
+        postChanges.event.emit(PostUpdate(postId = "p1", isLiked = true, likeCount = 1))
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과")))
+
+        viewModel.onSearchQueryChanged("사")
+        waitSearchDebounce()
+        assertEquals(2, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `글의 태그가 검색한 태그와 맞지 않게 바뀌면 결과에서 빼고, 맞으면 남긴다`() = runSearchTest { repository, viewModel ->
+        viewModel.selectTags(listOf(tag("a"), tag("b")))
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과"), post("p2", "사과")))
+
+        postChanges.event.emit(PostUpdate(postId = "p1", tag = tag("b")))
+        postChanges.event.emit(PostUpdate(postId = "p2", tag = tag("c")))
+        assertEquals(listOf("p1" to "b"), viewModel.uiState.value.searchResults.map { it.postId to it.tag.id })
+
+        viewModel.onSearchQueryChanged("사")
+        waitSearchDebounce()
+        assertEquals(1, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `태그 필터 없이 검색했으면 글의 태그가 바뀌어도 결과에 남긴다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과")))
+        postChanges.event.emit(PostUpdate(postId = "p1", tag = tag("c")))
+        assertEquals(listOf("p1" to "c"), viewModel.uiState.value.searchResults.map { it.postId to it.tag.id })
+    }
+
+    @Test
+    fun `결과에 없던 글의 태그가 검색한 태그로 바뀌면 다음 검색어 변경 때 다시 요청한다`() = runSearchTest { repository, viewModel ->
+        viewModel.selectTags(listOf(tag("a")))
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과")))
+        postChanges.event.emit(PostUpdate(postId = "other", tag = tag("a")))
+
+        viewModel.onSearchQueryChanged("사")
+        waitSearchDebounce()
+        assertEquals(2, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `검색 중에 당겨서 새로고침하면 보이던 결과를 둔 채 바로 다시 요청해 새 결과로 바꾼다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("old", "사과")))
+        val gate = CompletableDeferred<Unit>()
+        repository.allPostsGate = gate
+        repository.allPostsResult = Result.Success(listOf(post("new", "사과")))
+
+        viewModel.refresh()
+        assertEquals(2, repository.allPostsRequests.size)
+        assertEquals(listOf("old"), viewModel.uiState.value.searchResults.map { it.postId })
+        assertFalse(viewModel.uiState.value.isSearchLoading)
+
+        // 새 결과를 기다리는 중 검색어를 바꿔도 그 응답을 쓴다
+        viewModel.onSearchQueryChanged("사")
+        gate.complete(Unit)
+        waitSearchDebounce()
+        assertEquals(listOf("new"), viewModel.uiState.value.searchResults.map { it.postId })
+        assertEquals(2, repository.allPostsRequests.size)
+    }
+
+    @Test
+    fun `검색 응답을 기다리는 중 당겨서 새로고침하면 다시 요청하지 않는다`() = runSearchTest { repository, viewModel ->
+        val gate = sendSearchAndHold(repository, viewModel, listOf(post("p1", "사과")))
+        viewModel.refresh()
+        gate.complete(Unit)
+        waitSearchDebounce()
+        assertEquals(1, repository.allPostsRequests.size)
+        assertEquals(listOf("p1"), viewModel.uiState.value.searchResults.map { it.postId })
+    }
+
+    @Test
+    fun `검색어를 지운 뒤 당겨서 새로고침하면 다음 검색 때 다시 요청한다`() = runSearchTest { repository, viewModel ->
+        searchAndWait(repository, viewModel, listOf(post("p1", "사과")))
+        viewModel.onSearchQueryChanged("")
+        viewModel.refresh()
+        assertEquals(1, repository.allPostsRequests.size)
+
+        viewModel.onSearchQueryChanged("사과")
+        waitSearchDebounce()
+        assertEquals(2, repository.allPostsRequests.size)
     }
 
     // ---------- 검색 중 필터 변경 (#834) ----------
@@ -347,6 +536,22 @@ class CommunityListViewModelSearchTest {
         assertEquals(results.map { it.postId }, viewModel.uiState.value.searchResults.map { it.postId })
     }
 
+    // "사과" 검색 요청을 보내고 응답을 붙잡아 둔다. 돌려준 게이트를 완료하면 [results]가 온다
+    private fun TestScope.sendSearchAndHold(
+        repository: FakeCommunityRepository,
+        viewModel: CommunityListViewModel,
+        results: List<Post>
+    ): CompletableDeferred<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        repository.allPostsGate = gate
+        repository.allPostsResult = Result.Success(results)
+        viewModel.onSearchQueryChanged("사과")
+        waitSearchDebounce()
+        assertEquals(1, repository.allPostsRequests.size)
+        assertTrue(viewModel.uiState.value.isSearchLoading)
+        return gate
+    }
+
     // 검색 디바운스가 지나 요청이 나가고, 막지 않은 응답까지 반영되게 한다
     private fun TestScope.waitSearchDebounce() {
         advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
@@ -377,8 +582,9 @@ class CommunityListViewModelSearchTest {
             val userRepository = FakeUserRepository(User.create().copy(uid = "uid-1"))
             val created = CommunityListViewModel(
                 repository = repository,
-                postUpdateObserver = NoPostUpdates,
-                observeBlockedUsersUseCase = ObserveBlockedUsersUseCase(blockRepository, userRepository)
+                postUpdateObserver = postChanges,
+                observeBlockedUsersUseCase = ObserveBlockedUsersUseCase(blockRepository, userRepository),
+                deviceClock = clock
             )
             viewModel = created
             block(repository, created)
@@ -390,10 +596,11 @@ class CommunityListViewModelSearchTest {
         }
     }
 
-    private object NoPostUpdates : PostUpdateObserver {
-        override val event: Flow<PostUpdate> = emptyFlow()
-        override val postCreated: Flow<String> = emptyFlow()
-        override val postDeleted: Flow<String> = emptyFlow()
+    // 다른 화면에서 글을 바꾼 신호를 보낸다
+    private class FakePostChanges : PostUpdateObserver {
+        override val event = MutableSharedFlow<PostUpdate>()
+        override val postCreated = MutableSharedFlow<String>()
+        override val postDeleted = MutableSharedFlow<String>()
     }
 
     private fun post(id: String, title: String) = Post(
@@ -420,5 +627,7 @@ class CommunityListViewModelSearchTest {
     private companion object {
         // CommunityListViewModel.SEARCH_DEBOUNCE_MS (검색어 입력·필터 변경 공통)
         const val SEARCH_DEBOUNCE_MS = 300L
+        // CommunityListViewModel.SEARCH_REUSE_WINDOW_MS (받아 둔 결과를 다시 쓰는 시간)
+        const val REUSE_WINDOW_MS = 60_000L
     }
 }
