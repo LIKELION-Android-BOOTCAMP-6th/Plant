@@ -60,6 +60,7 @@ API 키 앱 제한에는 **Firebase 프로젝트 설정에 등록된 SHA-1을 �
    - 경로는 `/`로 쓴다. 이 파일에서 `\`는 특수문자라 `C:\...`로 쓰면 경로가 틀어진다. 대개 "파일 없음" 경고가 나지만, 경로에 `\u`로 시작하는 폴더(`\upload`, `\users` 등 소문자)가 있으면 `Malformed \uxxxx encoding` 오류가 나고, `local.properties`는 빌드할 때마다 읽으므로 디버그 빌드까지 멈춘다
    - 별칭은 `keytool -list -keystore <키 파일>`의 `PrivateKeyEntry` 줄 맨 앞 값이다
 2. `./gradlew :app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk` (이름에 `-unsigned`가 붙으면 서명이 빠진 것. Gradle 출력의 `릴리스 서명 설정이 불완전해 release 서명을 생략합니다. 확인할 항목: …` 경고에 빠진 값이나 `RELEASE_STORE_FILE(파일 없음)`이 나온다. 네 값이 하나도 읽히지 않으면(키 이름 오타 등) 경고 없이 `-unsigned`만 붙는다)
+   - 스토어에 올리지 않을 빌드의 매핑 파일을 운영 Crashlytics에 올리지 않으려면 [PLAY_CONSOLE.md](PLAY_CONSOLE.md#r8과-매핑-파일-631)의 "R8과 매핑 파일" 참고
 3. 기기에서 앱을 지운 뒤 `adb install app/build/outputs/apk/release/app-release.apk`
 
 - 이 설치본은 Play Integrity를 통과하지 못했다. Play에서 설치한 앱이 아니기 때문이거나, App Check에 업로드 키의 SHA-256이 없어(11-25 당시 등록값은 기록이 없고, 2026-11-30 확인 때도 없었다) 업로드 키로 서명한 이 설치본과 맞지 않기 때문으로 보인다 (어느 쪽인지 미확인). 2026-11-25 확인 때 Logcat에 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다. 그때는 App Check 강제가 꺼져 있어 동작에는 영향이 없었지만, 운영 강제가 켜진 지금(함수 2026-12-14, Firestore 2026-12-18)은 **이 설치본의 서버 요청이 거부될 것**으로 보인다 (확인하지 않음, [APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 그래서 이런 설치본으로 키 제한을 다시 확인할 때는 실패 원인이 키 제한인지 App Check인지 Logcat으로 나눠 본다
