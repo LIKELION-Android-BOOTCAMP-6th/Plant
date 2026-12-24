@@ -18,7 +18,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 // 출석 함수 응답 대기 시간. 기본값(70초)이면 요청 중 연결이 끊겼을 때 출석 다이얼로그가
-// 처리 중 상태로 잠겨 오래 닫을 수 없다. 콜드 스타트(운영 미측정)에도 여유가 있으면서 기본값(70초)보다 충분히 짧게 둔다.
+// 처리 중 상태로 잠겨 오래 닫을 수 없다. 콜드 스타트(운영 서버 로그 2.0~2.8초, #1027)에도 여유가 있으면서 기본값(70초)보다 충분히 짧게 둔다.
 // 시간 초과는 AppError.Network로 바뀌고, 서버에서 처리됐다면 출석판은 유저 문서 구독으로 갱신된다
 private const val ATTENDANCE_TIMEOUT_SECONDS = 20L
 
@@ -164,10 +164,18 @@ class UserRemoteDataSourceImpl @Inject constructor(
     private fun nicknameRef(nickname: String) =
         db.collection("nicknames").document(NicknameRule.toDuplicateKey(nickname))
 
+    // 사용자는 서버가 로그인 토큰으로 확인한다 (uid를 보내지 않음)
+    private fun attendanceCallable() = functions.getHttpsCallable("checkAttendance")
+        .withTimeout(ATTENDANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+
+    // 출석과 같은 함수를 불러야 그 함수의 서버가 켜진다
+    // warmUp을 모르는 예전 함수는 이 요청도 출석으로 처리한다 → 함수를 앱보다 먼저 배포할 것
+    override suspend fun warmUpAttendance() {
+        attendanceCallable().call(mapOf("warmUp" to true)).await()
+    }
+
     override suspend fun checkAttendance(): AttendanceResultDto {
-        // 사용자는 서버가 로그인 토큰으로 확인한다 (uid를 보내지 않음)
-        val result = functions.getHttpsCallable("checkAttendance")
-            .withTimeout(ATTENDANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        val result = attendanceCallable()
             .call()
             .await()
         val data = result.getData() as? Map<*, *>

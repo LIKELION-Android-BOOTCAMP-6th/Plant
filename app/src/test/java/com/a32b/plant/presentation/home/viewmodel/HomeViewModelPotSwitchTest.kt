@@ -106,7 +106,8 @@ class HomeViewModelPotSwitchTest {
                 override fun observeIsOnline() = flowOf(true)
             },
             serverDateTracker = ServerDateTracker(FakeDeviceClock()),
-            appCheckTokenPrefetcher = {}
+            appCheckTokenPrefetcher = {},
+            deviceClock = FakeDeviceClock()
         )
         val events = mutableListOf<HomeEvent>()
         backgroundScope.launch(dispatcher) { viewModel.events.collect { events += it } }

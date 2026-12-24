@@ -84,6 +84,7 @@ const {
 // 바꾸면 앱 FirebaseModule.provideFunction의 getInstance("...") 지역도 같이 바꿀 것
 // (다르면 앱이 함수를 찾지 못해 NOT_FOUND).
 // minInstances는 지정하지 않는다(기본 0) → 요청이 없을 때 과금 없음, 콜드 스타트는 감수.
+// 출석만 앱이 출석 창을 열 때 준비 요청을 보내 미리 깨운다 (#1027, checkAttendance의 warmUp)
 setGlobalOptions({
   region: "asia-northeast3",
   maxInstances: 10,
@@ -429,6 +430,9 @@ exports.openBonusBoxes = onCall(CALLABLE_OPTIONS, async (request) => {
 // - 모든 결과에 판정에 쓴 서버 시각(serverTimeMs)을 함께 보낸다 (#882)
 //   → 앱은 응답을 받은 뒤부터 이 시각을 기준으로 오늘을 계산해 출석판을 표시한다 (기기 날짜가 틀려도 버튼이 다시 켜지지 않음)
 //   날짜만 보내면 자정 무렵의 응답에서 앱이 자정이 지났는지 알 수 없어 하루가 어긋날 수 있다
+// - 준비 요청(data.warmUp === true)은 출석을 처리하지 않는다 (#1027)
+//   앱이 출석 창을 열 때 보내, "출석하기"를 누르기 전에 함수 서버와 DB 연결을 준비해 둔다
+//   ⚠️ 이 처리가 없는 예전 버전으로 되돌리면, 앱에서 출석 창을 열기만 해도 출석된다
 // - 한 달 출석 상한(MONTHLY_ATTENDANCE_LIMIT), 결과 값(ATTENDANCE_STATUS),
 //   날짜 키 계산(toKstDateKey), 출석 판정(decideAttendance)은 calculations.js에 있다
 
@@ -504,9 +508,29 @@ async function checkAttendance(uid, nowMs) {
   });
 }
 
+/**
+ * 출석 준비 요청을 처리한다. 유저 문서를 한 번 읽어 DB에 연결해 두기만 하고, 아무것도 쓰지 않는다.
+ * 유저 문서가 없어도 오류로 보지 않는다 (출석 요청에서 판정한다).
+ * @param {string} uid
+ * @return {Promise<{warmedUp: boolean}>}
+ */
+async function warmUpAttendance(uid) {
+  await db.collection("users").doc(uid).get();
+  return {warmedUp: true};
+}
+
 exports.checkAttendance = onCall(CALLABLE_OPTIONS, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+  }
+  const {warmUp} = request.data || {};
+  if (warmUp === true) {
+    try {
+      return await warmUpAttendance(request.auth.uid);
+    } catch (error) {
+      logger.warn("출석 준비 실패", error, {uid: request.auth.uid});
+      throw new HttpsError("internal", "출석 준비 실패");
+    }
   }
 
   try {

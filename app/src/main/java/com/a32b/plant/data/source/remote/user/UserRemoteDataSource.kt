@@ -21,6 +21,8 @@ interface UserRemoteDataSource {
     suspend fun updateProfile(uid: String, nickname: String, profileImg: String): UpdateProfileResult
     /** 출석 체크 함수 호출. 판정·저장·보상 지급은 서버가 서버 시각 기준으로 한다 (#531) */
     suspend fun checkAttendance(): AttendanceResultDto
+    /** 출석 함수를 미리 깨우는 준비 요청. 출석은 처리되지 않는다 (#1027) */
+    suspend fun warmUpAttendance()
     suspend fun updateSessionToken(uid: String, token: String?)
     /** 대표 화분 저장 쓰기를 시작하고, 서버 반영을 나타내는 Task를 돌려준다. (오프라인이면 Task가 끝나지 않음, #627) */
     fun updateLastSelectedPot(uid: String, potId: String): Task<Void>

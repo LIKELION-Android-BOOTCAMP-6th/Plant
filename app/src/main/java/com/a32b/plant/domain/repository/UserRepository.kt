@@ -76,6 +76,11 @@ interface UserRepository {
      */
     suspend fun checkAttendance(): Result<AttendanceDecision>
     /**
+     * [checkAttendance]가 빨리 끝나도록 서버 함수를 미리 깨운다 (#1027). 출석 기록과 보상은 바뀌지 않는다.
+     * 실패해도 출석은 그대로 할 수 있으므로 화면에 알리지 않는다.
+     */
+    suspend fun warmUpAttendance(): Result<Unit>
+    /**
      * 세션 토큰을 저장한다. 제한 시간 안에 서버 응답이 없어도 쓰기는 큐에 남아 나중에 반영되므로 성공으로 반환한다.
      * 뒤늦게 반영되면 다른 기기를 로그아웃시킬 수 있으므로, 사용자가 직접 로그인한 경우가 아닌 자동 진입에서는
      * 서버 응답을 확인한 뒤에 호출할 것.

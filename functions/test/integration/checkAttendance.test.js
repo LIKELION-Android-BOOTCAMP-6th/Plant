@@ -126,6 +126,80 @@ describe("checkAttendance", () => {
     );
   });
 
+  it("준비 요청은 출석·재료·골드를 바꾸지 않고, 이어서 부른 출석은 그대로 처리된다 (#1027)", async () => {
+    // 7회차(골드)와 2회차(재료) 직전: 출석으로 처리됐다면 값이 바뀐다
+    for (const count of [6, 1]) {
+      const uid = uniqueId("user");
+      const userRef = db.collection("users").doc(uid);
+      const user = {
+        gold: 0, item: {heart: 0}, dailyCheckThisMonth: checkedThisMonth(count),
+      };
+      await userRef.set(user);
+
+      const warmUp = await callFunction(
+          "checkAttendance", {warmUp: true}, {uid},
+      );
+
+      assert.deepStrictEqual(warmUp, {warmedUp: true});
+      assert.deepStrictEqual((await userRef.get()).data(), user);
+
+      const result = await callFunction("checkAttendance", {}, {uid});
+
+      assert.strictEqual(result.status, "SUCCESS");
+      assert.strictEqual(result.newCount, count + 1);
+    }
+  });
+
+  it("준비 요청과 출석을 동시에 불러도 출석은 한 번만 처리된다 (#1027)", async () => {
+    const uid = uniqueId("user");
+    const userRef = db.collection("users").doc(uid);
+    await userRef.set({gold: 0, dailyCheckThisMonth: checkedThisMonth(6)});
+
+    const [warmUp, result] = await Promise.all([
+      callFunction("checkAttendance", {warmUp: true}, {uid}),
+      callFunction("checkAttendance", {}, {uid}),
+    ]);
+
+    assert.deepStrictEqual(warmUp, {warmedUp: true});
+    assert.strictEqual(result.status, "SUCCESS");
+    const user = (await userRef.get()).data();
+    assert.strictEqual(user.gold, 100);
+    assert.strictEqual(user.dailyCheckThisMonth.count, 7);
+  });
+
+  it("준비 요청도 로그인하지 않으면 unauthenticated (#1027)", async () => {
+    await assert.rejects(
+        callFunction("checkAttendance", {warmUp: true}),
+        (error) => error instanceof CallableError &&
+          error.code === "unauthenticated",
+    );
+  });
+
+  it("유저 문서가 없는 준비 요청은 오류가 아니고 문서를 만들지 않는다 (#1027)", async () => {
+    const uid = uniqueId("user");
+
+    const warmUp = await callFunction("checkAttendance", {warmUp: true}, {uid});
+
+    assert.deepStrictEqual(warmUp, {warmedUp: true});
+    const user = await db.collection("users").doc(uid).get();
+    assert.strictEqual(user.exists, false);
+  });
+
+  it("warmUp이 true가 아니거나 data가 없으면 출석으로 처리한다 (#1027)", async () => {
+    for (const data of [{warmUp: false}, {warmUp: "true"}, null]) {
+      const uid = uniqueId("user");
+      const userRef = db.collection("users").doc(uid);
+      await userRef.set({nickname: "출석"});
+
+      const result = await callFunction("checkAttendance", data, {uid});
+
+      assert.strictEqual(result.status, "SUCCESS", JSON.stringify(data));
+      assert.strictEqual(
+          (await userRef.get()).get("dailyCheckThisMonth.count"), 1,
+      );
+    }
+  });
+
   it("같은 날 두 번 호출하면 두 번째는 ALREADY_CHECKED이고 보상은 1번만", async () => {
     const uid = uniqueId("user");
     const userRef = db.collection("users").doc(uid);

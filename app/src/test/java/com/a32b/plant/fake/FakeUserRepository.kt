@@ -108,6 +108,15 @@ class FakeUserRepository(
     }
     override suspend fun checkAttendance(): Result<AttendanceDecision> = checkAttendanceResult()
 
+    /** warmUpAttendance 호출 횟수 */
+    var warmUpAttendanceCount = 0
+    var warmUpAttendanceResult: suspend () -> Result<Unit> = { Result.Success(Unit) }
+
+    override suspend fun warmUpAttendance(): Result<Unit> {
+        warmUpAttendanceCount++
+        return warmUpAttendanceResult()
+    }
+
     /** updateSessionToken 호출 기록 (uid to token) */
     val sessionTokenUpdates = mutableListOf<Pair<String, String?>>()
 
