@@ -25,7 +25,7 @@ class PostUpdateEvent @Inject constructor() : PostUpdateNotifier, PostUpdateObse
     override fun notifyPostUpdated(update: PostUpdate) {
         val emitted = _event.tryEmit(update)
         if (!emitted) {
-            Log.e("PostUpdateEvent", "게시글 변경 이벤트 전송 실패: $update")
+            Log.e("PostUpdateEvent", "게시글 변경 이벤트 전송 실패: ${update.postId}")
         }
     }
 
