@@ -56,9 +56,10 @@
 |------|------|
 | 레벨별 누적 학습 시간 (3절 표) | `domain/model/LevelUpCondition.kt` `PotLevelConditions` |
 | 공부 보상 (3절 표) | `functions/calculations.js` `STUDY_REWARD_TIERS` |
-| 재료 상한 9,999개 | `functions/calculations.js` `ITEM_COUNT_LIMIT` |
+| 재료 상한 9,999개 (3절·5절) | `functions/calculations.js` `ITEM_COUNT_LIMIT` |
 | 오프라인 기록 저장 기한 7일 (공부를 시작한 때부터) | `domain/model/StudyLog.kt` `MAX_OFFLINE_SYNC_DAYS`, `firestore.rules` `maxOfflineSyncDays` |
 | 출석 28칸, 박스 한 번에 100개, 무료 골드 100 | `functions/calculations.js` `MONTHLY_ATTENDANCE_LIMIT`, `functions/index.js` `BONUS_BOX_MAX_OPEN_COUNT`, `functions/shop.js` `DAILY_GOLD_AMOUNT` |
+| 보너스 박스 보상별 확률 (5절 표) | `functions/index.js` `BONUS_BOX_DROP_TABLE` (`docs/PRD.md`에서 "보너스박스"로 검색해 요약·확률표·Gold 수급 표의 확률도 함께 고친다) |
 | 화분 이름 15글자, 목표 10개, 최대 24시간, 알림 30분 | `PotNameRule.kt`, `StudyingConstants.kt`, `StudyLog.kt` |
 | 재료 얻는 방법 | 홈 "?" 말풍선(`MaterialGuideBalloon.kt`)과 어긋나지 않게 |
 

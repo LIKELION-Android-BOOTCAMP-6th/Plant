@@ -287,6 +287,8 @@ exports.retryPendingStudyRewards = onSchedule(
 // 확률 표 (원본은 서버. 앱 ItemType에는 표시용 이름·가격만 있다)
 // type: 앱 ItemType 이름(응답으로 보냄), weight: 1000분율(합 1000), field: users.item 필드 키
 // gold: users.gold에 더할 값
+// 확률이나 보상을 바꾸면 docs/PRD.md의 보너스박스 확률과 앱 이용 가이드(hosting/public/guide.html 5절)의
+// 확률표도 같이 바꿀 것. 가이드는 따로 배포한다 (docs/LEGAL_HOSTING.md, #1026)
 const BONUS_BOX_DROP_TABLE = [
   {type: "HEART", weight: 600, field: "heart"},
   {type: "SUN", weight: 130, field: "sun"},
