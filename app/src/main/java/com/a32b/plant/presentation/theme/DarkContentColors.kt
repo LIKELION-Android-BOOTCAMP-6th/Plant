@@ -6,7 +6,6 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 
 // 같은 역할 색이라도 라이트와 다크에서 글자·배경 조합을 다르게 써야 하는 곳의 공용 색 (#676)
-// 라이트에서는 모두 넘겨받은 값이나 스타일에 지정된 색을 그대로 쓴다
 
 /**
  * primary 배경 위 글자색. Text의 color에 넘긴다.
@@ -33,7 +32,7 @@ fun subtleTextColor(): Color =
 /**
  * 닫기·학습 종료처럼 강조하지 않는 버튼의 배경색. 다크는 취소 버튼과 같은 outline을 쓴다.
  *
- * @param light 라이트에서 쓸 색. 다크에서 이 역할들(surface·surfaceVariant·secondaryContainer)은 화면·다이얼로그 배경과 비슷하게 어두워 버튼이 묻힌다
+ * @param light 라이트에서 쓸 색. 다크에서는 같은 역할 색이 화면·다이얼로그 배경과 비슷하게 어두워 버튼이 묻힌다
  */
 @Composable
 @ReadOnlyComposable

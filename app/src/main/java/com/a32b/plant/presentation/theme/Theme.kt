@@ -58,7 +58,7 @@ internal val DarkColorScheme = darkColorScheme(
     //테두리, 3순위 극소부위 힌트용
     outline = Color(0xFF5F705F),
 
-    // 아래는 Material 기본값(보라 계열)이 섞이지 않도록 정의하는 역할 (#643). 새 색 없이 위 값을 재사용
+    // 아래는 Material 기본값(보라 계열)이 섞이지 않도록 정의하는 역할 (#643). 대부분 위 값을 재사용하고, surfaceContainerLow와 errorContainer는 따로 정한 값
     //카드/다이얼로그(primaryContainer)·사각형 버튼(secondaryContainer) 위 글자 = 메인 폰트 색
     onPrimaryContainer = Color(0xFFF1F1F1),
     onSecondaryContainer = Color(0xFFF1F1F1),

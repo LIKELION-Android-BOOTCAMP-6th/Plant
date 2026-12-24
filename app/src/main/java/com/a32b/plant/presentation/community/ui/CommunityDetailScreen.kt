@@ -1047,7 +1047,9 @@ fun CommentInputSection(
                             "등록",
     //                        fontSize = 12.sp,
                             style = MaterialTheme.typography.labelMedium,
-                            color = textColorOnPrimary(isPrimary = text.isNotBlank() && !isBlocked)
+                            // 다크에서 비활성 색일 때는 스타일 색(onSecondary)이 바탕 위 약 3.8:1이라 메인 폰트 색을 쓴다 (#676)
+                            color = if (LocalIsDarkTheme.current && (text.isBlank() || isBlocked)) MaterialTheme.colorScheme.onSurface
+                                    else textColorOnPrimary()
                         )
                     }
                 }
