@@ -122,7 +122,7 @@ class CommunityListViewModel @Inject constructor(
     private val changesDuringSearch = mutableListOf<(List<Post>) -> List<Post>>()
 
     // postId → 로컬 패치가 적용된 시각. TTL(LOCAL_PATCH_PROTECTION_WINDOW_MS) 내에는
-    // silentRefresh()의 서버 응답이 이 패치를 덮어쓰지 않도록 보호하는 데 사용.
+    // silentRefresh()·검색의 서버 응답이 이 패치를 덮어쓰지 않도록 보호하는 데 사용.
     // 쓰기(패치)와 읽기(쿼리) 중 어느 쪽이 서버에 먼저 반영됐는지는 클라이언트에서 판별할 수 없으므로
     // queryStartedAt과의 선후 비교 없이 순수 TTL로만 판단한다
     private val recentLocalPatches = mutableMapOf<String, Long>()
@@ -390,7 +390,7 @@ class CommunityListViewModel @Inject constructor(
         }
     }
 
-    // Pull-to-refresh: 필터 유지, 첫 페이지부터 재수신. 검색 중이면 검색 결과도 다시 받고, 둘 다 끝날 때까지 새로고침 표시를 둔다 (#837)
+    // Pull-to-refresh: 필터 유지, 첫 페이지부터 재수신. 검색 중이면 검색 결과도 다시 받고, 둘 다 끝날 때까지 새로고침 표시를 둔다 (목록 응답 뒤 검색을 기다리는 시간은 최대 10초, #837)
     fun refresh() {
         // 확인과 isRefreshing = true를 update 한 번으로 하고, 코루틴을 띄우기 전에 바꾼다 — 그 사이에 loadMore()가 시작되지 않게 한다 (#660).
         // 아래에서 취소하는 loadMore가 isLoadingMore = true를 남길 수 있으므로 되돌린다.
