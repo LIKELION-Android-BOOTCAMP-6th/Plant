@@ -13,6 +13,7 @@ import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.async
@@ -32,9 +33,10 @@ class StudyingRemoteDataSourceImpl @Inject constructor(
 ): StudyingRemoteDataSource {
     private val uid: String
         get() = auth.currentUser?.uid ?: throw AppError.UnknownUser()
-    override fun observeStudyingUser(tag: String, limit: Long): Flow<List<StudyingUserDto>> = callbackFlow {
+    override fun observeStudyingUser(tag: String, limit: Long): Flow<ObserveStudyingUsersResult> = callbackFlow {
         val listener = studyingUsersQuery(tag, limit)
-            .addSnapshotListener { snapshots, exception ->
+            // 목록 내용이 그대로면 기본 구독은 캐시 → 서버 확인, 연결 끊김을 알려 주지 않으므로 메타데이터 변경도 받는다 (#1028)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshots, exception ->
                 if (exception != null){
                     close(exception)
                     return@addSnapshotListener
@@ -47,7 +49,7 @@ class StudyingRemoteDataSourceImpl @Inject constructor(
                     }.getOrNull()
                 } ?: emptyList()
 
-                trySend(users)
+                trySend(ObserveStudyingUsersResult(users, isFromCache = snapshots?.metadata?.isFromCache ?: true))
             }
 
         awaitClose { listener.remove()}

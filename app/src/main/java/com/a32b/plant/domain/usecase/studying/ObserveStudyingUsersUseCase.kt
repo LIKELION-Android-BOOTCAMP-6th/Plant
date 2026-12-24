@@ -2,6 +2,7 @@ package com.a32b.plant.domain.usecase.studying
 
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.model.StudyingUsersSnapshot
 import com.a32b.plant.domain.repository.StudyingRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -41,9 +42,9 @@ class ObserveStudyingUsersUseCase(
     /**
      * @param limit 보낼 최대 인원. 공부 화면 카드는 "더 보기"를 보일지 알기 위해 [MAX_DISPLAY_COUNT] + 1명을 받는다
      */
-    operator fun invoke(tag: String, limit: Int): Flow<List<StudyingUser>> =
-        combine(repository.observeStudyingUser(tag, queryLimitFor(limit)), refilterTicks()) { users, _ ->
-            filterActive(users, currentTimeMs(), limit)
+    operator fun invoke(tag: String, limit: Int): Flow<StudyingUsersSnapshot> =
+        combine(repository.observeStudyingUser(tag, queryLimitFor(limit)), refilterTicks()) { snapshot, _ ->
+            snapshot.copy(users = filterActive(snapshot.users, currentTimeMs(), limit))
         }
 
     private fun refilterTicks(): Flow<Unit> = flow {

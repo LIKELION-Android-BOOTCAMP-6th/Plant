@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -58,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,12 +78,14 @@ import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.usecase.studying.ObserveStudyingUsersUseCase
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingDialog
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.extension.isScreenStarted
+import com.a32b.plant.presentation.core.extension.potResId
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.core.type.StudyingGoalCheckMode
 import com.a32b.plant.presentation.studying.NotificationAccess
@@ -298,6 +303,7 @@ fun StudyingScreen(navController: NavController, viewModel: StudyingViewModel = 
                     category = uiState.studyingCategory,
                     count = uiState.studyingUserCount,
                     hasOthers = uiState.hasOtherStudyingUsers,
+                    isAlone = uiState.isStudyingAlone,
                     onMoreClick = viewModel::onMoreStudyingUsersClick
                 )
             }
@@ -522,7 +528,8 @@ fun StateChangeButton(text: String, backColor: Color, textColor: Color = Color.U
 /**
  * 같은 분류로 공부 중인 사람 카드 (#893)
  * - [users]는 학습 시간 내림차순, 앞에서 [ObserveStudyingUsersUseCase.MAX_DISPLAY_COUNT]명만 보인다
- * - 나를 뺀 사람이 없으면([hasOthers] false) 인원 수·목록 대신 빈 상태 안내
+ * - 나를 뺀 사람이 있을 때만([hasOthers]) 인원 수·목록을 보인다
+ * - 서버에서 확인한 목록에 나뿐이면([isAlone]) 빈 상태 안내. 둘 다 false(받기 전·오프라인)면 분류 이름만 보인다 (#1028)
  * - [count]는 나를 포함한 전체 인원. null(한 번도 세지 못함)이면 인원 수만 숨긴다
  * - "더 보기"는 보이는 인원보다 더 있을 때만 (목록이 한 명 더 왔거나 전체 인원이 더 많을 때)
  */
@@ -532,20 +539,27 @@ fun StudyingUserCard(
     category: String,
     count: Int? = null,
     hasOthers: Boolean = users.isNotEmpty(),
+    isAlone: Boolean = false,
     onMoreClick: () -> Unit = {}
 ){
     val maxCount = ObserveStudyingUsersUseCase.MAX_DISPLAY_COUNT
     Card(
-        // 최소 200dp — 내용이 더 길면 늘어남 (본문이 스크롤되므로 잘리지 않음, #673)
-        modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp),
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary),
         ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+        // 최소 200dp — 내용이 더 길면 늘어남 (본문이 스크롤되므로 잘리지 않음, #673)
+        // 빈 상태에서는 분류 이름(맨 위)과 빈 Spacer(맨 아래) 사이 가운데에 안내가 온다 (#1028)
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).padding(10.dp),
+            verticalArrangement = if (!hasOthers && isAlone) Arrangement.SpaceBetween else Arrangement.Top
+        ) {
             Text(category, style = MaterialTheme.typography.titleSmall,)
             if (!hasOthers) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("같은 분류로 공부 중인 사람이 아직 없어요.", style = MaterialTheme.typography.bodyMedium)
+                if (isAlone) {
+                    StudyingAloneGuide()
+                    Spacer(modifier = Modifier.height(0.dp))
+                }
             } else {
                 if (count != null) {
                     Text("지금 ${count}명이 함께 공부 중", style = MaterialTheme.typography.bodySmall)
@@ -561,6 +575,38 @@ fun StudyingUserCard(
                 }
             }
         }
+    }
+}
+
+/** 같은 분류로 공부 중인 사람이 나뿐일 때 카드 가운데에 보이는 안내 (#1028). 화분 그림은 장식이라 TalkBack이 읽지 않는다 */
+@Composable
+private fun StudyingAloneGuide() {
+    Column(
+        // 두 문구를 TalkBack이 한 번에 읽게 묶는다
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // 그림 파일(480px) 가운데 약 46%에만 화분이 있어, 그림을 130dp로 그리고 자리는 화분 크기인 60dp만 차지한다
+        Box(modifier = Modifier.size(60.dp), contentAlignment = Alignment.Center) {
+            Image(
+                painter = painterResource(PotType.DEFAULT.potResId(1)),
+                contentDescription = null,
+                modifier = Modifier.requiredSize(130.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            "지금은 혼자 공부하고 있어요.",
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            "같은 분류로 공부하는 사람이 생기면 여기에 보여요.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSecondary,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
