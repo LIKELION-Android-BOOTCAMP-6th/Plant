@@ -31,6 +31,7 @@ import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.TabTopBar
 import com.a32b.plant.presentation.pot.viewmodel.PotListViewModel
 import com.a32b.plant.presentation.theme.potCardName
+import com.a32b.plant.presentation.theme.subtleTextColor
 import kotlinx.coroutines.launch
 
 @Composable
@@ -89,7 +90,7 @@ fun PotListScreen(
                         TextButton(onClick = { selectedTab = index }) {
                             Text(
                                 text = title,
-                                color = if (selectedTab == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                color = if (selectedTab == index) MaterialTheme.colorScheme.primary else subtleTextColor(),
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
@@ -273,11 +274,11 @@ fun PotSortDropdown(
                             text = sortType.displayName,
                             // 칩 글자(titleSmall 12sp)와 같은 크기로 줄임 (#800)
                             style = menuTextStyle,
-                            // 다크 메뉴 배경(surfaceContainer 414141) 위 primary(627347)는 대비 약 1.97:1이라 진한 초록(tertiary) (#643)
+                            // 강조 글자는 진한 초록(tertiary) (#643)
                             color = if (isSelected) MaterialTheme.colorScheme.tertiary else Color.Unspecified
                         )
                     },
-                    // 다크 tertiary(EBF7E4)는 다른 항목 글자(F1F1F1)와 거의 같아 색만으로는 선택 항목이 구분되지 않아 체크 표시를 함께 둔다 (#643)
+                    // 다크 tertiary(BEE3A1)는 다른 항목 글자(F1F1F1)와 밝기가 비슷해(약 1.3:1) 색만으로 구분하지 않도록 체크 표시를 함께 둔다 (#643)
                     trailingIcon = if (isSelected) {
                         {
                             Icon(

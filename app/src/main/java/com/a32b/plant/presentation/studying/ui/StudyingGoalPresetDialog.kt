@@ -29,7 +29,6 @@ import androidx.compose.ui.window.Dialog
 import com.a32b.plant.R
 import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.studying.viewmodel.StudyingGoalPresetPicker
-import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 import com.a32b.plant.presentation.theme.PlantTheme
 
 /**
@@ -78,17 +77,13 @@ fun StudyingGoalPresetDialog(
 
 @Composable
 private fun PresetSlot(text: String, onClick: () -> Unit) {
-    // 다크의 secondary는 밝은 편이라 글자 대비가 낮아 화면 배경색을 쓴다 (홈 화분 변경 창의 칸과 같은 색)
-    val containerColor =
-        if (LocalIsDarkTheme.current) MaterialTheme.colorScheme.background
-        else MaterialTheme.colorScheme.secondary
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(containerColor)
+            .background(MaterialTheme.colorScheme.secondary)
             .clickable(onClickLabel = "불러오기", onClick = onClick)
             .padding(14.dp)
     )

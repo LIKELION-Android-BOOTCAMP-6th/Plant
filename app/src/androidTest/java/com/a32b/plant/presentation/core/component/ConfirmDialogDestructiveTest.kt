@@ -90,17 +90,17 @@ class ConfirmDialogDestructiveTest {
         expectedContainer = DarkColorScheme.error, expectedText = DarkColorScheme.onError
     )
 
-    // 기본값(isDestructive = false)은 바뀌기 전과 같이 primary 배경 + Type.kt 스타일 글자색(onSurface)
+    // 기본값(isDestructive = false)은 primary 배경. 글자는 라이트는 Type.kt 스타일 글자색(onSurface), 다크는 onPrimary (#676)
     @Test
-    fun defaultLight_unchanged() = assertConfirmButtonColors(
+    fun defaultLight_usesPrimaryAndOnSurface() = assertConfirmButtonColors(
         darkTheme = false, isDestructive = false, confirmText = "예",
         expectedContainer = LightColorScheme.primary, expectedText = LightColorScheme.onSurface
     )
 
     @Test
-    fun defaultDark_unchanged() = assertConfirmButtonColors(
+    fun defaultDark_usesPrimaryAndOnPrimary() = assertConfirmButtonColors(
         darkTheme = true, isDestructive = false, confirmText = "예",
-        expectedContainer = DarkColorScheme.primary, expectedText = DarkColorScheme.onSurface
+        expectedContainer = DarkColorScheme.primary, expectedText = DarkColorScheme.onPrimary
     )
 
     @Test

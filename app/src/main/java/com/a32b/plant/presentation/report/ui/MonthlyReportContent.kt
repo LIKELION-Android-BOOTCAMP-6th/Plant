@@ -73,8 +73,9 @@ fun MonthlyReportContent(report: MonthlyReport) {
 private fun MonthlyDailyGraph(report: MonthlyReport) {
     val upper = reportAxisUpperMillis(report.dailyTotals.maxOf { it.totalMillis })
     val gridColor = MaterialTheme.colorScheme.outline
+    // 다크 tertiary는 강조 글자·아이콘용이라 막대에는 primary를 쓴다 (#676)
     val barColor = if (LocalIsDarkTheme.current) {
-        MaterialTheme.colorScheme.surface
+        MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.tertiary
     }

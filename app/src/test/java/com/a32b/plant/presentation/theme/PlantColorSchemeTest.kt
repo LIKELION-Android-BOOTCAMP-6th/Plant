@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import com.a32b.plant.presentation.core.component.bottomBarItemTint
 import org.junit.Assert.assertEquals
@@ -129,9 +130,9 @@ class PlantColorSchemeTest {
     fun `글자와 배경 조합은 본문 대비 4_5 대 1 이상`() {
         for ((mode, s) in schemes) {
             assertContrast("$mode 카드·다이얼로그 글자", s.onPrimaryContainer, s.primaryContainer, 4.5)
-            // 사각형 버튼·카드(secondaryContainer) 위 기본 글자색은 메인 폰트 색과 같게.
-            // 다크 F1F1F1 on 757575는 약 4.08:1로 4.5:1에 못 미치지만 #643 이전부터의 카드 색이라 이 이슈 범위 밖 (대비 검사 제외)
+            // 사각형 버튼·카드(secondaryContainer) 위 기본 글자색은 메인 폰트 색과 같게
             assertEquals("$mode onSecondaryContainer", s.onSurface, s.onSecondaryContainer)
+            assertContrast("$mode 사각형 버튼 글자", s.onSecondaryContainer, s.secondaryContainer, 4.5)
             // 공부 결과 보상 안내, 텍스트필드 placeholder, 라디오 비선택 등은 화면 배경 위
             assertContrast("$mode onSurfaceVariant", s.onSurfaceVariant, s.background, 4.5)
             // 내 화분 공부 시간·태그 이름 (PotGridItem)
@@ -148,7 +149,7 @@ class PlantColorSchemeTest {
     @Test
     fun `강조 글자 tertiary는 다이얼로그·메뉴 배경 위에서 3 대 1 이상`() {
         // 박스 개봉 창 개수(primaryContainer 위), 정렬 메뉴 선택 항목(surfaceContainer 위)
-        // primary는 다크 414141 위에서 약 1.97:1이라 tertiary로 바꿈 — 같은 문제가 다시 생기지 않게 확인
+        // 예전 다크 primary(627347)는 414141 위에서 약 1.97:1이라 tertiary로 바꿈 — 같은 문제가 다시 생기지 않게 확인
         for ((mode, s) in schemes) {
             assertContrast("$mode tertiary on primaryContainer", s.tertiary, s.primaryContainer, 3.0)
             assertContrast("$mode tertiary on surfaceContainer", s.tertiary, s.surfaceContainer, 3.0)
@@ -156,11 +157,62 @@ class PlantColorSchemeTest {
     }
 
     @Test
-    fun `다크 다이얼로그 위 에러 글자는 error보다 대비가 높다`() {
-        // 복구 창 7일 지남 안내: 다크는 deleteAccountButtonContentDark(EC928E)
-        val bg = DarkColorScheme.primaryContainer
-        assertContrast("dark 다이얼로그 에러 글자", deleteAccountButtonContentDark, bg, 4.4)
-        assertTrue(contrast(deleteAccountButtonContentDark, bg) > contrast(DarkColorScheme.error, bg))
+    fun `다크 글자색은 화면·카드·다이얼로그·입력창 배경 위에서 4_5 대 1 이상`() {
+        val s = DarkColorScheme
+        val backgrounds = listOf(
+            "화면" to s.background,
+            "하단바" to s.surface,
+            "홈 카드" to s.secondary,
+            "목록 카드" to s.secondaryContainer,
+            "입력창" to s.surfaceContainerHigh,
+            "시트" to s.surfaceContainerLow,
+            "다이얼로그" to s.primaryContainer
+        )
+        val texts = listOf(
+            "본문" to s.onSurface,
+            "보조" to s.onSecondary,
+            "강조" to s.tertiary,
+            "primary" to s.primary,
+            "오류" to s.error
+        )
+        for ((bgName, bg) in backgrounds) {
+            for ((textName, text) in texts) {
+                assertContrast("dark $bgName 위 $textName 글자", text, bg, 4.5)
+            }
+        }
+    }
+
+    @Test
+    fun `다크 버튼 글자는 버튼 배경 위에서 4_5 대 1 이상`() {
+        val s = DarkColorScheme
+        // 주요 버튼·선택한 칩 (textColorOnPrimary)
+        assertContrast("primary 버튼", s.onPrimary, s.primary, 4.5)
+        // 학습 목표 창 "완료"·"종료": primary 70%가 다이얼로그 배경과 섞인 색
+        assertContrast("primary 70% 버튼", s.onPrimary, s.primary.copy(alpha = 0.7f).compositeOver(s.primaryContainer), 4.5)
+        // 삭제 버튼: error 30%
+        assertContrast("error 30% 버튼", s.onSurface, s.error.copy(alpha = 0.3f).compositeOver(s.primaryContainer), 4.5)
+        // 취소·닫기·학습 종료 (neutralButtonColor)
+        assertContrast("outline 버튼", s.onSurface, s.outline, 4.5)
+        // 학습 화면 "일시정지"
+        assertContrast("surfaceVariant 버튼", s.onSurface, s.surfaceVariant, 4.5)
+        // 선택하지 않은 오늘 날짜: primary 35%
+        assertContrast("리포트 오늘 날짜", s.onSurface, s.primary.copy(alpha = 0.35f).compositeOver(s.primaryContainer), 4.5)
+    }
+
+    @Test
+    fun `다크 배경은 화면, 카드, 다이얼로그 순으로 밝다`() {
+        // 그림자 대신 색으로 높이를 구분한다 (#676)
+        val s = DarkColorScheme
+        val order = listOf(s.background, s.secondary, s.secondaryContainer, s.primaryContainer)
+        order.zipWithNext { lower, upper ->
+            assertTrue("$lower 가 $upper 보다 어두워야 함", lower.luminance() < upper.luminance())
+        }
+        assertContrast("홈 카드/화면", s.secondary, s.background, 1.2)
+        assertContrast("목록 카드/화면", s.secondaryContainer, s.background, 1.2)
+        assertContrast("다이얼로그/홈 카드", s.primaryContainer, s.secondary, 1.2)
+        assertContrast("입력창/화면", s.surfaceContainerHigh, s.background, 1.2)
+        assertContrast("입력창/다이얼로그", s.surfaceContainerHigh, s.primaryContainer, 1.2)
+        assertContrast("취소 버튼/다이얼로그", s.outline, s.primaryContainer, 1.8)
     }
 
     @Test
@@ -172,7 +224,7 @@ class PlantColorSchemeTest {
     }
 
     @Test
-    fun `하단바 비선택 아이콘은 하단바 배경 대비 3 대 1 이상`() {
+    fun `하단바 비선택 아이콘·글자는 하단바 배경 대비 라이트 3 대 1, 다크 4_5 대 1 이상`() {
         assertContrast(
             "light 비선택",
             bottomBarItemTint(LightColorScheme, isDark = false, selected = false),
@@ -183,18 +235,19 @@ class PlantColorSchemeTest {
             "dark 비선택",
             bottomBarItemTint(DarkColorScheme, isDark = true, selected = false),
             DarkColorScheme.surface,
-            3.0
+            4.5
         )
     }
 
     @Test
     fun `하단바 선택 색과 비선택 색은 서로 다르다`() {
-        // 다크: 선택 EBF7E4 vs 비선택 2D2D2D. 라이트는 초록(3F9661) vs 회색(4D4D4D)으로 색상 차이로 구분
+        // 다크: 선택 BEE3A1 vs 비선택 8A968A. 비선택도 어두운 하단바 위에서 4.5:1을 지켜야 해 선택 색과 3:1까지 벌릴 수 없으므로
+        // 밝기 차이 2:1에 색상 차이(연두 vs 회색)를 더해 구분. 라이트는 초록(3F9661) vs 회색(4D4D4D)으로 색상 차이로 구분
         assertContrast(
             "dark 선택/비선택",
             bottomBarItemTint(DarkColorScheme, isDark = true, selected = true),
             bottomBarItemTint(DarkColorScheme, isDark = true, selected = false),
-            3.0
+            2.0
         )
         assertNotEquals(
             bottomBarItemTint(LightColorScheme, isDark = false, selected = true),
@@ -202,6 +255,19 @@ class PlantColorSchemeTest {
         )
         // 라이트 선택 색은 기존 sub_green2와 같은 값 유지
         assertEquals(sub_green2, bottomBarItemTint(LightColorScheme, isDark = false, selected = true))
+    }
+
+    @Test
+    fun `다크 색을 위해 역할을 바꾼 곳은 라이트에서 같은 색이다`() {
+        // 바텀시트 배경: background → surfaceContainerLow, 학습 기록 상세 창 배경: onPrimary → primaryContainer (#676)
+        assertEquals(LightColorScheme.background, LightColorScheme.surfaceContainerLow)
+        assertEquals(LightColorScheme.onPrimary, LightColorScheme.primaryContainer)
+    }
+
+    @Test
+    fun `다크 카드는 높이를 줘도 색이 변하지 않는다`() {
+        // Material은 surface와 같은 색 위에 surfaceTint를 덧칠한다. 홈 재료 칸(secondary)이 카드와 다른 색이 되지 않아야 한다 (#676)
+        assertEquals(DarkColorScheme.surface, DarkColorScheme.surfaceTint)
     }
 
     @Test

@@ -60,6 +60,7 @@ import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.TagSheet
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.subtleTextColor
 import kotlinx.coroutines.flow.drop
 
 @Composable
@@ -404,7 +405,7 @@ fun PostInputField(
             "${state.text.length} / $maxLength",
             style = MaterialTheme.typography.bodySmall,
             color = if (state.text.length >= maxLength)
-                MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
+                MaterialTheme.colorScheme.error else subtleTextColor(),
             modifier = Modifier
                 .align(Alignment.End)
                 .padding(end = 8.dp, top = 4.dp)

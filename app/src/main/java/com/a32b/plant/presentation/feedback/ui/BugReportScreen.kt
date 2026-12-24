@@ -33,6 +33,7 @@ import com.a32b.plant.presentation.core.component.TagGroup
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.feedback.viewmodel.BugReportEvent
 import com.a32b.plant.presentation.feedback.viewmodel.BugReportViewModel
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 @Composable
 fun BugReportScreen(
@@ -117,7 +118,7 @@ fun BugReportScreen(
                 enabled = uiState.canSubmit,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("제출", style = MaterialTheme.typography.titleMedium)
+                Text("제출", style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary(isPrimary = uiState.canSubmit))
             }
             Spacer(modifier = Modifier.height(24.dp))
         }

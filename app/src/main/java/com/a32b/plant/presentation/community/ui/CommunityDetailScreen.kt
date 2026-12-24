@@ -113,6 +113,9 @@ import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TagChip
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.subtleTextColor
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 import kotlinx.coroutines.launch
 
 // 댓글 작성/수정 입력란 공통 최대 줄 수 - 편집 영역이 키보드 위 공간보다 커지면 bringIntoView로
@@ -1043,7 +1046,10 @@ fun CommentInputSection(
                         Text(
                             "등록",
     //                        fontSize = 12.sp,
-                            style = MaterialTheme.typography.labelMedium
+                            style = MaterialTheme.typography.labelMedium,
+                            // 다크에서 비활성 색일 때는 스타일 색(onSecondary)이 바탕 위 약 3.8:1이라 메인 폰트 색을 쓴다 (#676)
+                            color = if (LocalIsDarkTheme.current && (text.isBlank() || isBlocked)) MaterialTheme.colorScheme.onSurface
+                                    else textColorOnPrimary()
                         )
                     }
                 }
@@ -1105,7 +1111,7 @@ fun ReportBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -1176,16 +1182,18 @@ fun ReportBottomSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
 
+            val canSubmit = selectedReason != null && !isSubmitting
             Button(
                 onClick = onConfirm,
-                enabled = selectedReason != null && !isSubmitting,
+                enabled = canSubmit,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
                     if (isSubmitting) "신고 중..." else "신고하기",
-                    color = MaterialTheme.colorScheme.onError,
+                    // 다크에서 비활성일 때는 버튼 바탕이 어두워 검정 글자가 안 보이므로 보조 글자색을 쓴다 (#676)
+                    color = if (LocalIsDarkTheme.current && !canSubmit) subtleTextColor() else MaterialTheme.colorScheme.onError,
                     style = MaterialTheme.typography.titleMedium
                 )
             }

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.a32b.plant.domain.model.Tag
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 /**
  * 태그 선택 시트. [tags]를 받은 순서대로 칩으로 보여 준다 (대분류 10개, TagCategory.ALL 순서, #893)
@@ -62,7 +63,8 @@ fun TagSheet(tags: List<Tag>, init : List<Tag> = emptyList(),
                         onSelectedChange(selectedTags)
                     }) {
                     Text(tag.name, modifier = Modifier.padding(top = 3.dp, bottom = 3.dp, start = 10.dp, end = 10.dp),
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        color = textColorOnPrimary(isPrimary = selectedTags.contains(tag))
                     )
                 }
             }

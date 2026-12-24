@@ -51,6 +51,7 @@ import com.a32b.plant.presentation.core.component.PotGrowthImage
 import com.a32b.plant.presentation.core.component.StudyGoalPreview
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 /** 공부 기록 불러오기 시트 (#894). 뒤로가기·바깥 터치·아래로 끌기는 모두 [onDismiss]로 시트만 닫는다 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,7 +68,7 @@ fun StudyLogPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         StudyLogPickerContent(
             picker = picker,
@@ -185,7 +186,8 @@ private fun LogStep(
             ) {
                 Text(
                     if (count == 0) "불러오기" else "${count}개 불러오기",
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    color = textColorOnPrimary()
                 )
             }
         }

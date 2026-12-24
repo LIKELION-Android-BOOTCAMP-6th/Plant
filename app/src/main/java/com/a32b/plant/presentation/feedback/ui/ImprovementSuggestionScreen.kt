@@ -33,6 +33,7 @@ import com.a32b.plant.presentation.core.component.TagGroup
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.feedback.viewmodel.ImprovementSuggestionEvent
 import com.a32b.plant.presentation.feedback.viewmodel.ImprovementSuggestionViewModel
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 @Composable
 fun ImprovementSuggestionScreen(
@@ -103,7 +104,7 @@ fun ImprovementSuggestionScreen(
                 enabled = uiState.canSubmit,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("제출", style = MaterialTheme.typography.titleMedium)
+                Text("제출", style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary(isPrimary = uiState.canSubmit))
             }
             Spacer(modifier = Modifier.height(24.dp))
         }

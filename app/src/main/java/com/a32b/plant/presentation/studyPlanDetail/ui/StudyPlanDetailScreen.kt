@@ -24,6 +24,7 @@ import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.core.navigation.rememberPopBackStackSafely
 import com.a32b.plant.domain.model.StudyLog
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -42,6 +43,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.subtleTextColor
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 @Composable
 fun StudyPlanDetailScreen(
@@ -152,7 +155,11 @@ fun StudyPlanDetailScreen(
                         else viewModel.setCompleteDialogShown(true)
                     },
                 ) {
-                    Text(if (pot.isCompleted) "다시 키우기" else "학습 최종 완료", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (pot.isCompleted) "다시 키우기" else "학습 최종 완료",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = textColorOnPrimary()
+                    )
                 }
             }
         ) { innerPadding ->
@@ -279,7 +286,7 @@ fun StudyPlanDetailScreen(
                                                     textAlign = TextAlign.End,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = if (editNameText.length >= maxLength) MaterialTheme.colorScheme.error
-                                                            else MaterialTheme.colorScheme.outline
+                                                            else subtleTextColor()
                                                 )
                                             },
                                             shape = RoundedCornerShape(12.dp),
@@ -301,8 +308,9 @@ fun StudyPlanDetailScreen(
                                                     containerColor = MaterialTheme.colorScheme.outline,
                                                 )
                                             ) {
+                                                // 다크는 서브 폰트 색이 outline 위에서 약 2.7:1이라 스타일 색(onSurface)을 그대로 쓴다
                                                 Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onSecondary)
+                                                    color = if (LocalIsDarkTheme.current) Color.Unspecified else MaterialTheme.colorScheme.onSecondary)
                                             }
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Button(
@@ -316,7 +324,7 @@ fun StudyPlanDetailScreen(
                                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary
                                                 )
                                             ) {
-                                                Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.titleMedium)
+                                                Text(stringResource(R.string.common_confirm), style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary())
                                             }
                                         }
                                     }
@@ -455,7 +463,7 @@ fun StudyRecordCard(
     Card(
         onClick = onCardClick,
         modifier = Modifier.fillMaxWidth(),
-        // 사각형 버튼 색(secondaryContainer)은 다크에서 757575라 보조 글씨(B8B8B8)·휴지통이 잘 안 보여 카드 배경 역할 색으로 변경 (#682)
+        // 다이얼로그와 같은 카드 배경 역할 색 (#682)
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         shape = RoundedCornerShape(12.dp),
         // #677 기준: 다크는 그림자 없이 색으로 구분, 라이트는 카드(FFFFFF)와 배경(FFFFFD)이 거의 같아 2dp 유지

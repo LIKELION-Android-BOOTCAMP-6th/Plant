@@ -46,6 +46,9 @@ import com.a32b.plant.presentation.core.type.StudyingGoalCheckMode
 import com.a32b.plant.presentation.studying.StudyingConstants.MAX_STUDY_LOG_SIZE
 import com.a32b.plant.presentation.studying.StudyingConstants.STUDY_LOG_LIMIT_STATE_DESCRIPTION
 import com.a32b.plant.presentation.studying.viewmodel.StudyLogUi
+import com.a32b.plant.presentation.theme.neutralButtonColor
+import com.a32b.plant.presentation.theme.subtleTextColor
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 
 @Composable
@@ -134,6 +137,7 @@ fun StudyingGoalCheckDialog(
                             DialogSmallButton(
                                 text = "종료",
                                 containerColor = MaterialTheme.colorScheme.primary.copy(0.7f),
+                                textColor = textColorOnPrimary(),
                                 onClick = onConfirm
                             )
                         }
@@ -141,7 +145,7 @@ fun StudyingGoalCheckDialog(
                     StudyingGoalCheckMode.CHECK -> {
                         DialogSmallButton(
                             text = stringResource(R.string.common_close),
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            containerColor = neutralButtonColor(light = MaterialTheme.colorScheme.secondaryContainer),
                             onClick = onDismiss,
                             modifier = Modifier
                                 .align(Alignment.End)
@@ -167,7 +171,8 @@ internal fun DialogSmallButton(
     text: String,
     containerColor: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    textColor: Color = Color.Unspecified
 ) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Button(
@@ -175,7 +180,7 @@ internal fun DialogSmallButton(
             shape = RoundedCornerShape(8.dp),
             modifier = modifier.heightIn(min = 33.dp),
             colors = ButtonDefaults.buttonColors(containerColor = containerColor)
-        ) { Text(text, style = MaterialTheme.typography.titleSmall) }
+        ) { Text(text, style = MaterialTheme.typography.titleSmall, color = textColor) }
     }
 }
 
@@ -196,7 +201,7 @@ fun StudyLogItem(log: StudyLogUi, onEdit: () -> Unit, onCompleted: (Boolean) -> 
         Text(
             text = log.log,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (log.isCompleted) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+            color = if (log.isCompleted) subtleTextColor() else MaterialTheme.colorScheme.onSurface,
             textDecoration = if (log.isCompleted) TextDecoration.LineThrough else TextDecoration.None
         )
         Spacer(Modifier.weight(1f))
