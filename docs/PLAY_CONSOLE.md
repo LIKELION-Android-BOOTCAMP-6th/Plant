@@ -240,7 +240,7 @@ Google Play는 targetSdk 35 이상인 앱에 64비트 기기에서의 16KB 메�
   - 콘솔 안내 문구: Google이 감지할 수 없는 라이브러리를 쓰거나 코드가 특정 페이지 크기를 가정하면 여전히 오류가 날 수 있음. 이 앱은 위 표의 `.so` 2종 외에 네이티브 코드가 없다
 - 하지 않은 검사: bundletool로 APK를 직접 만들어 `zipalign -c -P 16`으로 보는 검사 (Gradle 캐시의 bundletool 1.18.3 jar는 `Main-Class`가 없어 단독 실행이 안 됨). 콘솔 표시로 대신함
 - 다시 확인할 때 (0절의 의존성·AGP 버전 변경 때)
-  1. `./gradlew :app:bundleRelease`로 AAB를 다시 만든다 (결과 `app/build/outputs/bundle/release/app-release.aab`. 서명 값이 없으면 서명 없이 만들어지지만 정렬 확인에는 상관없음)
+  1. `./gradlew :app:bundleRelease`로 AAB를 다시 만든다 (결과 `app/build/outputs/bundle/release/app-release.aab`. 서명 값이 없으면 서명 없이 만들어지지만 정렬 확인에는 상관없음). 스토어에 올리지 않을 빌드면 5절 "R8과 매핑 파일" 참고
   2. `unzip -q <AAB> -d <임시 폴더>`로 전부 푼다 (`unzip <AAB> 'base/lib/*'`처럼 경로 패턴을 주면 Git Bash의 unzip에서 `filename not matched`로 아무것도 꺼내지 못한 적이 있음)
   3. 그 안의 **모든** `.so`(새로 생긴 것만이 아니라 이름이 같은 것도. 버전이 바뀌면 내용만 바뀔 수 있음)를 `llvm-readelf -lW`로 열어 `LOAD` 정렬이 `0x4000` 이상인지 확인한다. 같은 출력에 `GNU_RELRO`가 있으면 위 개발자 문서의 "Check the RELRO security flag" 절 조건도 확인한다
   4. AGP를 바꿨으면 위 표 "번들 설정의 네이티브 라이브러리 처리" 행의 방법으로 `BundleConfig.pb`의 정렬 값도 확인한다. 단독 실행되는 bundletool이 있으면 `bundletool dump config --bundle=<AAB>` 결과에 `PAGE_ALIGNMENT_16K`가 있는지 보면 된다 (위 개발자 문서 기준, 이 명령은 직접 실행하지 않음). 콘솔 표시가 이 값까지 보는지는 미확인
