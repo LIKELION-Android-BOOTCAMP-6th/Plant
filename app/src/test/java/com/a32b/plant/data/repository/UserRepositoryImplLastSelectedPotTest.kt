@@ -93,6 +93,7 @@ private class FakeUserRemoteDataSource : UserRemoteDataSource {
     override suspend fun updateProfile(uid: String, nickname: String, profileImg: String): UpdateProfileResult =
         error("Unused")
     override suspend fun checkAttendance(): AttendanceResultDto = error("Unused")
+    override suspend fun warmUpAttendance() = error("Unused")
     override suspend fun updateSessionToken(uid: String, token: String?) = error("Unused")
 }
 

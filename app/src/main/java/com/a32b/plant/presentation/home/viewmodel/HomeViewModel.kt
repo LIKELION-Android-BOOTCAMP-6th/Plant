@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.core.appcheck.AppCheckTokenPrefetcher
 import com.a32b.plant.core.base.BaseViewModel
+import com.a32b.plant.core.util.DeviceClock
 import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.core.util.safeRunCatching
@@ -144,6 +145,9 @@ internal const val ATTENDANCE_OFFLINE_MESSAGE = "인터넷에 연결되면 출�
 // Android 12부터 텍스트 토스트는 두 줄까지만 보이므로(Android 13 실기기에서 이전 문구는 "출석판을 확인..."에서 잘림) 짧게 유지한다
 internal const val ATTENDANCE_NETWORK_ERROR_MESSAGE = "출석 결과를 받지 못했어요. 출석판을 확인해주세요."
 
+// 출석 준비 요청을 다시 보내지 않는 시간 (#1027). 출석 창을 닫았다가 바로 다시 열 때 겹쳐 보내지 않게 한다
+internal const val ATTENDANCE_WARM_UP_INTERVAL_MS = 60_000L
+
 // 보너스 박스가 없을 때 박스 칸을 누르면 보여주는 문구 (#678에서 화면에서 옮김)
 internal const val NO_BONUS_BOX_MESSAGE = "보유한 보너스 박스가 없어요."
 
@@ -169,7 +173,8 @@ class HomeViewModel @Inject constructor(
     private val studySessionController: StudySessionController,
     private val networkMonitor: NetworkMonitor,
     private val serverDateTracker: ServerDateTracker,
-    private val appCheckTokenPrefetcher: AppCheckTokenPrefetcher
+    private val appCheckTokenPrefetcher: AppCheckTokenPrefetcher,
+    private val deviceClock: DeviceClock
 ) : BaseViewModel() {
 
     private val _displayPot = MutableStateFlow(Pot.EMPTY)
@@ -210,6 +215,8 @@ class HomeViewModel @Inject constructor(
     private val _showAttendanceDialog = MutableStateFlow(false)
     val showAttendanceDialog = _showAttendanceDialog.asStateFlow()
     private var lastAutoAttendanceDate: LocalDate? = null
+    // 마지막 출석 준비 요청을 보낸 시점 (deviceClock.elapsedMs) — 보낸 적이 없으면 null
+    private var lastAttendanceWarmUpMs: Long? = null
 
     // 일회성 화면 이벤트
     private val _eventChannel = Channel<HomeEvent>(Channel.BUFFERED)
@@ -361,11 +368,27 @@ class HomeViewModel @Inject constructor(
         lastAutoAttendanceDate = today
         if (!_attendanceUiState.value.isAttendanceCompleted) {
             _showAttendanceDialog.value = true
+            warmUpAttendance()
         }
     }
 
     fun openAttendanceDialog() {
         _showAttendanceDialog.value = true
+        warmUpAttendance()
+    }
+
+    /**
+     * 출석 창이 열릴 때 출석 함수를 미리 깨워, "출석하기"를 누른 뒤 기다리는 시간을 줄인다 (#1027)
+     * 결과를 기다리거나 화면에 알리지 않는다. 실패해도 "출석하기"는 그대로 동작한다 (실패 로그는 Repository가 남김)
+     */
+    private fun warmUpAttendance() {
+        if (_attendanceUiState.value.isAttendanceCompleted || !networkMonitor.isOnline()) return
+
+        val now = deviceClock.elapsedMs()
+        if (lastAttendanceWarmUpMs?.let { now - it < ATTENDANCE_WARM_UP_INTERVAL_MS } == true) return
+
+        lastAttendanceWarmUpMs = now
+        viewModelScope.launch { userRepository.warmUpAttendance() }
     }
 
     fun closeAttendanceDialog() {

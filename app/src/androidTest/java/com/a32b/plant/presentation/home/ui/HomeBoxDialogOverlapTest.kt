@@ -152,6 +152,8 @@ class HomeBoxDialogOverlapTest {
             override val currentUser: StateFlow<User?> = MutableStateFlow(
                 User.create().copy(uid = UID, nickname = "새싹", monthCheck = monthCheck, item = Item(0, 0, 0, 0, 0, box = 3))
             )
+            // 출석 창이 자동으로 열리면 보내는 준비 요청 (#1027)
+            override suspend fun warmUpAttendance(): Result<Unit> = Result.Success(Unit)
         }
         val ensureCurrentUser = EnsureCurrentUserUseCase(
             userRepository,
@@ -194,7 +196,8 @@ class HomeBoxDialogOverlapTest {
                 override fun observeIsOnline() = flowOf(true)
             },
             serverDateTracker = ServerDateTracker(clock),
-            appCheckTokenPrefetcher = {}
+            appCheckTokenPrefetcher = {},
+            deviceClock = clock
         ).also { viewModels += it }
     }
 

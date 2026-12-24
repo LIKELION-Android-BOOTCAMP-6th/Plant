@@ -27,6 +27,7 @@ import com.a32b.plant.fake.FakePotRepository
 import com.a32b.plant.fake.FakeStudyingRepository
 import com.a32b.plant.fake.FakeUserRepository
 import com.a32b.plant.fake.createStudySessionController
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,6 +94,7 @@ class HomeViewModelAttendanceTest {
         )
         val users = FakeUserRepository(User.create().copy(uid = "uid-1", monthCheck = monthCheck))
         val studying = FakeStudyingRepository(unseenStudyRewards = flowOf(emptyList()))
+            .apply { readLocalSessionResult = Result.Success(null) } // 복구할 세션 없음
         val ensureUser = EnsureCurrentUserUseCase(users, object : SessionExpiredNotifier {
             override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
         })
@@ -118,7 +120,8 @@ class HomeViewModelAttendanceTest {
                 override fun observeIsOnline() = flowOf(isOnline)
             },
             serverDateTracker = tracker,
-            appCheckTokenPrefetcher = {}
+            appCheckTokenPrefetcher = {},
+            deviceClock = clock
         )
         val events = mutableListOf<HomeEvent>()
         backgroundScope.launch(dispatcher) { viewModel.events.collect { events += it } }
@@ -302,6 +305,104 @@ class HomeViewModelAttendanceTest {
         assertFalse(env.state.isAttendanceCompleted)
         assertFalse(env.state.isChecking)
         assertEquals(listOf(HomeEvent.ShowToast(ATTENDANCE_NETWORK_ERROR_MESSAGE)), env.events)
+    }
+
+    // 출석 창이 열릴 때 보내는 준비 요청 (#1027)
+
+    @Test
+    fun `출석 창이 자동으로 열리면 준비 요청을 한 번 보내고 화면 상태는 바꾸지 않는다`() = runTest(dispatcher) {
+        val env = createEnv(SERVER_TODAY.atTime(12, 0), check(2, "2026-12-19"))
+        val stateBefore = env.state
+
+        env.viewModel.onHomeResumed()
+
+        assertTrue(env.viewModel.showAttendanceDialog.value)
+        assertEquals(1, env.users.warmUpAttendanceCount)
+        assertEquals(stateBefore, env.state)
+    }
+
+    @Test
+    fun `출석 창을 직접 열면 준비 요청을 보낸다`() = runTest(dispatcher) {
+        val env = createEnv(SERVER_TODAY.atTime(12, 0), check(2, "2026-12-19"))
+
+        env.viewModel.openAttendanceDialog()
+
+        assertEquals(1, env.users.warmUpAttendanceCount)
+    }
+
+    @Test
+    fun `오늘 이미 출석했거나 이번 달을 다 채웠으면 준비 요청을 보내지 않는다`() = runTest(dispatcher) {
+        listOf(check(3, "2026-12-20"), check(28, "2026-12-19")).forEach { monthCheck ->
+            val env = createEnv(SERVER_TODAY.atTime(12, 0), monthCheck)
+
+            env.viewModel.onHomeResumed()
+            env.viewModel.openAttendanceDialog()
+
+            assertEquals(0, env.users.warmUpAttendanceCount)
+        }
+    }
+
+    @Test
+    fun `오프라인이면 출석 창은 열리지만 준비 요청을 보내지 않는다`() = runTest(dispatcher) {
+        val env = createEnv(SERVER_TODAY.atTime(12, 0), check(2, "2026-12-19"), isOnline = false)
+
+        env.viewModel.openAttendanceDialog()
+
+        assertTrue(env.viewModel.showAttendanceDialog.value)
+        assertEquals(0, env.users.warmUpAttendanceCount)
+        assertTrue(env.events.isEmpty())
+    }
+
+    @Test
+    fun `출석 창을 닫았다가 1분 안에 다시 열면 준비 요청을 다시 보내지 않는다`() = runTest(dispatcher) {
+        val env = createEnv(SERVER_TODAY.atTime(12, 0), check(2, "2026-12-19"))
+        env.viewModel.openAttendanceDialog()
+
+        env.viewModel.closeAttendanceDialog()
+        env.clock.advance(ATTENDANCE_WARM_UP_INTERVAL_MS - 1)
+        env.viewModel.openAttendanceDialog()
+        assertEquals(1, env.users.warmUpAttendanceCount)
+
+        env.viewModel.closeAttendanceDialog()
+        env.clock.advance(1)
+        env.viewModel.openAttendanceDialog()
+        assertEquals(2, env.users.warmUpAttendanceCount)
+    }
+
+    @Test
+    fun `준비가 끝나기 전에 출석하기를 눌러도 기다리지 않고 출석한다`() = runTest(dispatcher) {
+        val env = createEnv(SERVER_TODAY.atTime(12, 0), check(2, "2026-12-19"))
+        val warmUpGate = CompletableDeferred<Unit>()
+        env.users.warmUpAttendanceResult = {
+            warmUpGate.await()
+            Result.Success(Unit)
+        }
+        env.serverReturns(AttendanceDecision.Success(newCount = 3, reward = null))
+
+        env.viewModel.openAttendanceDialog()
+        assertFalse(env.state.isChecking)
+        env.viewModel.checkAttendance()
+        assertTodayDone(env.state, count = 3)
+
+        // 준비 응답이 나중에 와도 출석 결과는 그대로다
+        warmUpGate.complete(Unit)
+        assertTodayDone(env.state, count = 3)
+    }
+
+    @Test
+    fun `준비 요청이 실패해도 안내하지 않고 출석할 수 있다`() = runTest(dispatcher) {
+        listOf(AppError.Network(), AppError.Server(), AppError.Auth(), AppError.UnknownUser()).forEach { error ->
+            val env = createEnv(SERVER_TODAY.atTime(12, 0), check(2, "2026-12-19"))
+            env.users.warmUpAttendanceResult = { Result.Failure(error) }
+            env.serverReturns(AttendanceDecision.Success(newCount = 3, reward = null))
+
+            env.viewModel.openAttendanceDialog()
+            assertEquals("출석하기", env.state.buttonText)
+            assertTrue(env.events.isEmpty())
+
+            env.viewModel.checkAttendance()
+            assertTodayDone(env.state, count = 3)
+        }
     }
 
     private companion object {

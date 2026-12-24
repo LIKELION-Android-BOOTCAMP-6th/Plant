@@ -343,6 +343,15 @@ class UserRepositoryImpl @Inject constructor(
         onFailure = { e -> Result.Failure(handleAttendanceError(e)) }
     )
 
+    override suspend fun warmUpAttendance(): Result<Unit> = safeRunCatching {
+        userRemoteDataSource.warmUpAttendance()
+    }.fold(
+        onSuccess = { Result.Success(Unit) },
+        onFailure = { e ->
+            Log.w("UserRepository", "출석 준비 요청 실패: ${e.message}")
+            Result.Failure(e.toFunctionsAppError())
+        }
+    )
 
     private fun handleLocalError(e: Throwable, message: String): AppError {
         Log.e("UserRepository", "$message: ${e.message}", e)

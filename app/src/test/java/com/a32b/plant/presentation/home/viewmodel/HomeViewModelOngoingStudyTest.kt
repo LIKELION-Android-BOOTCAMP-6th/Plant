@@ -97,7 +97,8 @@ class HomeViewModelOngoingStudyTest {
                 override fun observeIsOnline() = flowOf(true)
             },
             serverDateTracker = ServerDateTracker(clock),
-            appCheckTokenPrefetcher = {}
+            appCheckTokenPrefetcher = {},
+            deviceClock = clock
         )
         return viewModel to controller
     }

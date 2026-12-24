@@ -299,6 +299,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
 ```
 홈 → AttendanceCheckDialog
   │   · 상단바 출석 아이콘을 누르거나, 오늘 출석이 남아 있으면 자동으로 열림 (이번 달 28번을 채웠으면 열리지 않음)
+  │   · 열릴 때 오늘 출석이 남아 있고 온라인이면 준비 요청을 보냄 (아래 설명)
   │
   ▼ [출석하기]
   ├─ 오프라인 → 요청하지 않고 안내
@@ -320,6 +321,9 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
   └─ 연결 끊김, 20초 동안 응답 없음 → 네트워크 안내 (출석판은 users 문서 구독 값으로 갱신)
 ```
 
+- 준비 요청(`checkAttendance`에 `warmUp: true`, #1027): 쉬던 함수 서버가 켜지는 시간(콜드 스타트)을 줄이려고 미리 부른다. 서버는 로그인 확인 뒤 `users` 문서를 한 번 읽기만 하고 출석은 처리하지 않는다
+  - 앱은 결과를 기다리지 않고, 실패해도 알리지 않는다. 보낸 지 1분 안에는 창을 다시 열어도 보내지 않는다
+  - `warmUp`을 모르는 예전 함수는 이 요청도 출석으로 처리한다. **함수를 앱보다 먼저 배포하고, 새 앱이 나간 뒤에는 예전 함수로 되돌리지 않는다**
 - 세 결과 모두 서버 시각(`serverTimeMs`)을 담아 온다. 앱은 이후 출석의 "오늘"을 서버 시각 + 응답 뒤 흐른 시간으로 계산한다 (#882)
 - 칸별 보상은 [PRD의 출석 보상표](PRD.md#출석-보상표)에 있다
 
@@ -379,7 +383,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
 
 | 함수 | 하는 일 |
 |------|---------|
-| `checkAttendance` | 출석 판정과 보상 지급 |
+| `checkAttendance` | 출석 판정과 보상 지급, 준비 요청 응답 (2-5) |
 | `openBonusBoxes` | 보너스박스 추첨과 지급 |
 | `purchaseShopItem` | 상점 구매 |
 | `claimDailyGold` | 오늘의 무료 골드 지급 |
