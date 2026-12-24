@@ -11,7 +11,7 @@
 | 바뀌는 것 | 함께 확인할 곳 |
 |-----------|---------------|
 | 수집 항목·SDK 추가/설정 변경 | 처리방침(`docs/legal/privacy.md`), 이 문서 2절(데이터 보안), 4절(광고 ID). 2절 답변이 바뀌면 Play Console 데이터 보안 양식도 다시 입력해 저장하고, "CSV 파일로 내보내기"로 2절 "콘솔 입력 기록"처럼 다시 대조한다 (2026-12-01부터 콘솔에 값이 저장되어 있음) |
-| release 빌드에서 R8(`isMinifyEnabled`)을 켬 | 5절 "가독화 파일 없음" 경고 기록. 매핑 파일 업로드(Play Console 또는 Crashlytics 매핑 업로드)를 함께 확인 |
+| release 빌드의 R8 설정(`isMinifyEnabled`·`isShrinkResources`, #631에서 켬)이나 `app/proguard-rules.pro` 변경 | 5절 "R8과 매핑 파일". Firestore와 주고받는 클래스가 `data/model` 밖에 있으면 keep 규칙이 적용되지 않으므로 위치도 확인 |
 | SDK 추가·Firebase BoM 버전 변경 (광고 ID를 다시 수집하게 될 수 있음) | release 병합 매니페스트(`./gradlew :app:processReleaseMainManifest`, 결과 `app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml`)에 `AD_ID`·`ACCESS_ADSERVICES_*` 권한이 새로 생기지 않았는지, `AndroidManifest.xml`의 광고 ID 설정(#785)이 그대로인지 확인. 새 권한이 생기면 `tools:node="remove"`를 추가하고 4절 "광고 ID" 행 확인 |
 | Firebase BoM·Firebase SDK 버전 변경 | Firebase [Play 데이터 공개 안내](https://firebase.google.com/docs/android/play-data-disclosure)와 release 의존성을 다시 대조해 2절 "#781 확인 내용" 표 갱신 (예: `firebase-functions`가 끌어오는 `firebase-iid`가 빠지거나 바뀌면 처리방침 1절 사의 인스턴스 ID 토큰 문장 확인) |
 | 의존성 추가·버전 변경 (네이티브 라이브러리 `.so`가 새로 들어오거나 바뀔 수 있음), AGP 버전 변경 (번들 설정이 바뀔 수 있음) | 5절 "16KB 페이지 크기 지원"의 "다시 확인할 때" 절차대로 다시 확인 (#611) |
@@ -204,11 +204,23 @@ Google 계정 이름·사진 주소: 앱 코드는 읽지 않음(코드: `displa
 - 개발자 계정 종류: 개인 (2026-11-28 콘솔 "내 정보"에서 확인). 2023-11-13 이후 만든 개인 계정이라 프로덕션 신청 전에 비공개 테스트 12명·14일 조건이 붙음 (근거는 `docs/CLOSED_TEST_TESTER_GUIDE.md` 2부 "개발자 계정 종류 확인")
 - 올릴 파일: #621 서명 AAB
   - 2026-12-01 결정: 내부 테스트에 올린 versionCode 2(main `3d6c6e9e`)를 비공개 테스트 - Alpha 트랙에도 쓴다. `git log 3d6c6e9e..develop -- app/` 결과가 비어 있어(2026-12-01) 새로 만들 이유가 없음. 콘솔에서 Alpha 트랙 "새 버전 만들기" → "라이브러리에서 추가"로 versionCode 2를 고른다
-  - 2026-12-01 Alpha 버전 만들기: App Bundle `2 (1.0.0)`(API 26 이상, 타겟 SDK 36), 출시 노트 ko-KR 3줄(첫 버전 안내, 주요 기능, "마이페이지 > 버그 제보"). 미리보기의 경고 1개는 "가독화(deobfuscation) 파일 없음"인데, release가 `isMinifyEnabled = false`(`app/build.gradle.kts`)라 난독화된 코드가 없어 올릴 매핑 파일이 없으므로 무시함. 나중에 R8을 켜면 매핑 파일 업로드(또는 Crashlytics 매핑 업로드)를 함께 확인
+  - 2026-12-01 Alpha 버전 만들기: App Bundle `2 (1.0.0)`(API 26 이상, 타겟 SDK 36), 출시 노트 ko-KR 3줄(첫 버전 안내, 주요 기능, "마이페이지 > 버그 제보"). 미리보기의 경고 1개는 "가독화(deobfuscation) 파일 없음"인데, release가 `isMinifyEnabled = false`(`app/build.gradle.kts`)라 난독화된 코드가 없어 올릴 매핑 파일이 없으므로 무시함. 이후 #631에서 R8을 켰다 (아래 "R8과 매핑 파일")
   - 2026-12-01 검토 제출: 게시 개요에서 "검토를 위해 변경사항 14개 제출" (비공개 테스트 - Alpha 6개: `2 (1.0.0)` 전체 출시·대한민국·프로덕션과 동기화 해제·트랙 다시 시작·테스터 목록·의견 이메일 / 기본 스토어 등록정보 ko-KR / 앱 콘텐츠 6개: 콘텐츠 등급·타겟층·처리방침 URL·광고·데이터 보안·건강 앱 / 앱 카테고리 "생산성". "제출해 주신 내용"(화면 설명: 게시되지 않았지만 앱 검토 때 고려되는 항목): 로그인 세부정보·광고 ID·정부 앱·금융 기능·포그라운드 서비스). 관리형 게시는 꺼 둠(통과하면 바로 게시). 제출 직후 게시 개요가 "검토 중인 변경사항"으로 바뀌고 그 안에 "일반적으로 발견되는 문제에 대한 빠른 검사 실행 중(최대 12분 남음)"이 표시됨
   - 2026-12-01 검토 결과: 게시 개요 > 제출 활동 > "제출 1"(소스 Play Console, 변경사항 14개)의 상태가 "출시됨"으로 바뀜. 제출 시각 2026-12-01 오전 1:22, 출시됨 시각 같은 날 오전 1:33 (콘솔 화면 표시 시각, 화면에 시간대 표시는 없음). 앱 콘텐츠 변경(데이터 보안 등)과 "제출해 주신 내용"(포그라운드 서비스 선언 등)이 들어간 제출이 거절 없이 "출시됨"으로 게시됨. 항목별 승인 표시는 보지 않음. 게시 뒤에도 Play 정책 검토로 조치가 올 수 있으니 콘솔 알림·개발자 계정 메일을 계속 확인한다
   - 버전이 게시되어 테스터가 참여할 수 있게 됨. 프로덕션 신청 조건(5절 앞부분 "개발자 계정 종류")은 테스터 12명 이상이 14일 이상 계속 참여하는 것이고 참여 시작은 사람마다 다르다. 테스트 기간 날짜·참여 인원 확인은 `docs/CLOSED_TEST_TESTER_GUIDE.md`(#665)에서 정한다
   - 포그라운드 서비스 영상(1절 "녹화 기록", `4f3d5f28`)과 비교: `4f3d5f28..3d6c6e9e`에서 1절 비교 경로와, 경로 밖이지만 영상에 나오는 종료 확인 창(`presentation/core/component/ConfirmDialog.kt`)의 변경은 글자 스타일(#825, 버튼 글자와 일부 화면 글자의 typography 변경, 홈 화분 변경 창 취소 버튼의 글자색 지정 포함), 학습 화면 위 여백 배치(#847), 홈 업그레이드 진행도 줄(#843), 출석·레벨업 창 안내 줄 삭제와 출석판 다음 칸의 TalkBack 상태 설명 "다음 출석" 추가(#804·#805)뿐 (그 밖의 파일 변경은 주석뿐). 출석·레벨업 창은 영상 장면에 없고, 영상에 나오는 화면 문구(`strings.xml` 포함)·알림·서비스 시작·중지 동작은 그대로라 다시 찍지 않음 (2026-12-01, diff로 확인)
+
+### R8과 매핑 파일 (#631)
+
+release 빌드는 R8로 코드·리소스를 축소하고 클래스·함수 이름을 줄인다. 줄인 이름을 원래대로 되돌리려면 그 빌드의 매핑 파일이 필요하다.
+
+| 보는 곳 | 매핑 파일이 전달되는 방법 |
+|---------|--------------------------|
+| Play Console (비정상 종료·ANR) | AAB 안에 들어 있어 따로 올리지 않는다 (`BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`, 2026-12-24 로컬 `bundleRelease` 결과에서 확인) |
+| Crashlytics | release를 빌드할 때 Gradle 작업 `uploadCrashlyticsMappingFileRelease`가 운영 프로젝트로 올린다. 인터넷이 필요하다 |
+
+- 올리지 않을 release를 로컬에서 확인용으로 빌드할 때는 `-x uploadCrashlyticsMappingFileRelease`를 붙이면 매핑 파일을 올리지 않는다. **스토어에 올릴 빌드에는 붙이지 않는다**
+- 새 AAB를 올린 뒤 확인할 것: 미리보기에 "가독화 파일 없음" 경고가 없는지, Crashlytics 스택트레이스가 원래 클래스 이름과 줄 번호로 보이는지 (둘 다 아직 확인하지 않음)
 
 ### 16KB 페이지 크기 지원 (#611)
 

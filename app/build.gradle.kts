@@ -88,7 +88,9 @@ android {
         release {
             manifestPlaceholders["crashlyticsCollectionEnabled"] = true
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = false
+            // R8: 쓰지 않는 코드·리소스를 빼고 이름을 줄인다 (#631). 이름으로 찾는 코드(Firestore DTO 등)는 proguard-rules.pro에서 지킨다
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
