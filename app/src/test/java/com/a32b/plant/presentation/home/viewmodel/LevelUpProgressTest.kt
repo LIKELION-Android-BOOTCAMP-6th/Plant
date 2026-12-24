@@ -23,15 +23,15 @@ class LevelUpProgressTest {
         val expected = listOf(0L to 1L, 1L to 5L, 5L to 15L, 15L to 30L, 30L to 70L, 70L to 150L)
         expected.forEachIndexed { level, (start, end) ->
             assertEquals("Lv$level 시작", start, PotLevelConditions.getProgressStartHours(level))
-            assertEquals("Lv$level 끝", end, PotLevelConditions.getCondition(level)!!.minHoursForLevelUp)
+            assertEquals("Lv$level 끝", end, PotLevelConditions.getMinHours(level))
         }
     }
 
     @Test
     fun 모든_레벨에서_구간_길이가_0보다_크다() {
-        PotLevelConditions.table.keys.forEach { level ->
+        (0 until PotLevelConditions.MAX_LEVEL).forEach { level ->
             val start = PotLevelConditions.getProgressStartHours(level)!!
-            val end = PotLevelConditions.getCondition(level)!!.minHoursForLevelUp
+            val end = PotLevelConditions.getMinHours(level)!!
             assertTrue("Lv$level: $start < $end", start < end)
         }
     }
@@ -55,8 +55,8 @@ class LevelUpProgressTest {
 
     @Test
     fun 모든_레벨에서_100퍼센트와_레벨업_가능_시점이_일치한다() {
-        PotLevelConditions.table.forEach { (level, condition) ->
-            val requiredMs = condition.minHoursForLevelUp * HOUR
+        (0 until PotLevelConditions.MAX_LEVEL).forEach { level ->
+            val requiredMs = PotLevelConditions.getMinHours(level)!! * HOUR
 
             val atRequired = buildLevelUpProgress(pot(level, requiredMs))
             assertEquals("Lv$level 기준 도달", 1f, atRequired.progress, DELTA)

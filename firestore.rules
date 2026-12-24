@@ -654,27 +654,62 @@ service cloud.firestore {
     // 학습 시간 조건은 레벨업 시점에만 확인한다: 나중에 기록을 지워 시간이 조건 아래로 내려가도 오른 레벨은 유지한다
     // 완료된 화분은 레벨업할 수 없다 (홈은 진행 중인 화분만 보여주고, 학습 저장(potStudySaved)도 완료 화분을 거부함)
 
-    // 최고 레벨 — 앱의 PotLevelConditions.table에 조건이 있는 마지막 레벨(5) + 1
+    // 최고 레벨 — 앱의 PotLevelConditions에 조건이 있는 마지막 레벨(5) + 1
     function maxPotLevel() {
       return 6;
     }
 
     // 레벨업 조건 표: 아래 두 함수의 [현재 레벨] 값이 다음 레벨로 올리는 조건이다
-    // 앱 domain/model/LevelUpCondition.kt의 PotLevelConditions.table(minHoursForLevelUp, requiredItems)과 같아야 한다.
-    // 값을 바꾸면 두 곳을 함께 수정한다 — rules-test/test/potLevelUp.test.js가 앱 파일을 읽어 레벨마다 경계값을 확인한다
+    // 앱 domain/model/LevelUpCondition.kt의 PotLevelConditions와 같아야 한다.
+    // 값을 바꾸면 두 곳을 함께 수정한다 — rules-test/test/potLevelUp.test.js가 앱 파일을 읽어 종류·레벨마다 경계값을 확인한다
+    // 학습 시간은 모든 화분 종류가 같다
     function levelUpMinStudyMs(level) {
       return [1, 5, 15, 30, 70, 150][level] * 60 * 60 * 1000;
     }
 
-    function levelUpRequiredItems(level) {
-      return [
-        {'heart': 1},
-        {'sun': 3, 'water': 1, 'heart': 5},
-        {'water': 5, 'sun': 15, 'heart': 22},
-        {'fertilizer': 3, 'sun': 13, 'water': 4},
-        {'nutrient': 1, 'fertilizer': 10, 'sun': 17, 'heart': 30},
-        {'nutrient': 5, 'fertilizer': 10, 'water': 35, 'sun': 30, 'heart': 50}
-      ][level];
+    // 재료 개수는 화분 종류(potType)마다 다르다 (#1023)
+    // 종류 없음(null, 예전 화분)·"default"·여기 없는 종류는 마지막의 기본 표를 쓴다 (앱의 PotType.fromId와 같은 기준)
+    function levelUpRequiredItems(potType, level) {
+      return potType == 'cactus1' ? [
+          {'heart': 1},
+          {'heart': 6, 'sun': 5},
+          {'heart': 23, 'sun': 22, 'water': 2},
+          {'sun': 18, 'water': 2, 'fertilizer': 3},
+          {'heart': 30, 'sun': 26, 'fertilizer': 8, 'nutrient': 1},
+          {'heart': 50, 'sun': 50, 'water': 27, 'fertilizer': 10, 'nutrient': 5}
+        ][level] :
+        potType == 'sunflower1' ? [
+          {'heart': 1},
+          {'heart': 3, 'sun': 4, 'water': 1},
+          {'heart': 14, 'sun': 19, 'water': 5},
+          {'sun': 15, 'water': 5, 'fertilizer': 2},
+          {'heart': 16, 'sun': 24, 'fertilizer': 10, 'nutrient': 1},
+          {'heart': 38, 'sun': 45, 'water': 35, 'fertilizer': 8, 'nutrient': 5}
+        ][level] :
+        potType == 'bamboo1' ? [
+          {'heart': 1},
+          {'heart': 4, 'sun': 1, 'water': 2},
+          {'heart': 22, 'sun': 10, 'water': 7},
+          {'sun': 8, 'water': 6, 'fertilizer': 3},
+          {'heart': 29, 'sun': 12, 'water': 4, 'fertilizer': 9, 'nutrient': 1},
+          {'heart': 40, 'sun': 20, 'water': 41, 'fertilizer': 10, 'nutrient': 5}
+        ][level] :
+        potType == 'xmas1' ? [
+          {'heart': 1},
+          {'heart': 7, 'sun': 2, 'water': 1},
+          {'heart': 30, 'sun': 11, 'water': 5},
+          {'heart': 9, 'sun': 13, 'water': 4, 'fertilizer': 2},
+          {'heart': 48, 'sun': 17, 'fertilizer': 8, 'nutrient': 1},
+          {'heart': 70, 'sun': 29, 'water': 35, 'fertilizer': 8, 'nutrient': 5}
+        ][level] :
+        [
+          {'heart': 1},
+          {'heart': 5, 'sun': 3, 'water': 1},
+          {'heart': 22, 'sun': 15, 'water': 5},
+          {'sun': 13, 'water': 4, 'fertilizer': 3},
+          {'heart': 30, 'sun': 17, 'fertilizer': 10, 'nutrient': 1},
+          {'heart': 50, 'sun': 30, 'water': 35, 'fertilizer': 10, 'nutrient': 5}
+        ][level];
     }
 
     // 아이템 하나가 필요 개수만큼 정확히 줄었는지 (필요 없는 아이템은 그대로여야 함). 줄인 아이템은 0 이상으로 남아야 한다
@@ -709,7 +744,7 @@ service cloud.firestore {
         request.resource.data.potLevel == level + 1 &&
         oldValue('isCompleted', false) == false &&
         oldValue('potTotalStudyingTime', 0) >= levelUpMinStudyMs(level) &&
-        itemsDeductedForLevelUp(userId, levelUpRequiredItems(level));
+        itemsDeductedForLevelUp(userId, levelUpRequiredItems(oldValue('potType', null), level));
     }
 
     // users/{uid} 수정 중 레벨업: 같은 쓰기에서 표시한 화분의 레벨이 1 올라가야 한다 (차감량 검증은 potLeveledUp)

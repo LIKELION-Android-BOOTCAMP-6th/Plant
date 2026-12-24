@@ -20,9 +20,17 @@
   - 기본 종류만 예외로 `default`이다. 기본 종류는 `profileImg`·`unlockedProfileLevels`에 id로 나타나지 않는다 (아래 참고)
 - 표는 앱(종류 정의 한 곳)과 서버(functions)에 같은 값으로 둔다
   - 가격·판매 기간은 **서버 값이 기준**이다. 구매는 #890의 서버 함수가 처리한다
-  - 보안 규칙에는 표를 두지 않는다. 서버가 쓴 "가진 종류"(`ownedPotTypes`)와 "해금 레벨"(`unlockedProfileLevels`)만 확인한다
+  - 보안 규칙에는 이 표를 두지 않는다 (레벨업 재료 개수만 종류별로 둔다, 아래 "레벨업 재료"). 서버가 쓴 "가진 종류"(`ownedPotTypes`)와 "해금 레벨"(`unlockedProfileLevels`)만 확인한다
 - 판매 기간이 끝나도 이미 산 사람은 그 종류로 계속 화분을 만들고 키운다
 - 그림: 480×480, `drawable-xhdpi`, 기존 `ic_pot_lv`처럼 그림 전체를 세로 가운데 정렬. 로그인 화면 애니메이션용 `ic_pot_growth_lv*`는 기본 화분만 쓰므로 종류별로 만들지 않는다
+
+## 레벨업 재료 (#1023)
+
+- 레벨업에 필요한 재료 개수는 종류마다 다르다. 누적 학습 시간과 레벨별 골드 환산 합계는 모든 종류가 같다. 개수는 [PRD의 레벨업 요구 조건](PRD.md#레벨업-요구-조건)에 있다
+- 표는 앱(`domain/model/LevelUpCondition.kt`의 `PotLevelConditions`)과 보안 규칙(`firestore.rules`의 `levelUpRequiredItems`)에 같은 값으로 둔다. `rules-test/test/potLevelUp.test.js`가 앱 파일을 읽어 모든 종류·레벨에서 비교한다
+- `potType`이 없거나 `"default"`이거나 모르는 종류면 앱과 규칙 모두 기본 화분의 표를 쓴다
+- 두 표가 다르면 규칙이 레벨업을 거부한다. 레벨과 재료는 batch 하나라 재료만 줄지는 않는다
+- 새 종류를 추가할 때는 두 표에 함께 넣는다 (앱은 빠뜨리면 컴파일되지 않는다). 재료가 기본 화분과 다르면, 그 종류를 모르는 예전 앱에서는 기본 표로 요청해 레벨업이 거부된다
 
 ## 데이터
 
@@ -113,15 +121,15 @@
 | 새 형식 프로필 보기 (`"cactus1:3"`) | 숫자만 뽑으면 13 → 매핑 밖이라 기본 lv0 그림. 틀리지만 오류는 없다 |
 | 새 형식 값을 차단 목록에 복사 | 20자로 늘린 뒤라 통과 (규칙을 앱 출시보다 먼저 배포해야 한다) |
 | 종류가 있는 화분 보기 | 모르는 필드라 무시하고 기본 그림 |
-| 종류가 있는 화분 레벨업 | 트리거가 `potType`을 보고 맞는 해금 값을 올린다 |
+| 종류가 있는 화분 레벨업 | 옛 앱은 기본 화분의 재료 개수로 요청한다. 재료가 같은 Lv.0 → 1은 통과하고 트리거가 맞는 해금 값을 올린다. Lv.1부터는 재료가 달라 규칙이 거부하고 재료는 줄지 않는다 (#1023) |
 
-- 옛 앱에는 상점이 없어 새 형식 값을 만들 수 없다
+- 옛 앱에는 상점이 없어 새 형식 값을 만들 수 없다. 종류가 있는 화분도 새 앱에서 만든 뒤 옛 앱으로 볼 때만 나온다
 - 출시 뒤 최소 지원 버전을 올려 정리한다 ([FORCE_UPDATE.md](FORCE_UPDATE.md))
 
 ## 배포 순서
 
 1. 규칙·함수를 개발 프로젝트에 배포하고 확인한다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md))
-2. 운영 규칙·함수를 배포한다. 위 호환 표의 옛 앱 동작이 모두 통과하는 규칙이어야 한다
+2. 운영 규칙·함수를 배포한다. 위 호환 표의 옛 앱 동작이 통과하는 규칙이어야 한다. 종류가 있는 화분의 Lv.1 이후 레벨업만 예외로 거부된다 (#1023)
 3. 앱을 출시한다 (#890 상점 포함). 크리스마스 판매가 2027-01-04에 끝나므로 그 전에 출시한다
 4. 새 버전이 테스터에게 퍼진 뒤 `config/app`의 `minVersionCode`를 올린다
 
@@ -134,5 +142,6 @@
   - 화분 수정: `potType` 변경 거부
   - 차단 목록: 18자 `profileImg` 통과, 21자 거부
   - 유저 수정: `ownedPotTypes`·`unlockedProfileLevels`를 앱이 쓰면 거부
+- 레벨업 재료: 규칙은 `potLevelUp.test.js`(종류·레벨별 경계값, 다른 종류의 표 거부), 앱은 `PotLevelConditionsTest`
 - functions: 기본·종류 있는 화분·잘못된 `potType`의 해금 갱신 (`test/integration/unlockProfileLevel.test.js`), 종류 표·id 형식·판매 기간 (`test/unit/potTypes.test.js`)
 - 앱 단위 테스트: `profileImg` 만들기·해석 (옛 형식, 빈 값, 모르는 id, 형식 오류, `PotImageTest`), 종류 표 (`PotTypeTest`), 변환 (`PotMapperTest`, `UserMapperTest`), 프로필 후보 (`GetProfileImageLevelListUseCaseTest`), 새 화분 종류 고르기 (`NewBornTreeViewModelTest`)
