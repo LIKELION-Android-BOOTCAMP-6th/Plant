@@ -235,7 +235,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
                  │
                  ├─ 저장됨 → 로컬 백업 삭제 → 결과 화면
                  ├─ 오프라인 등으로 미확인 → 로컬 백업 유지 → 결과 화면
-                 ├─ 저장할 수 없다고 확인된 기록 (삭제·완료된 화분, 시작한 지 7일 경과, 이전 기록과 시간 겹침 등) → 로컬 백업 삭제 → 안내
+                 ├─ 저장할 수 없다고 확인된 기록 (삭제·완료된 화분, 시작한 지 7일 경과, 마지막으로 저장한 기록이 끝나기 전에 시작한 기록 등) → 로컬 백업 삭제 → 안내
                  └─ 그 밖의 실패 (사유를 알 수 없는 규칙 거부 포함) → 로컬 백업 유지 → 안내 (홈 복구 창에서 다시 저장)
 
 서버: logs 생성 → grantStudyReward 트리거 → 보상 지급 (2-6)
@@ -298,7 +298,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
 
 ```
 홈 → AttendanceCheckDialog
-  │   · 상단바 출석 아이콘을 누르거나, 오늘 출석할 수 있으면 자동으로 열림 (이번 달 28번을 채웠으면 열리지 않음)
+  │   · 상단바 출석 아이콘을 누르거나, 오늘 출석이 남아 있으면 자동으로 열림 (이번 달 28번을 채웠으면 열리지 않음)
   │
   ▼ [출석하기]
   ├─ 오프라인 → 요청하지 않고 안내
@@ -320,7 +320,7 @@ reauthenticateWithGoogle → refreshIdToken → Callable deleteAccount (재인�
   └─ 연결 끊김, 20초 동안 응답 없음 → 네트워크 안내 (출석판은 users 문서 구독 값으로 갱신)
 ```
 
-- 세 결과 모두 서버 시각(`serverTimeMs`)을 담아 온다. 앱은 이후 "오늘"을 서버 시각 + 응답 뒤 흐른 시간으로 계산한다 (#882)
+- 세 결과 모두 서버 시각(`serverTimeMs`)을 담아 온다. 앱은 이후 출석의 "오늘"을 서버 시각 + 응답 뒤 흐른 시간으로 계산한다 (#882)
 - 칸별 보상은 [PRD의 출석 보상표](PRD.md#출석-보상표)에 있다
 
 ### 2-6. 아이템 · 보상 · 상점 시스템
@@ -457,13 +457,13 @@ UI
 | `Server` | 서버에 오류가 발생했어요. | 함수 내부 오류 등 |
 | `Unknown` | 알 수 없는 오류가 발생했어요. | 분류하지 못한 예외 |
 | `Upload` | 저장에 실패했어요. | Firestore 쓰기 실패 |
-| `Local` | 로컬 저장 실패 | DataStore·갤러리 저장 실패 |
+| `Local` | 로컬 저장 실패 | DataStore 읽기·쓰기·삭제 실패, 갤러리 저장 실패 |
 | `Permission` | 권한이 없어요. | 보안 규칙 거부 |
 | `NicknameTaken` | 사용 중인 닉네임이에요. | 닉네임 중복 |
 | `NicknameInvalid` | (사유별 문구) | 닉네임 형식 검사 실패 |
 | `RequiredConsentMissing` | 필수 항목에 동의해 주세요. | 첫 로그인에서 필수 동의 누락 |
 | `InsufficientItems` | 아이템이 부족해요. | 레벨업 재료 부족 |
-| `AccountNotFound` | 이미 탈퇴 처리된 계정이에요. | 탈퇴를 다시 시도했는데 Auth 계정이 이미 없음 (탈퇴 완료로 처리) |
+| `AccountNotFound` | 이미 탈퇴 처리된 계정이에요. | 탈퇴 중 Auth 계정이 이미 없는 것을 확인함 (탈퇴 완료로 처리) |
 | `AccountDeletionIncomplete` | 탈퇴를 끝내지 못했어요. 다시 시도해주세요. | 유저 문서는 지워졌고 Auth 계정은 남음 (#904) |
 | `Custom` | (직접 지정) | 그 밖의 안내, 서버 함수가 보낸 문구 |
 | `Debug` | (직접 지정) | 사용자에게 보여 주지 않는 오류 |

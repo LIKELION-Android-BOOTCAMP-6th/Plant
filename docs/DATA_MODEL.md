@@ -17,7 +17,7 @@ users
     ├── lastSelectedPotId: String
     ├── isFirstLogin: Boolean?           ← 가입 시 true, 첫 로그인 완료(닉네임 설정 + 필수 동의)에서 false. true → false로만 바꿀 수 있음 (#661)
     ├── consentedAt: Timestamp?          ← 필수 항목(만 14세 이상·이용약관·개인정보처리방침) 동의 시각, 서버 시각. isFirstLogin을 false로 바꾸는 쓰기에서 한 번만 생기고 이후 바꿀 수 없음. 앱은 읽지 않음 (#661)
-    ├── activeSessionToken: String?      ← 마지막으로 로그인한 기기의 세션 토큰. 이 기기의 토큰이 아닌 다른 토큰으로 바뀌면 다른 기기에서 로그인한 것으로 보고 로그아웃. 사용자가 직접 로그아웃하면 null로 바꾸고, 세션 만료로 로그아웃될 때는 그대로 둠. null은 다른 기기 로그인으로 보지 않음
+    ├── activeSessionToken: String?      ← 마지막으로 로그인(온라인 자동 로그인 포함)한 기기의 세션 토큰. 이 기기의 토큰이 아닌 다른 토큰으로 바뀌면 다른 기기에서 로그인한 것으로 보고 로그아웃. 사용자가 직접 로그아웃하면 null로 바꾸고, 세션 만료로 로그아웃될 때는 그대로 둠. null은 다른 기기 로그인으로 보지 않음
     ├── totalStudyTime: Long             ← 학습 기록 저장 batch에서만 증가 (#453), 기록 삭제·화분 삭제 batch에서만 감소 (#455)
     ├── lastStudyEndedAt: Timestamp?     ← 마지막 저장 세션의 startedAt + 학습 시간 (세션 겹침 검증, #453)
     ├── lastStudyPotId: String?          ← 마지막 저장 세션의 화분 ID (#453)
@@ -101,7 +101,7 @@ users
 - 앱은 학습 기록을 화분·유저 누적 시간과 같은 batch로만 만들 수 있다. 값 제한은 위 표시와 같고, 시간은 아래를 함께 본다 (글자 수는 UTF-16 단위)
 - 시작한 지 7일이 지난 기록은 저장할 수 없다. 오프라인으로 저장한 기록도 서버에 닿는 시각으로 판단한다 (#633)
 - 종료 시각(`startedAt` + `studyingTime`)은 서버 시각보다 5분 넘게 뒤일 수 없다
-- 이전에 저장한 세션과 시간이 겹치면 거부한다 (`users.lastStudyEndedAt` 기준, #453)
+- 마지막으로 저장한 세션의 종료 시각(`users.lastStudyEndedAt`)보다 먼저 시작한 기록은 거부한다. 시간이 겹치지 않아도, 먼저 공부한 기록이 나중 기록보다 늦게 도착하면 거부된다 (#453)
  
 ### activities
 ```
@@ -116,7 +116,7 @@ activities
     └── createAt: Timestamp       ← 서버 시각
 ```
 - 게시글이 지워지면 그 글을 가리키는(`targetId`) activity는 다른 사용자의 댓글·좋아요·북마크까지 트리거(functions `onPostDeleted`)가 모두 지운다 (#980). 앱은 작성자 본인의 게시물·댓글 activity만 바로 지운다 (남의 activity는 보안 규칙상 게시글이 지워진 뒤 지울 수 없음)
-- 게시글·댓글이 숨겨지면 함수가 `title`·`comment`를 숨김 문구로 바꾸고, 숨김을 풀면 원래 내용으로 되돌린다 (#635)
+- 게시글이 숨겨지면 함수가 그 글을 가리키는 모든 activity의 `title`을, 댓글이 숨겨지면 그 댓글 activity의 `comment`를 숨김 문구로 바꾸고, 숨김을 풀면 게시글·댓글의 원래 제목·내용을 넣는다 (#635)
  
 ### posts
 ```
@@ -131,7 +131,7 @@ posts
     ├── tag                        ← 대분류 태그 (#893, 예전 글도 콘솔에서 직접 옮김). 글 목록 태그 필터는 tag.id로 거른다
     │   ├── id: String
     │   ├── name: String
-    │   ├── parentId: String       ← 대분류는 빈 값. 새 앱은 쓰지 않지만, 1.0.2 이하 글 수정 화면은 태그 전체(id·name·parentId·no)가 같아야 선택된 칩을 표시하므로 이전할 때 빈 값·표의 no로 맞춘다
+    │   ├── parentId: String       ← 대분류는 빈 값. 새 앱은 빈 값으로 저장만 하고 화면이나 판단에 쓰지 않지만, 1.0.2 이하 글 수정 화면은 태그 전체(id·name·parentId·no)가 같아야 선택된 칩을 표시하므로 이전할 때 빈 값·표의 no로 맞춘다
     │   └── no: Int
     ├── commentCount: Int          ← 앱은 글을 만들 때 0만 넣고, 이후에는 댓글 생성·삭제 트리거(functions)가 댓글 수를 세어 저장 (#528)
     ├── likeCount: Int
@@ -170,7 +170,7 @@ posts
 | `studyingTime` | Long | 학습 시간 (밀리초) |
 | `startedAt` | Long | 시작 시각 (epoch 밀리초) |
 | `createAt` | Long? | 저장 시각 (epoch 밀리초) |
-| `selected` | Boolean | 앱의 기록 선택 상태가 함께 저장된 값 |
+| `selected` | Boolean | 지금 앱은 항상 `false`로 저장하고, 읽은 값도 쓰지 않는다 |
 
 - `author`·`user`의 `nickname`·`profileImg`는 쓸 때의 `users` 값을 복사한 것이다. 프로필을 바꾸면 트리거(functions `syncProfileOnUserUpdate`)가 예전 글·댓글과 `studying/{uid}`의 사본을 지금 `users` 값으로 맞춘다 (#670). 글·댓글은 앱이 다시 불러올 때 바뀐 값이 보인다. 공부 화면의 공부 중 카드는 실시간 구독이라 다시 불러오지 않아도 바뀐다
 - 차단 목록(`users/{uid}/blocks`)의 `nickname`·`profileImg`는 차단 시점 값이라 바뀌지 않는다
