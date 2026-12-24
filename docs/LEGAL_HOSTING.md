@@ -129,7 +129,8 @@ firebase deploy --only hosting --project plant-82b09
 Hosting 배포는 사이트 전체를 `hosting/public` 내용으로 **바꾼다**. 폴더에 없는 파일은 운영 사이트에서 사라진다.
 
 - 2026-11-20에 운영 사이트에서 확인한 파일: `privacy-policy.html`, `index.html`(Firebase 기본 "Welcome" 페이지), `404.html`(Firebase 기본 "Page Not Found" 페이지). 이 중 `index.html`·`404.html`은 운영 파일을 그대로 받아 `hosting/public`에 넣었다
-- 확인 방법: 알려진 파일 이름을 하나씩 요청해 상태 코드를 봤다 (`terms.html`, `favicon.ico`, `robots.txt` 등은 404). 운영 버전의 전체 파일 목록은 조회하지 못했다. **첫 배포 전에 처음 배포했던 폴더(`firebase init hosting`으로 만든 `public` 폴더)를 찾아 파일 목록을 비교**하고, 빠진 파일이 있으면 `hosting/public`에 추가한다
+- 확인 방법: 알려진 파일 이름을 하나씩 요청해 상태 코드를 봤다 (`terms.html`, `favicon.ico`, `robots.txt` 등은 404). 그때 운영 버전의 전체 파일 목록은 조회하지 못했다
+- 2026-11-20에 레포에서 처음 배포했다 (#607). 그 전에 처음 배포했던 폴더(`firebase init hosting`으로 만든 `public` 폴더)와 파일 목록을 비교했다는 기록은 없다 (미확인). 그 뒤 여러 번 배포해 지금 운영 사이트는 레포 내용이므로, 이 비교는 더 하지 않는다. 예전 파일이 빠진 것을 알게 되면 `hosting/public`에 추가한다
 - 같은 사이트에 새 페이지(예: #632 계정 삭제 안내)를 올릴 때도 `hosting/public`에 넣어 한 번에 배포한다
 
 ## 주의

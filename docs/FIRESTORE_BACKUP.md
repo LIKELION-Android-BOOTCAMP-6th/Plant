@@ -16,7 +16,7 @@
 | 예약 백업 | 매일 (`DAILY`), 보관 7일 (`604800s`) | 하루 1번 백업이 생기고 7일 지난 백업은 자동 삭제 |
 | 백업 일정 ID | `ec797685-86af-442d-83f7-85d68028162f` | 일정 수정·삭제 시 사용 |
 | PITR (특정 시점 복구) | 켬 (`POINT_IN_TIME_RECOVERY_ENABLED`), 보관 7일 (`604800s`) | 최근 7일 안의 시점(분 단위)으로 새 DB를 만들 수 있음 |
-| PITR 시작 시점 | `2026-11-18T14:00:00Z` (한국 시간 11-18 23:00) | 켠 직후 조회한 값 (켠 시각은 14:59Z). 이 시각 이전으로는 돌아갈 수 없음. 켠 지 7일이 지나면 "지금부터 7일 전"으로 계속 바뀔 것으로 예상한다 (아직 확인 전, 실제 값은 "설정 확인"으로 본다) |
+| PITR 시작 시점 | `2026-11-18T14:00:00Z` (한국 시간 11-18 23:00) | 켠 직후 조회한 값 (켠 시각은 14:59Z). 이 시각 이전으로는 돌아갈 수 없음. 켠 지 7일이 지난 뒤로는 "지금부터 약 7일 전"으로 계속 바뀐다 (2026-12-24 03:52Z에 조회한 값 `2026-12-17T03:53:00Z`). 지금 값은 "설정 확인"으로 본다 |
 | 위치 | `asia-northeast3` (서울) | 복원한 DB도 같은 위치에 생김 |
 | 삭제 보호 | 켬 (`DELETE_PROTECTION_ENABLED`, 2026-11-19 15:05Z) | `(default)` DB를 지우는 명령이 거부됨 (운영 DB에는 실행해 보지 않았고, 삭제 보호가 켜진 복제 DB로 `Cannot delete the database because delete protection state is set to DELETE_PROTECTION_ENABLED` 거부를 확인함). 복원 DB 삭제 단계에서 이름을 잘못 적어도 운영 DB가 지워지지 않게 켬 |
 
@@ -62,7 +62,7 @@ DB 크기별 월 추정 (백업 + PITR만, 원래 저장 요금 제외):
 | `gcloud` (Google Cloud CLI) | 컬렉션 옮기기 (내보내기·가져오기) | PC에 설치하지 않아도 [Cloud Shell](https://shell.cloud.google.com/?project=plant-82b09)(브라우저)에 들어 있음 |
 | Node.js + `firebase-admin` | 문서 수 대조, 데이터 초기화 직전 `Tags` 개수 | Cloud Shell에 Node.js가 들어 있고, Cloud Shell에서는 로그인한 계정 권한으로 Admin SDK가 동작 |
 
-모든 명령에 `--project plant-82b09`를 붙인다. firebase 명령을 이 레포 폴더에서 `--project` 없이 실행하면 `firebase use`로 고른 프로젝트, 고른 적이 없으면 `.firebaserc`의 기본값에 실행된다. 기본값은 #846이 들어간 브랜치에서 **개발 프로젝트**(`plant-dev-9df02`), 그 전 브랜치(예: release 머지 전의 main)에서 운영이다. 레포 밖(Cloud Shell 등 `.firebaserc`가 없는 폴더)에서 고른 프로젝트도 없으면 `No currently active project`로 실패한다 (CLI 코드의 문구, 실행으로는 확인하지 않음). `gcloud` 명령은 `.firebaserc`를 읽지 않으므로 `--project=plant-82b09`를 따로 붙인다 (버킷 주소로 대상이 정해지는 `gcloud storage rm`은 제외).
+모든 명령에 `--project plant-82b09`를 붙인다. firebase 명령을 이 레포 폴더에서 `--project` 없이 실행하면 `firebase use`로 고른 프로젝트, 고른 적이 없으면 `.firebaserc`의 기본값에 실행된다. 기본값은 #846이 들어간 브랜치에서 **개발 프로젝트**(`plant-dev-9df02`), 그 전 브랜치(예: #846 전에 갈라져 develop을 받지 않은 작업 브랜치)에서 운영이다. 레포 밖(Cloud Shell 등 `.firebaserc`가 없는 폴더)에서 고른 프로젝트도 없으면 `No currently active project`로 실패한다 (CLI 코드의 문구, 실행으로는 확인하지 않음). `gcloud` 명령은 `.firebaserc`를 읽지 않으므로 `--project=plant-82b09`를 따로 붙인다 (버킷 주소로 대상이 정해지는 `gcloud storage rm`은 제외).
 
 ## 설정 확인
 
@@ -150,10 +150,10 @@ const {getFirestore} = require("firebase-admin/firestore");
 const app = initializeApp({projectId: "plant-82b09"});
 // 하위 컬렉션 포함, 경로와 관계없이 같은 ID의 컬렉션을 모두 센다 (collectionGroup)
 const COLLECTION_IDS = [
-  "users", "pots", "logs", "boxOpenings",
+  "users", "pots", "logs", "blocks", "boxOpenings", "shopPurchases",
   "posts", "comments", "likes", "activities",
   "studying", "Tags", "nicknames", "reports", "feedbacks",
-  "moderation", "hiddenComments",
+  "moderation", "hiddenComments", "config",
 ];
 
 async function countAll(databaseId) {
@@ -189,7 +189,8 @@ node count.js restore-20261118
 ```
 
 - 백업·복제 시점 이후 `(default)`에 쌓인 데이터만큼 수가 다를 수 있다. 테스트 사용자가 없는 시간에 하거나, 차이가 그 시간 동안의 활동으로 설명되는지 본다
-- 최상위 컬렉션 목록에 `COLLECTION_IDS`에 없는 이름이 보이면 (새 컬렉션이 생긴 것) 목록에 추가하고 이 문서도 고친다
+- 최상위 컬렉션 목록에 `COLLECTION_IDS`에 없는 이름이 보이면 (새 컬렉션이 생긴 것) 목록에 추가하고 이 문서도 고친다. **하위 컬렉션은 이 출력에 나오지 않으므로**, 새로 만들 때 직접 추가한다
+- `COLLECTION_IDS`는 `firestore.rules`의 컬렉션 15개에, 규칙에 없는 3개를 더한 것이다: `boxOpenings`·`shopPurchases`(함수만 씀), `likes`(예전 좋아요 방식). 2026-12-24에 `blocks`·`config`·`shopPurchases`를 추가했고, 추가한 뒤 `count.js`를 다시 실행해 보지는 않았다
 - `count()`는 문서를 다 읽지 않는 집계라 읽기 비용이 적다
 
 ## 지운 컬렉션만 다시 옮기기
@@ -288,12 +289,12 @@ firebase firestore:databases:delete restore-20261118 --project plant-82b09
 - 성공 메시지에는 DB 이름 대신 내부 ID(`.../databases/9d480eda-...` 같은 UUID)가 나온다. 이름이 안 보여도 정상이다
 - 지운 뒤 `firebase firestore:databases:list --project plant-82b09`에 `(default)`만 남았는지 확인한다
 
-## 데이터 초기화 직전 (#642)
+## 데이터 초기화 직전
 
-비공개 테스트 전 데이터 초기화(`Tags`만 남김)처럼 큰 삭제를 하기 전에:
+비공개 테스트 전 데이터 초기화(#642, 2026-11-30에 끝남. 아래 "실행 기록")처럼 큰 삭제를 하기 전에:
 
 1. `firebase firestore:backups:list --location asia-northeast3 --project plant-82b09`로 가장 최근 백업이 `READY`인지와 그 스냅샷 시각을 확인한다 (백업 시각이 매일 달라서 간격이 24시간을 넘을 수 있다. 실제 안전장치는 3단계의 PITR이다)
-2. 아래 명령으로 `Tags` 문서 수를 세어 적어 둔다 (2026-11-19 기준 32개. #893으로 예전 문서를 지우고 대분류를 넣은 뒤에는 10개). Cloud Shell의 `~/plant-restore-check` 폴더("문서 수 대조"에서 `firebase-admin`을 설치한 곳)에서 실행한다
+2. 아래 명령으로 `Tags` 문서 수를 세어 적어 둔다 (2026-12-18 #893으로 예전 문서 32개를 지우고 대분류를 넣은 뒤 10개). Cloud Shell의 `~/plant-restore-check` 폴더("문서 수 대조"에서 `firebase-admin`을 설치한 곳)에서 실행한다
 
    ```bash
    cd ~/plant-restore-check
@@ -304,6 +305,19 @@ firebase firestore:databases:delete restore-20261118 --project plant-82b09
 
 - `count.js`는 복원 DB와 비교하는 용도라 `(default)`만 세지 못한다 (DB 이름을 빠뜨리거나 `(default)`를 적으면 종료). 그래서 `Tags`는 위 명령으로 센다
 
+### 실행 기록: 비공개 테스트 전 초기화 (#642, 2026-11-30)
+
+| 항목 | 내용 |
+|---|---|
+| 직전 백업 | 스냅샷 `2026-11-29T15:19:52Z`, `READY` |
+| 시작 직전 시각 | `2026-11-30T13:02:23Z` (PITR로 되돌릴 때 쓸 시각은 `13:02:00Z`. 보관 7일이 지나 지금은 쓸 수 없음) |
+| 지운 컬렉션 | `users`, `posts`, `activities`, `nicknames`, `reports`, `feedbacks`, `studying` (하위 컬렉션 포함, `13:03:18Z`에 끝남) |
+| 남긴 컬렉션 | `Tags`, `config` |
+| `Tags` 문서 수 | 전후 모두 32개. 2단계의 Cloud Shell 명령이 아니라 Firestore REST API 집계로 셈 |
+| Auth 사용자 | 9명을 따로 삭제 (`13:05:46Z`). Auth는 Firestore 백업·PITR로 되살릴 수 없음 |
+
+자세한 기록은 [#642 댓글](https://github.com/LIKELION-Android-BOOTCAMP-6th/Plant/issues/642#issuecomment-7279305852)에 있다.
+
 ## 복원 테스트 기록
 
 | 날짜 | 방법 | 복원 DB | 문서 수 대조 | 삭제 | 비고 |
@@ -313,5 +327,5 @@ firebase firestore:databases:delete restore-20261118 --project plant-82b09
 
 - 2026-11-19 삭제 보호를 켠 뒤 임시 DB 3개(`restore-protect-test`, `clone-protect-test`, `clone-protect-test2`)로 "두 방법 공통"의 삭제 보호 표를 확인했다. 삭제 보호가 켜진 `clone-protect-test2`는 바로 지우면 거부되고, "복원 DB 삭제" 1~3단계대로 끈 뒤 지워졌다. 3개 모두 지우고 목록에 `(default)`만 남음 (문서 수 대조는 하지 않음)
 - 표의 두 테스트에서 문서 수는 위 `count.js`와 같은 `collectionGroup` 집계를 Firestore REST API(`runAggregationQuery`)로 실행해 셌다 (PC에 `gcloud`·Admin SDK 인증이 없어서 Firebase CLI 로그인 토큰을 씀)
-- `count.js` 자체는 Firestore 에뮬레이터에서 두 DB에 다른 개수의 문서를 넣고 실행해 확인했다: 하위 컬렉션(`pots`·`logs`) 포함 개수, 개수가 다를 때 "다름" 표시, 목록에 없는 최상위 컬렉션 표시, DB 이름을 빠뜨리거나 `(default)`를 적으면 안내 문구와 함께 종료 코드 1로 끝남. Cloud Shell에서는 아직 실행하지 않았다 (**미확인**)
-- "데이터 초기화 직전" 2단계의 `Tags` 개수 명령은 Firestore 에뮬레이터에서 실행해 개수 출력과 종료 코드 0을 확인했다. Cloud Shell에서는 아직 실행하지 않았다 (**미확인**)
+- `count.js` 자체는 Firestore 에뮬레이터에서 두 DB에 다른 개수의 문서를 넣고 실행해 확인했다: 하위 컬렉션(`pots`·`logs`) 포함 개수, 개수가 다를 때 "다름" 표시, 목록에 없는 최상위 컬렉션 표시, DB 이름을 빠뜨리거나 `(default)`를 적으면 안내 문구와 함께 종료 코드 1로 끝남. Cloud Shell에서 실행한 기록은 없다 (**미확인**)
+- "데이터 초기화 직전" 2단계의 `Tags` 개수 명령은 Firestore 에뮬레이터에서 실행해 개수 출력과 종료 코드 0을 확인했다. Cloud Shell에서 실행한 기록은 없다 (**미확인**. #642 초기화 때는 REST API로 셈)

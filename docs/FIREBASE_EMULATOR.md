@@ -40,6 +40,7 @@ firebase emulators:start
 | Auth | 127.0.0.1:9099 | |
 | Functions | 127.0.0.1:5001 | 함수 코드(`functions/`)를 저장하면 자동으로 다시 불러옴 |
 | Firestore | 127.0.0.1:8080 | 규칙은 `firestore.rules`를 사용 (저장하면 자동 반영) |
+| Hosting | 127.0.0.1:5000 | `firebase.json`에 `hosting` 설정이 있어 `--only` 없이 실행하면 함께 켜짐. `emulators`에 포트를 적지 않아 기본값 5000을 씀 ([LEGAL_HOSTING.md](LEGAL_HOSTING.md#주의)) |
 
 포트는 `firebase.json`의 `emulators`에서 바꿀 수 있다. "port taken" 오류가 나면 해당 포트를 쓰는 다른 프로그램을 끄거나 포트를 바꾼다.
 
@@ -118,18 +119,26 @@ npm --prefix rules-test test
 
 | 파일 | 대상 |
 |---|---|
-| `test/users.test.js` | `users`, 하위 `pots`·`logs` |
+| `test/users.test.js` | `users`(닉네임, 첫 로그인 필수 동의), 하위 `pots`·`logs` |
+| `test/profileImg.test.js` | 프로필 이미지 해금 레벨 검사(`users.profileImg`), 화분 종류 프로필 (#602, #889) |
+| `test/rewardLock.test.js` | 서버만 쓰는 보상·재화·학습 시간 필드 잠금(`users`·`pots`의 생성·수정) (#532) |
+| `test/blocks.test.js` | `users/{uid}/blocks` 사용자 차단·해제 (#660) |
 | `test/studyLogs.test.js` | 학습 기록 저장 batch 검증(기록 생성 + 화분·유저 학습 시간), 보상 확인 표시, 쌓인 보상 조회 (#453) |
-| `test/potCompleteDelete.test.js` | 화분 완료·학습 기록 삭제·화분 삭제 batch 검증 (#455) |
+| `test/potName.test.js` | 화분 이름 검사(생성·이름 변경) (#561) |
+| `test/potType.test.js` | 화분 종류(`potType`): 산 종류만 만들기, 만든 뒤 변경 금지, 서버만 쓰는 필드 (#889) |
+| `test/potGoalPresets.test.js` | 화분별 자주 쓰는 목표(`goalPresets`) 개수·길이·중복 검사 (#895) |
+| `test/potCompleteDelete.test.js` | 화분 완료·완료 되돌리기·학습 기록 삭제·화분 삭제 batch 검증 (#455, #887) |
 | `test/potLevelUp.test.js` | 화분 레벨업 batch 검증(레벨 +1, 학습 시간 조건, 아이템 차감량). 앱 `LevelUpCondition.kt`를 읽어 레벨마다 경계값을 확인하므로 조건 표가 앱과 규칙에서 다르면 실패 (#456) |
-| `test/posts.test.js` | `posts`(작성·수정·좋아요·신고), 하위 `comments`, `reports`, `moderation`(하위 `hiddenComments`) |
+| `test/posts.test.js` | `posts`(작성·수정·좋아요·신고·숨김 글), 하위 `comments`, `reports`, `moderation`(하위 `hiddenComments`) |
+| `test/activities.test.js` | `activities` 내 활동 목록(게시글·댓글·좋아요·북마크) (#625) |
+| `test/config.test.js` | `config/app` 최소 지원 버전 설정 (#662) |
 | `test/others.test.js` | `nicknames`, `feedbacks`, `studying`, `Tags` |
 
 - 테스트 파일은 `test/` 폴더에 `*.test.js`로 만든다 (하위 폴더도 자동 포함)
 - ⚠️ `test/` 폴더 안의 `.js` 파일은 이름과 관계없이 **전부 테스트로 실행**된다 (Node 기본 규칙). 공통 함수 파일은 `helpers.js`처럼 `test/` **밖**에 둔다
 
 테스트 이름에 `[현재 허용 - #번호에서 ...]`가 붙은 것은 **알려진 구멍을 현재 동작 그대로 기록한 테스트**다.
-해당 이슈에서 규칙을 고치면 `assertSucceeds` → `assertFails`로 바꾼다.
+해당 이슈에서 규칙을 고치면 `assertSucceeds` → `assertFails`로 바꾸고 이름의 표시도 지운다. 2026-12-24 기준 이 표시가 붙은 테스트는 없다.
 
 ### CI에서도 실행됨 (#539)
 
@@ -145,7 +154,7 @@ GitHub Actions(`.github/workflows/rules-test.yml`)가 같은 명령(`npm --prefi
   - 브랜치 보호 규칙에 등록된 이름은 job 이름인 `rules-test`. **워크플로의 job 이름을 바꾸면 보호 규칙도 함께 바꿀 것** (안 바꾸면 모든 PR이 "Expected — Waiting for status"로 영원히 대기)
 - 머지 후 실행은 **각자는 통과했지만 합치면 깨지는 PR 조합**을 잡고, 캐시를 develop·main에 만들어 다른 PR도 재사용하게 한다 (PR에서 만든 캐시는 그 PR 안에서만 쓰임)
 - 앱 빌드(`android-build.yml`)와 **별도 워크플로**라 한쪽이 실패해도 다른 쪽 결과에 영향 없음
-- 경로 조건 없이 **모든 PR에서 실행**한다 (나중에 머지 필수 검사로 지정해도 건너뛴 PR이 대기 상태로 막히지 않도록)
+- 경로 조건 없이 **모든 PR에서 실행**한다 (머지 필수 검사라, 경로 조건으로 건너뛰면 그 PR이 대기 상태로 막힐 수 있다)
 - 10분 안에 끝나지 않으면(테스트·에뮬레이터 멈춤) 실패로 처리된다. 평소에는 2분 이내
 - CI 환경: JDK 21, Node 24, `firebase-tools@15`. 에뮬레이터 프로그램은 `~/.cache/firebase/emulators`로 캐시
 - 실패·시간 초과 시 에뮬레이터 로그(`rules-test/*.log`)가 실행 결과의 Artifacts(`rules-test-logs`)에 올라간다 (실행 결과 페이지 **Summary** 맨 아래)
@@ -230,7 +239,7 @@ GitHub Actions(`.github/workflows/functions-test.yml`, job 이름 `functions-tes
 - 구성은 규칙 테스트 CI와 같다 (JDK 21, Node 24, `firebase-tools@15`, 에뮬레이터 캐시, 경로 조건 없이 항상 실행)
 - 10분 안에 끝나지 않으면 실패로 처리된다 (Windows PC에서 `npm --prefix functions test` 전체 약 2분 45초, 1회 측정)
 - 실패·시간 초과 시 에뮬레이터 로그(`functions/*.log`)가 Artifacts(`functions-test-logs`)에 올라간다
-- 머지 필수 검사로 지정할지는 별도로 정한다 (지정하면 job 이름을 바꿀 때 보호 규칙도 함께 바꿀 것)
+- **머지 필수 검사가 아니다** (2026-12-24 확인: `develop`의 필수 검사는 `build`, `rules-test` 둘). ❌여도 머지 버튼이 막히지 않으므로 직접 확인한다. 나중에 지정하면 job 이름을 바꿀 때 보호 규칙도 함께 바꿀 것
 
 ## 데이터를 남기고 싶을 때 (선택)
 
