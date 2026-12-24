@@ -24,6 +24,7 @@ import com.a32b.plant.domain.model.StudySaveResult
 import com.a32b.plant.domain.model.StudyingGoalDraft
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.model.StudyingUsersSnapshot
 import com.a32b.plant.domain.model.UnseenStudyReward
 import com.a32b.plant.domain.repository.StudyingRepository
 import com.a32b.plant.domain.result.Result
@@ -32,7 +33,10 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import java.io.IOException
 import java.time.LocalDate
 import javax.inject.Inject
@@ -58,8 +62,10 @@ class StudyingRepositoryImpl @Inject constructor(
      * - 끊긴 동안 목록은 마지막으로 받은 값이고 유즈케이스의 1분 재필터는 계속 돈다.
      *   updatedAt이 갱신되지 않으므로 사람들은 각자의 마지막 갱신 뒤 25분이 지나면 차례로 숨겨진다
      */
-    override fun observeStudyingUser(tag: String, limit: Int): Flow<List<StudyingUser>> {
+    override fun observeStudyingUser(tag: String, limit: Int): Flow<StudyingUsersSnapshot> {
         return studyingRemoteDataSource.observeStudyingUser(tag, limit.toLong())
+            .map { result -> StudyingUsersSnapshot(result.users.map { it.toDomain() }, isFromServer = !result.isFromCache) }
+            .markNotFromServerOnError()
             .resubscribeOnError(
                 shouldResubscribe = { e -> e.isPermissionDenied() && studyingRemoteDataSource.isSignedIn() },
                 // 관찰(#943)용으로 끊길 때마다 같은 문구로 남긴다
@@ -67,7 +73,6 @@ class StudyingRepositoryImpl @Inject constructor(
                     Log.e("StudyingRepository", "학습중 유저 구독 실패: ${e.message} — ${delayMs / 1000}초 뒤 다시 구독", e)
                 }
             )
-            .map { dtoList -> dtoList.map { it.toDomain() } }
             .catch { e -> Log.e("StudyingRepository", "학습중 유저 구독 실패: ${e.message}", e) }
     }
 
@@ -355,5 +360,24 @@ class StudyingRepositoryImpl @Inject constructor(
 
         /** 홈 복구 창 판단 전 대기열이 비기를 기다리는 시간 — 홈이 보일 때마다 실행되므로 짧게 둠 */
         val PENDING_WRITES_TIMEOUT = 3.seconds
+    }
+}
+
+/**
+ * 구독이 끊기면 마지막 목록을 "서버에서 확인하지 못함"으로 한 번 더 보내고 오류는 그대로 내려보낸다 (#1028)
+ * 끊긴 동안 유령 거르기로 목록이 비어도 화면이 "혼자 공부하고 있어요"라고 단정하지 않게 한다
+ */
+internal fun Flow<StudyingUsersSnapshot>.markNotFromServerOnError(): Flow<StudyingUsersSnapshot> {
+    val source = this
+    return flow {
+        var last: StudyingUsersSnapshot? = null
+        emitAll(
+            source
+                .onEach { last = it }
+                .catch { e ->
+                    last?.let { emit(it.copy(isFromServer = false)) }
+                    throw e
+                }
+        )
     }
 }

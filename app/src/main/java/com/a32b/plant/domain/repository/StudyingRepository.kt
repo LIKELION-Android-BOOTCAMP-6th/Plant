@@ -7,6 +7,7 @@ import com.a32b.plant.domain.model.StudySaveResult
 import com.a32b.plant.domain.model.StudyingGoalDraft
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.model.StudyingUsersSnapshot
 import com.a32b.plant.domain.model.UnseenStudyReward
 import com.a32b.plant.domain.result.Result
 import kotlinx.coroutines.flow.Flow
@@ -16,9 +17,9 @@ interface StudyingRepository {
 
     /**
      * 같은 분류(tag)로 공부 중인 사용자 구독 — 저장된 공부 시간 내림차순 [limit]명
-     * 구독이 실패하면 로그만 남기고 Flow가 끝난다 (마지막 목록 유지)
+     * 구독이 실패하면 로그만 남기고 Flow가 끝난다 (마지막 목록 유지, isFromServer만 false로 바꿔 한 번 더 보낸다 #1028)
      */
-    fun observeStudyingUser(tag: String, limit: Int): Flow<List<StudyingUser>>
+    fun observeStudyingUser(tag: String, limit: Int): Flow<StudyingUsersSnapshot>
 
     /** 같은 분류(tag)로 공부 중인 사용자 한 번 조회 (서버만, 오프라인이면 실패) — 공부 화면 "더 보기" (#893) */
     suspend fun getStudyingUsers(tag: String, limit: Int): Result<List<StudyingUser>>

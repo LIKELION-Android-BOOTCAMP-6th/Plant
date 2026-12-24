@@ -2,12 +2,14 @@ package com.a32b.plant.domain.usecase.studying
 
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.model.StudyingUsersSnapshot
 import com.a32b.plant.domain.usecase.studying.ObserveStudyingUsersUseCase.Companion.REFILTER_INTERVAL_MS
 import com.a32b.plant.domain.usecase.studying.ObserveStudyingUsersUseCase.Companion.STALE_THRESHOLD_MS
 import com.a32b.plant.fake.FakeStudyingRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -131,7 +133,7 @@ class ObserveStudyingUsersUseCaseTest {
         // 마지막 갱신이 기준 시간 1분 전 — 지금은 보이고, 리스너가 다시 불리지 않아도 1분 뒤 다시 걸러 사라져야 한다
         val source = MutableStateFlow(listOf(user("ghost", now - STALE_THRESHOLD_MS + REFILTER_INTERVAL_MS), user("a", now + 10 * 60 * 1000L)))
         val emitted = mutableListOf<List<StudyingUser>>()
-        val job = launch { createUseCase(source)("tag", limit).toList(emitted) }
+        val job = launch { createUseCase(source)("tag", limit).map { it.users }.toList(emitted) }
 
         runCurrent()
         assertEquals(listOf("ghost", "a"), uids(emitted.last()))
@@ -147,7 +149,7 @@ class ObserveStudyingUsersUseCaseTest {
         // 갱신은 10분마다라 그 사이 리스너가 다시 불리지 않아도, 다시 거를 때마다 보이는 시간이 늘어나야 한다
         val source = MutableStateFlow(listOf(user("a", now, 30 * minute)))
         val emitted = mutableListOf<List<StudyingUser>>()
-        val job = launch { createUseCase(source)("tag", limit).toList(emitted) }
+        val job = launch { createUseCase(source)("tag", limit).map { it.users }.toList(emitted) }
 
         runCurrent()
         assertEquals(30 * minute, emitted.last().single().studyingTime)
@@ -159,10 +161,26 @@ class ObserveStudyingUsersUseCaseTest {
     }
 
     @Test
+    fun `서버에서 확인한 목록인지는 거른 뒤에도 그대로 전달한다`() = runTest {
+        // 캐시 목록이 유령을 걸러 비어도 "서버에서 확인한 빈 목록"으로 바뀌면 안 된다 (#1028)
+        val source = MutableStateFlow(StudyingUsersSnapshot(listOf(user("ghost", null)), isFromServer = false))
+        val repository = FakeStudyingRepository().apply { studyingUsersSnapshots = source }
+        val emitted = mutableListOf<StudyingUsersSnapshot>()
+        val job = launch { ObserveStudyingUsersUseCase(repository) { now }("tag", limit).toList(emitted) }
+        runCurrent()
+        assertEquals(StudyingUsersSnapshot(emptyList(), isFromServer = false), emitted.last())
+
+        source.value = source.value.copy(isFromServer = true)
+        runCurrent()
+        assertEquals(StudyingUsersSnapshot(emptyList(), isFromServer = true), emitted.last())
+        job.cancel()
+    }
+
+    @Test
     fun `new snapshot is filtered immediately`() = runTest {
         val source = MutableStateFlow(listOf(user("a", now)))
         val emitted = mutableListOf<List<StudyingUser>>()
-        val job = launch { createUseCase(source)("tag", limit).toList(emitted) }
+        val job = launch { createUseCase(source)("tag", limit).map { it.users }.toList(emitted) }
         runCurrent()
 
         source.value = listOf(user("old", null), user("b", now))
@@ -188,7 +206,7 @@ class ObserveStudyingUsersUseCaseTest {
         val source = flow { emit(listOf(user("ghost", now - STALE_THRESHOLD_MS + REFILTER_INTERVAL_MS))) }
         val useCase = ObserveStudyingUsersUseCase(FakeStudyingRepository(studyingUsers = source)) { now + testScheduler.currentTime }
         val emitted = mutableListOf<List<StudyingUser>>()
-        val job = launch { useCase("tag", limit).toList(emitted) }
+        val job = launch { useCase("tag", limit).map { it.users }.toList(emitted) }
 
         runCurrent()
         assertEquals(listOf("ghost"), uids(emitted.last()))

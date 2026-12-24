@@ -7,17 +7,19 @@ import com.a32b.plant.domain.model.StudySaveResult
 import com.a32b.plant.domain.model.StudyingGoalDraft
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.model.StudyingUsersSnapshot
 import com.a32b.plant.domain.model.UnseenStudyReward
 import com.a32b.plant.domain.repository.StudyingRepository
 import com.a32b.plant.domain.result.Result
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
 /** 테스트 공용 [StudyingRepository]. 테스트에서 쓰지 않는 함수는 호출되면 실패한다. */
 class FakeStudyingRepository(
     var saveStudySessionResult: Result<StudySaveResult> = Result.Success(StudySaveResult.Saved),
     var saveLocalSessionResult: Result<Unit> = Result.Success(Unit),
-    /** observeStudyingUser가 돌려줄 Flow (넘긴 개수와 관계없이 그대로) — 넣지 않으면 호출 시 실패 */
+    /** observeStudyingUser가 서버에서 확인한 목록으로 돌려줄 Flow (넘긴 개수와 관계없이 그대로) — 이것과 [studyingUsersSnapshots]를 모두 넣지 않으면 호출 시 실패 */
     var studyingUsers: Flow<List<StudyingUser>>? = null,
     /** observeUnseenStudyRewards가 돌려줄 Flow — 넣지 않으면 호출 시 실패 */
     var unseenStudyRewards: Flow<List<UnseenStudyReward>>? = null
@@ -72,12 +74,17 @@ class FakeStudyingRepository(
         return saveNotificationGuideShownDateResult
     }
 
+    /** 서버 확인 여부까지 정해서 observeStudyingUser로 돌려줄 Flow — 넣으면 [studyingUsers]보다 먼저 쓴다 */
+    var studyingUsersSnapshots: Flow<StudyingUsersSnapshot>? = null
+
     /** observeStudyingUser에 넘긴 (분류, 개수) (호출 순서대로) */
     val observedStudyingUserQueries = mutableListOf<Pair<String, Int>>()
 
-    override fun observeStudyingUser(tag: String, limit: Int): Flow<List<StudyingUser>> {
+    override fun observeStudyingUser(tag: String, limit: Int): Flow<StudyingUsersSnapshot> {
         observedStudyingUserQueries += tag to limit
-        return studyingUsers ?: error("Unused")
+        return studyingUsersSnapshots
+            ?: studyingUsers?.map { StudyingUsersSnapshot(it, isFromServer = true) }
+            ?: error("Unused")
     }
 
     /** getStudyingUsers 결과 — 넣지 않으면 호출 시 실패 */

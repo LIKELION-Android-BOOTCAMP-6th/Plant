@@ -47,6 +47,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -72,8 +73,11 @@ data class StudyingUiState(
     val buttonText: String = "일시정지",
     // 같은 분류로 공부 중인 사람 — 카드에 보일 인원보다 1명 더 받는다 ("더 보기"를 보일지 판단, #893)
     val studyingUsers: List<StudyingUser> = emptyList(),
-    // 나를 뺀 공부 중인 사람이 목록에 있는지 — 없으면 카드에 인원·목록 대신 빈 상태 안내 (#893)
+    // 나를 뺀 공부 중인 사람이 목록에 있는지 — 있으면 카드에 인원·목록을 보인다 (#893)
     val hasOtherStudyingUsers: Boolean = false,
+    // 서버에서 확인한 목록에 나 말고 아무도 없는지 — 빈 상태 안내는 이때만 보인다
+    // 받기 전·오프라인·구독이 끊긴 동안에는 false라 혼자라고 안내하지 않는다 (#1028)
+    val isStudyingAlone: Boolean = false,
     // 같은 분류 전체 인원 (나 포함). 한 번도 세지 못했으면 null → 인원 수만 숨김 (#893)
     val studyingUserCount: Int? = null,
     // "더 보기" 창 (#893): 열려 있는 동안만 불러온다
@@ -457,14 +461,21 @@ class StudyingViewModel @Inject constructor(
         val users = observeStudyingUsersUseCase(category, ObserveStudyingUsersUseCase.MAX_DISPLAY_COUNT + 1)
             .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
         viewModelScope.launch(Dispatchers.IO) {
-            users.collect { list ->
+            users.collect { snapshot ->
                 // 화면 표시용 판단이라 세션 만료 알림을 보내지 않도록 현재 값을 직접 읽는다 (유저가 없으면 모두 남으로 봄)
                 val myUid = userRepository.currentUser.value?.uid
-                _uiState.update { it.copy(studyingUsers = list, hasOtherStudyingUsers = list.any { user -> user.uid != myUid }) }
+                val hasOthers = snapshot.users.any { user -> user.uid != myUid }
+                _uiState.update {
+                    it.copy(
+                        studyingUsers = snapshot.users,
+                        hasOtherStudyingUsers = hasOthers,
+                        isStudyingAlone = snapshot.isFromServer && !hasOthers
+                    )
+                }
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            observeStudyingUserCountUseCase(category, users).collect { count ->
+            observeStudyingUserCountUseCase(category, users.map { it.users }).collect { count ->
                 _uiState.update { it.copy(studyingUserCount = count) }
             }
         }

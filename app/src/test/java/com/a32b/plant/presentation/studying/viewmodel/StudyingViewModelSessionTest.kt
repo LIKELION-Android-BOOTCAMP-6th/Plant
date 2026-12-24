@@ -3,6 +3,8 @@ package com.a32b.plant.presentation.studying.viewmodel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.domain.model.StudyingSession
+import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.model.StudyingUsersSnapshot
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.session.SessionExpiredNotifier
@@ -28,6 +30,8 @@ import com.a32b.plant.presentation.studying.session.StudySessionController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -35,6 +39,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -171,6 +177,72 @@ class StudyingViewModelSessionTest {
     @Test
     fun 로그아웃으로_세션이_정리됐으면_화면_이동은_MainActivity에_맡긴다() = studying {
         assertEquals(emptyList<StudyingEvent>(), eventsOfFinishAfter { users.endUserSession() })
+    }
+
+    // --- 함께 공부 중인 사람이 없을 때 안내 (#1028) ---
+
+    private fun studyingUser(uid: String) = StudyingUser(uid, "닉네임-$uid", "0", "자격증", 60_000L, System.currentTimeMillis())
+
+    /** 목록 수집은 Dispatchers.IO에서 돌아 실제 시간으로 기다린다 */
+    private suspend fun awaitState(condition: (StudyingUiState) -> Boolean): StudyingUiState =
+        withContext(Dispatchers.Default) { withTimeout(5_000L) { viewModel.uiState.first(condition) } }
+
+    private fun studyingWith(
+        snapshots: MutableSharedFlow<StudyingUsersSnapshot>,
+        block: suspend TestScope.() -> Unit
+    ) {
+        repo.studyingUsersSnapshots = snapshots
+        studying(block)
+    }
+
+    private fun snapshots() = MutableSharedFlow<StudyingUsersSnapshot>(replay = 1)
+
+    @Test
+    fun 목록을_받기_전에는_혼자라고_안내하지_않는다() = studyingWith(snapshots()) {
+        assertFalse(viewModel.uiState.value.isStudyingAlone)
+    }
+
+    @Test
+    fun 서버에서_확인한_목록에_나뿐이거나_비어_있으면_혼자라고_안내한다() {
+        val source = snapshots()
+        studyingWith(source) {
+            source.emit(StudyingUsersSnapshot(listOf(studyingUser("uid-1")), isFromServer = true))
+            assertTrue(awaitState { it.studyingUsers.size == 1 }.isStudyingAlone)
+
+            source.emit(StudyingUsersSnapshot(emptyList(), isFromServer = true))
+            assertTrue(awaitState { it.studyingUsers.isEmpty() }.isStudyingAlone)
+        }
+    }
+
+    @Test
+    fun 서버에서_확인하지_못한_목록이면_비어_있어도_혼자라고_안내하지_않는다() {
+        val source = snapshots()
+        studyingWith(source) {
+            source.emit(StudyingUsersSnapshot(listOf(studyingUser("uid-1")), isFromServer = false))
+            assertFalse(awaitState { it.studyingUsers.size == 1 }.isStudyingAlone)
+
+            source.emit(StudyingUsersSnapshot(emptyList(), isFromServer = false))
+            assertFalse(awaitState { it.studyingUsers.isEmpty() }.isStudyingAlone)
+
+            // 연결되어 같은 빈 목록을 서버에서 확인하면 안내한다
+            source.emit(StudyingUsersSnapshot(emptyList(), isFromServer = true))
+            awaitState { it.isStudyingAlone }
+        }
+    }
+
+    @Test
+    fun 다른_사람이_들어오면_안내를_내리고_모두_나가면_다시_안내한다() {
+        val source = snapshots()
+        studyingWith(source) {
+            source.emit(StudyingUsersSnapshot(listOf(studyingUser("uid-1")), isFromServer = true))
+            awaitState { it.isStudyingAlone }
+
+            source.emit(StudyingUsersSnapshot(listOf(studyingUser("uid-1"), studyingUser("uid-2")), isFromServer = true))
+            assertFalse(awaitState { it.hasOtherStudyingUsers }.isStudyingAlone)
+
+            source.emit(StudyingUsersSnapshot(listOf(studyingUser("uid-1")), isFromServer = true))
+            assertFalse(awaitState { it.isStudyingAlone }.hasOtherStudyingUsers)
+        }
     }
 
     private fun TestScope.eventsOfFinishAfter(closeSession: () -> Unit): List<StudyingEvent> {

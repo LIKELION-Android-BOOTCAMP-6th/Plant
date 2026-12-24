@@ -15,9 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -381,6 +384,65 @@ class SmallScreenLargeFontTest {
     }
 
     /**
+     * 나 말고 공부 중인 사람이 없을 때 안내 (#1028): 두 문구가 잘리지 않고, 분류 이름과 카드 아래 끝 사이 가운데에 온다
+     * 카드 높이는 다른 사람이 한 명 있을 때와 글꼴 1.0에서 같다 (사람이 드나들어도 카드가 튀지 않음)
+     */
+    @Test
+    fun studyingUserCard_alone() {
+        val me = StudyingUser("u1", "나", "0", "자격증", 60_000L, null)
+        val other = StudyingUser("u2", "다른사람", "0", "자격증", 60_000L, null)
+        forEachCombo(widths = listOf(320.dp) + WIDTHS, content = {
+            Column {
+                Box(modifier = Modifier.testTag(TAG)) {
+                    StudyingUserCard(listOf(me), "자격증", count = 1, hasOthers = false, isAlone = true)
+                }
+                Box(modifier = Modifier.testTag(HIDDEN_TAG)) { StudyingUserCard(listOf(me, other), "어학", count = 2) }
+            }
+        }) { width, fontScale ->
+            val card = composeRule.onNodeWithTag(TAG).getUnclippedBoundsInRoot()
+            val label = "폭 $width, 글꼴 $fontScale"
+            assertTrue("$label: 카드 높이 200dp 미만", height(card) >= 200f - TOLERANCE.value)
+            for (text in listOf("자격증", ALONE_TITLE, ALONE_GUIDE)) {
+                assertInside("$label $text", textBounds(text), card)
+                assertNotClipped("$label $text", text)
+            }
+            val title = textBounds(ALONE_TITLE)
+            assertEquals("$label: 가로 가운데", (card.left + card.right).value / 2, (title.left + title.right).value / 2, 1f)
+            // 안내 맨 위는 첫 문구에서 그림 60dp와 간격 8dp를 뺀 자리. 카드 아래 여백은 10dp
+            val gapAbove = title.top.value - 68f - textBounds("자격증").bottom.value
+            val gapBelow = card.bottom.value - 10f - textBounds(ALONE_GUIDE).bottom.value
+            assertEquals("$label: 안내 위아래 빈 공간", gapAbove, gapBelow, 2f)
+            if (fontScale == 1.0f) {
+                val withOther = composeRule.onNodeWithTag(HIDDEN_TAG).getUnclippedBoundsInRoot()
+                assertEquals("$label: 다른 사람이 있을 때와 높이", height(withOther), height(card), TOLERANCE.value)
+            }
+        }
+    }
+
+    /** 빈 상태 안내는 TalkBack이 두 문구를 한 번에 읽고, 장식 그림은 읽을 설명이 없다 (#1028) */
+    @Test
+    fun studyingUserCard_alone_readAsOneAndImageHasNoDescription() {
+        composeRule.setContent {
+            Frame(360.dp, 1.0f) { StudyingUserCard(emptyList(), "자격증", isAlone = true) }
+        }
+        composeRule.onNode(hasText(ALONE_TITLE) and hasText(ALONE_GUIDE)).assertExists()
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription), useUnmergedTree = true)
+            .assertCountEquals(0)
+    }
+
+    /** 목록을 받기 전·오프라인(#1028): 분류 이름만 보이고 혼자라고 안내하지 않으며, 카드 높이는 그대로 200dp */
+    @Test
+    fun studyingUserCard_unknown_showsOnlyCategory() {
+        composeRule.setContent {
+            Frame(360.dp, 1.0f) { Box(modifier = Modifier.testTag(TAG)) { StudyingUserCard(emptyList(), "자격증") } }
+        }
+        composeRule.onNodeWithText("자격증").assertExists()
+        composeRule.onAllNodesWithText(ALONE_TITLE).assertCountEquals(0)
+        composeRule.onAllNodesWithText(ALONE_GUIDE).assertCountEquals(0)
+        assertEquals(200f, height(composeRule.onNodeWithTag(TAG).getUnclippedBoundsInRoot()), TOLERANCE.value)
+    }
+
+    /**
      * 학습 화면 "일시정지" 표시: 글꼴 1.0에서 20dp(수정 전과 같음), 큰 글꼴에서 잘리지 않음,
      * 숨겼을 때도 높이가 같고(아래 버튼이 움직이지 않음) 접근성 트리에 나오지 않음
      */
@@ -422,6 +484,8 @@ class SmallScreenLargeFontTest {
         const val TAG = "target"
         const val HIDDEN_TAG = "hidden"
         const val PAUSED_TEXT = "일시정지"
+        const val ALONE_TITLE = "지금은 혼자 공부하고 있어요."
+        const val ALONE_GUIDE = "같은 분류로 공부하는 사람이 생기면 여기에 보여요."
         const val TIMESTAMP = "2026년 11월 22일 일요일 09:58 ~ 09:59"
         const val MENU_TEXT = "오픈소스 라이선스"
         // 긴 문구 확인용: 시간·분이 모두 두 자리 (#649)
