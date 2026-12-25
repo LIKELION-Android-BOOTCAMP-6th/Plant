@@ -82,6 +82,7 @@ class StudyingTimerService : Service() {
             this,
             StudyingNotifications.RUNNING_ID,
             notifications.buildRunning(time),
+            //noinspection InlinedApi -- 34 미만에서는 ServiceCompat이 이 타입을 걸러낸다 (#630)
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         )
     }

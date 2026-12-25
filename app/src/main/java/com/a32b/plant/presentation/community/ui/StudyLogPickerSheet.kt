@@ -129,14 +129,14 @@ internal fun StudyLogPickerContent(
 }
 
 @Composable
-private fun PotStep(picker: StudyLogPicker, onPotSelect: (Pot) -> Unit, listModifier: Modifier) {
+private fun PotStep(picker: StudyLogPicker, onPotSelect: (Pot) -> Unit, modifier: Modifier) {
     val pots = picker.pots
     when {
         picker.isPotsFailed -> PickerMessage("화분 목록을 불러오지 못했어요.")
         pots == null -> PickerLoading()
         pots.isEmpty() -> PickerMessage("아직 화분이 없어요")
         else -> LazyColumn(
-            modifier = listModifier,
+            modifier = modifier,
             contentPadding = PaddingValues(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -151,7 +151,7 @@ private fun LogStep(
     onLogToggle: (String) -> Unit,
     onSelectAllChange: (Boolean) -> Unit,
     onConfirm: () -> Unit,
-    listModifier: Modifier
+    modifier: Modifier
 ) {
     val logs = picker.logs
     when {
@@ -160,7 +160,7 @@ private fun LogStep(
         logs.isEmpty() -> PickerMessage("공유할 기록이 없어요")
         else -> {
             LazyColumn(
-                modifier = listModifier,
+                modifier = modifier,
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

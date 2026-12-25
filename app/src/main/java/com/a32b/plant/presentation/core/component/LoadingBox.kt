@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.core.component
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -28,7 +29,10 @@ internal const val LOADING_SCRIM_ALPHA = 0.32f
  * [hideFromAccessibilityWhileLoading]을 같은 조건으로 함께 붙인다 (#767)
  *
  * [message]는 화면에 그리지 않고 TalkBack에만 알리는 진행 안내다. 무엇을 하는 중인지 구분해 줄 화면에서만 따로 넘긴다 (#768)
+ *
+ * [modifier] 기본값은 lint 권고(Modifier)와 다르게 fillMaxSize로 둔다. 바꾸면 LoadingBox()가 화면 전체의 터치를 막지 못한다 (#630)
  */
+@SuppressLint("ModifierParameter")
 @Composable
 fun LoadingBox(
     modifier: Modifier = Modifier.fillMaxSize(),

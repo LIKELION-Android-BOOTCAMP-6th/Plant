@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -82,8 +83,8 @@ private val MATERIAL_SOURCES = listOf(
 internal fun MaterialGuideButton(modifier: Modifier = Modifier) {
     var isShown by remember { mutableStateOf(false) }
     // 말풍선이 쓸 수 있는 높이를 정하려고 버튼의 창 안 위치를 기억한다
-    var top by remember { mutableStateOf(0f) }
-    var bottom by remember { mutableStateOf(0f) }
+    var top by remember { mutableFloatStateOf(0f) }
+    var bottom by remember { mutableFloatStateOf(0f) }
 
     Box(
         modifier = modifier

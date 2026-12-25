@@ -61,6 +61,7 @@ fun StudyingUsersMoreDialog(
                 Text("$category 함께 공부 중", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(12.dp))
 
+                //noinspection ConfigurationScreenWidthHeight -- containerSize로 바꾸면 Android 14 이하에서 창 최대 높이가 달라질 수 있다 (#630)
                 val maxListHeight = LocalConfiguration.current.screenHeightDp.dp * MORE_LIST_MAX_HEIGHT_RATIO
                 when {
                     isLoading -> InlineLoadingIndicator(Modifier.fillMaxWidth().padding(vertical = 24.dp))
