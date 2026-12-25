@@ -29,10 +29,11 @@ import com.a32b.plant.presentation.core.type.StudyingGoalCheckMode
 import com.a32b.plant.presentation.studying.session.StudySessionController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -111,7 +112,9 @@ class StudyingViewModelSessionTest {
         try {
             block()
         } finally {
-            viewModel.viewModelScope.cancel()
+            // 취소만 하면 다른 스레드에서 돌던 코루틴이 Main을 되돌린 뒤에 끝나며 Main을 찾다 예외가 나고,
+            // 그 예외가 뒤이어 도는 테스트의 실패로 잡힐 수 있다 → 모두 끝날 때까지 기다린다
+            viewModel.viewModelScope.coroutineContext.job.cancelAndJoin()
         }
     }
 
