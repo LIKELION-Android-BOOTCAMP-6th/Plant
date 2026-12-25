@@ -1,5 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
+import java.util.regex.Pattern
 
 plugins {
     alias(libs.plugins.android.application)
@@ -119,8 +120,15 @@ kotlin {
 // 오픈소스 라이선스 목록: 빌드할 때 의존성에서 res/raw/aboutlibraries.json을 자동 생성 (#637)
 aboutLibraries {
     collect {
-        // 의존성이 아닌 항목(폰트)과 그 라이선스는 이 폴더의 libraries/, licenses/ JSON으로 직접 추가
+        // 의존성으로 잡히지 않는 항목(폰트, Material Icons, IconaMoon, Public Suffix List)은 이 폴더의 libraries/ JSON으로 직접 추가한다
+        // licenses/ JSON에는 그 라이선스와, 자동으로 받은 전문의 저작권자가 빈칸인 라이선스(BSD·MIT 등)를 둔다. hash가 같으면 전문을 덮어쓴다 (#1047)
         configPath = file("aboutlibraries")
+        // BOM은 버전만 정하는 파일이라 앱에 들어가는 코드가 없어 뺀다 (#1047)
+        includePlatform = false
+    }
+    library {
+        // 컴파일할 때만 쓰이고 출시용 의존성(releaseRuntimeClasspath)에는 없어 뺀다 (#1047)
+        exclusionPatterns.add(Pattern.compile("com\\.google\\.j2objc:j2objc-annotations"))
     }
 }
 

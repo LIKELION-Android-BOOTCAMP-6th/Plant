@@ -1,0 +1,15 @@
+{
+  "uniqueId": "icon:iconamoon",
+  "name": "IconaMoon",
+  "description": "하단 메뉴의 홈과 마이페이지 아이콘이에요. PNG로 바꾸고 색을 입혀서 써요.",
+  "website": "https://github.com/dariushhpg1/IconaMoon",
+  "developers": [
+    {
+      "name": "Dariush Habibpour",
+      "organisationUrl": "https://github.com/dariushhpg1/IconaMoon"
+    }
+  ],
+  "licenses": [
+    "iconamoon-cc-by-4.0"
+  ]
+}

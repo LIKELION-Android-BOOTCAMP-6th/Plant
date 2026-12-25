@@ -83,7 +83,7 @@ fun BottomBar(navController: NavController, selectedTab: NavDestination?, enable
                 val isPotSelected = selectedTab?.hasRoute<Routes.PotList>() == true
                 BottomBarItem(
                     modifier = Modifier.weight(1f),
-                    iconRes = R.drawable.ic_bottom_pot_normal,
+                    iconRes = R.drawable.ic_bottom_pot,
                     label = "내 화분",
                     selected = isPotSelected,
                     enabled = enabled,
@@ -95,7 +95,7 @@ fun BottomBar(navController: NavController, selectedTab: NavDestination?, enable
                 val isCommunitySelected = selectedTab?.hasRoute<Routes.CommunityList>() == true
                 BottomBarItem(
                     modifier = Modifier.weight(1f),
-                    iconRes = R.drawable.ic_bottom_community_normal,
+                    iconRes = R.drawable.ic_bottom_community,
                     label = "커뮤니티",
                     selected = isCommunitySelected,
                     enabled = enabled,

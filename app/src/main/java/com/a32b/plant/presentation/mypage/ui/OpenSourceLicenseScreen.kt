@@ -23,7 +23,7 @@ import com.mikepenz.aboutlibraries.ui.compose.LibraryDefaults
  * 오픈소스 라이선스 고지 화면 (#637)
  *
  * - 목록: 빌드할 때 AboutLibraries 플러그인이 의존성에서 만든 res/raw/aboutlibraries.json을 읽는다 (앱에 포함된 리소스라 읽을 때 네트워크를 쓰지 않음)
- * - 의존성이 아닌 폰트(경기천년제목체)와 POM에 전문이 없는 라이선스는 app/aboutlibraries/ 폴더의 JSON으로 직접 추가한다
+ * - 의존성으로 잡히지 않는 항목(폰트, Material Icons, IconaMoon, Public Suffix List)과, 전문이 없거나 저작권자가 빈칸인 라이선스는 app/aboutlibraries/ 폴더의 JSON으로 직접 추가한다 (#1047)
  * - 항목을 누르면 라이선스 전문이 다이얼로그로 열린다. 전문이 없는 항목(Google SDK 약관 등)은 라이선스 주소를 브라우저로 연다
  */
 @Composable
