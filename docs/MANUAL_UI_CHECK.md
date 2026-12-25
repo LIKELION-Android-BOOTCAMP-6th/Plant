@@ -48,6 +48,7 @@
   - `StudyingScreen.kt` 12 이하 알림 꺼짐 확인(#610): 12 이하에는 런타임 권한이 없어 앱 알림·채널이 꺼졌는지만 확인해 안내함. 결과는 6절 표 아래
   - `res/values-v31/themes.xml` 31 이상 스플래시 테마: 경계 양쪽(26은 기본 테마, 33·36은 v31 테마)을 3절 첫 행에서 봄. MainActivity 주석상 31·32는 스플래시 종료 방식이 또 다르지만 점검 버전이 아니라 보지 않음
   - `res/values/themes.xml`의 `windowLightNavigationBar`(`tools:targetApi="o_mr1"`, 27 이상에서만 적용, 스플래시 테마와 `Theme.Plant` 두 곳): 내비게이션 바 아이콘 색이 26과 28에서 다를 수 있음. 다만 `enableEdgeToEdge`가 26(`EdgeToEdgeApi26`)에서도 실행 중에 내비게이션 바 아이콘 색을 설정하므로, 차이는 그 전에 뜨는 시스템 스플래시 창에 한정될 수 있음(미확인). 스플래시는 26에서도 직접 봤으나 내비게이션 바 아이콘 색은 따로 확인하지 않음
+  - `res/values/themes.xml`의 `enforceNavigationBarContrast`(`tools:targetApi="q"`, 29 이상에서만 적용, `Theme.Plant` 한 곳): core-splashscreen 1.2.0이 31 이상에서 이 값을 `true`로 바꿨고, 끄지 않으면 스플래시 뒤에도 남아 3버튼 기기의 바텀시트 하단에 띠가 생김. 2026-12-25 플립3(API 35, 3버튼, 다크 모드)의 "공부 기록 불러오기" 시트에서 이 값을 끄면 띠가 없어지는 것을 확인. 신고 사유 시트와 API 31~34·36은 보지 않음 (#1044)
 
 ## 3. 핵심 흐름 (버전별)
 

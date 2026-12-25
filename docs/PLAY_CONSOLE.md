@@ -248,6 +248,7 @@ Google Play는 targetSdk 35 이상인 앱에 64비트 기기에서의 16KB 메�
 - 결론: 로컬 기준으로는 16KB 미지원 `.so`가 없다. 라이브러리 버전을 올릴 필요 없음
 - Play Console 확인 (2026-11-30): 내부 테스트에 올린 versionCode 2 번들의 **메모리 페이지 크기**가 "16KB 지원"으로 표시됨. 위치: "최신 버전 및 번들" 화면의 최신 App Bundle 표에서 해당 버전 코드 줄의 화살표(→)를 눌러 연 번들 세부정보
   - 콘솔 안내 문구: Google이 감지할 수 없는 라이브러리를 쓰거나 코드가 특정 페이지 크기를 가정하면 여전히 오류가 날 수 있음. 이 앱은 위 표의 `.so` 2종 외에 네이티브 코드가 없다
+- 2026-12-25 재확인 (#1044 1단계, 로컬 `bundleRelease` 결과): `datastore-core`가 1.2.1에서 1.3.0으로 바뀜. `.so`는 그대로 8개(같은 2종 × ABI 4개)이고, 모든 `LOAD` 세그먼트가 `0x4000`, `GNU_RELRO`는 `libdatastore_shared_counter.so` 4개의 끝 주소가 16KB 정렬(`0xC000`)이고, `libandroidx.graphics.path.so` 4개는 같은 `LOAD` 안에 뒤따르는 쓰기 데이터가 없음. AGP는 그대로라 번들 설정은 다시 보지 않았고, 이 AAB는 콘솔에 올리지 않음
 - 하지 않은 검사: bundletool로 APK를 직접 만들어 `zipalign -c -P 16`으로 보는 검사 (Gradle 캐시의 bundletool 1.18.3 jar는 `Main-Class`가 없어 단독 실행이 안 됨). 콘솔 표시로 대신함
 - 다시 확인할 때 (0절의 의존성·AGP 버전 변경 때)
   1. `./gradlew :app:bundleRelease`로 AAB를 다시 만든다 (결과 `app/build/outputs/bundle/release/app-release.aab`. 서명 값이 없으면 서명 없이 만들어지지만 정렬 확인에는 상관없음). 스토어에 올리지 않을 빌드면 5절 "R8과 매핑 파일" 참고
