@@ -1,15 +1,20 @@
-<!-- Material Icons potted_plant (Rounded, Fill) (google/material-design-icons, Apache License 2.0) -->
-<!-- 옆 탭 아이콘과 크기가 맞도록 원본 둘레의 여백만 줄임 (#1047) -->
+<!-- 앱의 화분 그림에 맞춰 직접 그린 아이콘. 위에서부터 잎, 줄기, 화분 (#1047) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="21dp"
     android:height="21dp"
-    android:viewportWidth="800"
-    android:viewportHeight="800">
+    android:viewportWidth="20"
+    android:viewportHeight="20">
     <group
-        android:translateX="-80"
-        android:translateY="-82">
+        android:translateX="-2.3"
+        android:translateY="-2">
         <path
             android:fillColor="#000000"
-            android:pathData="M342,880Q314,880 293,863Q272,846 265,819L220,640L740,640L695,819Q688,846 667,863Q646,880 618,880L342,880ZM480,320Q480,230 541,164Q602,98 693,84Q698,83 702,85Q706,87 710,90Q714,93 715.5,97.5Q717,102 716,107Q705,186 651.5,244.5Q598,303 520,316L520,400L800,400Q817,400 828.5,411.5Q840,423 840,440L840,520Q840,553 816.5,576.5Q793,600 760,600L200,600Q167,600 143.5,576.5Q120,553 120,520L120,440Q120,423 131.5,411.5Q143,400 160,400L440,400L440,316Q362,303 308.5,244.5Q255,186 244,107Q243,102 244.5,97.5Q246,93 250,90Q254,87 258,85Q262,83 267,84Q358,98 419,164Q480,230 480,320Z"/>
+            android:pathData="M12.3 9.8C11.9 5.2 14.7 2.2 19.6 2a.6.6 0 0 1 .6.6C20.4 7.3 17.3 10.1 12.3 9.8zM11.7 11.7C11.9 7.9 9.5 5.3 5 5.1a.6.6 0 0 0-.6.6C4.3 9.6 7.2 11.9 11.7 11.7z"/>
+        <path
+            android:fillColor="#000000"
+            android:pathData="M11.1 8h1.8v6h-1.8z"/>
+        <path
+            android:fillColor="#000000"
+            android:pathData="M6 13.2h12a1.1 1.1 0 0 1 1.1 1.1v1.2a1.1 1.1 0 0 1-1.1 1.1h-.3l-.8 4a1.8 1.8 0 0 1-1.8 1.4H8.9a1.8 1.8 0 0 1-1.8-1.4l-.8-4H6a1.1 1.1 0 0 1-1.1-1.1v-1.2A1.1 1.1 0 0 1 6 13.2z"/>
     </group>
 </vector>

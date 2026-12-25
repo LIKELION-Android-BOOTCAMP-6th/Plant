@@ -107,7 +107,7 @@ fun BottomBar(navController: NavController, selectedTab: NavDestination?, enable
                 val isReportSelected = selectedTab?.hasRoute<Routes.Report>() == true
                 BottomBarItem(
                     modifier = Modifier.weight(1f),
-                    iconRes = R.drawable.ic_bottom_report_normal,
+                    iconRes = R.drawable.ic_bottom_report,
                     label = "리포트",
                     selected = isReportSelected,
                     enabled = enabled,
