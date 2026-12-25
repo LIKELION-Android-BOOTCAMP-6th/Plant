@@ -1,5 +1,8 @@
 package com.a32b.plant.presentation.studying.ui
 
+import com.a32b.plant.domain.model.PotImage
+import com.a32b.plant.domain.type.PotType
+import com.a32b.plant.presentation.core.component.PotGrowthImage
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -34,11 +37,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -47,6 +53,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.createBitmap
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.a32b.plant.R
@@ -60,10 +67,10 @@ import com.a32b.plant.presentation.core.component.ConfettiOverlay
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingDialog
-import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.StudyGoalItem
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 import com.a32b.plant.presentation.studying.viewmodel.StudyResultEvent
 import com.a32b.plant.presentation.studying.viewmodel.StudyResultViewModel
 
@@ -73,9 +80,10 @@ fun StudyResultScreen(navController: NavController, viewModel: StudyResultViewMo
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val capture = captureBitmap {
-        StudyResultContent(uiState.timestamp, uiState.tag, uiState.title, uiState.log, uiState.completed, uiState.level, uiState.time, reward = null, scrollable = false)
+        StudyResultContent(uiState.timestamp, uiState.tag, uiState.title, uiState.log, uiState.completed, uiState.level, uiState.time, reward = null, scrollable = false, potType = uiState.potType)
     }
-    var showConfetti by remember { mutableStateOf(true) }
+    // 화면이 회전해도 이미 끝난 효과를 다시 보여주지 않는다 (#613)
+    var showConfetti by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         viewModel.event.collect { event ->
@@ -92,13 +100,17 @@ fun StudyResultScreen(navController: NavController, viewModel: StudyResultViewMo
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
+                    // 두 아이콘은 그림 파일에 회색이 들어 있어 다크 배경에서 잘 안 보이므로 다크에서만 글자색으로 칠한다 (#676)
+                    val iconColorFilter =
+                        if (LocalIsDarkTheme.current) ColorFilter.tint(MaterialTheme.colorScheme.onSurface) else null
                     Row(modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { popBackStackSafely() }) {
                             Image(painter = painterResource(R.drawable.ic_study_result_close),
                                 contentDescription = stringResource(R.string.common_close),
-                                modifier = Modifier.size(24.dp))
+                                modifier = Modifier.size(24.dp),
+                                colorFilter = iconColorFilter)
                         }
                         // 갤러리 저장을 지원하지 않는 기기(Android 9 이하)에서는 저장 버튼 숨김
                         if (uiState.isImageSaveSupported) {
@@ -107,12 +119,13 @@ fun StudyResultScreen(navController: NavController, viewModel: StudyResultViewMo
                             }) {
                                 Image(painter = painterResource(R.drawable.ic_study_result_download),
                                     contentDescription = "이미지 저장하기",
-                                    modifier = Modifier.size(20.dp))
+                                    modifier = Modifier.size(20.dp),
+                                    colorFilter = iconColorFilter)
                             }
                         }
                     }
 
-                    StudyResultContent(uiState.timestamp, uiState.tag, uiState.title, uiState.log, uiState.completed, uiState.level, uiState.time, uiState.reward)
+                    StudyResultContent(uiState.timestamp, uiState.tag, uiState.title, uiState.log, uiState.completed, uiState.level, uiState.time, uiState.reward, potType = uiState.potType)
 
                 }
 
@@ -146,7 +159,9 @@ fun StudyResultContent(
     level: String,
     time: Long,
     reward: StudyRewardUi?,
-    scrollable: Boolean = true
+    scrollable: Boolean = true,
+    // 화분 종류 (#889). 공유 이미지에도 같은 그림이 들어간다
+    potType: PotType = PotType.DEFAULT
 ) {
     val screenModifier = if (scrollable) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
     val scrollState = rememberScrollState()
@@ -192,7 +207,7 @@ fun StudyResultContent(
 
                     Spacer(modifier = Modifier.height(16.dp))
                     // 화분 이미지는 Lv6까지 담느라 화분 폭이 영역의 약 41%라서, 영역을 키워 화분이 작아 보이지 않게 함
-                    ProfileImage(level, 200)
+                    PotGrowthImage(potType = potType, level = PotImage.parse(level).level, size = 200)
                     Spacer(modifier = Modifier.height(16.dp))
 
                     // 카드 안쪽 폭보다 길면 한 줄에 들어가는 크기까지만 줄임 (최대 displayMedium 크기, #673)
@@ -340,19 +355,20 @@ private fun StudyRewardSection(reward: StudyReward) {
 @Composable
 fun captureBitmap(content: @Composable () -> Unit): () -> Bitmap{
     val context = LocalContext.current
+    val resources = LocalResources.current
     val composeView = remember { ComposeView(context) }
 
     fun captureBitmap(): Bitmap {
         val width = composeView.width.takeIf { it > 0 }
             ?: context.findActivity()?.window?.decorView?.width?.takeIf { it > 0 }
-            ?: context.resources.displayMetrics.widthPixels
+            ?: resources.displayMetrics.widthPixels
         val widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
         // 화면 높이로 측정하면 긴 로그가 잘려서 캡처되므로, 높이는 무제한으로 재측정해 전체 콘텐츠를 담는다
         val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         composeView.measure(widthSpec, heightSpec)
         composeView.layout(0, 0, composeView.measuredWidth, composeView.measuredHeight)
 
-        val bitmap = Bitmap.createBitmap(composeView.measuredWidth, composeView.measuredHeight, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(composeView.measuredWidth, composeView.measuredHeight)
         composeView.draw(Canvas(bitmap))
         return bitmap
     }

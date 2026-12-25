@@ -113,7 +113,7 @@ fun plantTypography(colorScheme: ColorScheme): Typography{
             lineHeight = 20.sp,
             color = colorScheme.onSecondary
         ),
-        //작은 강조 글씨 (11sp, bodySmall 12sp보다 작게) - 홈 버그 제보, 출석판 골드 라벨 (#644)
+        //작은 강조 글씨 (11sp, bodySmall 12sp보다 작게) - 출석판 골드 라벨 (#644), 홈 화분 위치 숫자 (#956), 상점 판매 마감일 (#890)
         labelSmall = TextStyle(
             fontFamily = bold,
             fontSize = 11.sp,
@@ -137,3 +137,7 @@ val Typography.mypageMenuLabel: TextStyle
 //아래 공부 시간·태그(bodySmall 12sp)보다 1sp 크게 두고, 줄 높이는 bodySmall과 같은 20sp
 val Typography.potCardName: TextStyle
     get() = bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp)
+
+//상점 한정판 대각선 띠지 글자 (#890) - 띠가 화분 그림을 덜 가리도록 labelSmall(11sp)보다 작은 9sp, 줄 높이도 좁게
+val Typography.limitedRibbonLabel: TextStyle
+    get() = labelSmall.copy(fontSize = 9.sp, lineHeight = 11.sp)

@@ -3,14 +3,17 @@ package com.a32b.plant.data.source.remote.studying
 import com.a32b.plant.data.model.StudyLogDto
 import com.a32b.plant.data.model.StudyLogWithPotDto
 import com.a32b.plant.data.model.StudySaveStateDto
+import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.model.StudyingUserDto
 import com.a32b.plant.domain.error.AppError
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.async
@@ -30,13 +33,10 @@ class StudyingRemoteDataSourceImpl @Inject constructor(
 ): StudyingRemoteDataSource {
     private val uid: String
         get() = auth.currentUser?.uid ?: throw AppError.UnknownUser()
-    override fun observeStudyingUser(tag: String): Flow<List<StudyingUserDto>> = callbackFlow {
-        val listener = db.collection("studying")
-            .whereEqualTo("tag", tag)
-            .orderBy("studyingTime", Query.Direction.DESCENDING)
-            // 화면에는 3명만 보이지만, 정리 전 유령(강제 종료로 남은 문서)을 걸러낸 뒤에도 3명이 남도록 넉넉하게 가져온다 (#618)
-            .limit(STUDYING_USER_QUERY_LIMIT)
-            .addSnapshotListener { snapshots, exception ->
+    override fun observeStudyingUser(tag: String, limit: Long): Flow<ObserveStudyingUsersResult> = callbackFlow {
+        val listener = studyingUsersQuery(tag, limit)
+            // 목록 내용이 그대로면 기본 구독은 캐시 → 서버 확인, 연결 끊김을 알려 주지 않으므로 메타데이터 변경도 받는다 (#1028)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshots, exception ->
                 if (exception != null){
                     close(exception)
                     return@addSnapshotListener
@@ -49,11 +49,38 @@ class StudyingRemoteDataSourceImpl @Inject constructor(
                     }.getOrNull()
                 } ?: emptyList()
 
-                trySend(users)
+                trySend(ObserveStudyingUsersResult(users, isFromCache = snapshots?.metadata?.isFromCache ?: true))
             }
 
         awaitClose { listener.remove()}
     }
+
+    override fun isSignedIn(): Boolean = auth.currentUser != null
+
+    override suspend fun getStudyingUsers(tag: String, limit: Long): List<StudyingUserDto> =
+        studyingUsersQuery(tag, limit)
+            .get(Source.SERVER).await()
+            .documents.mapNotNull { doc ->
+                // 형식이 맞지 않는 문서 하나 때문에 목록 전체가 실패하지 않게 그 문서만 뺀다
+                safeRunCatching { doc.toObject(StudyingUserDto::class.java) }.getOrNull()
+            }
+
+    // 개수 세기는 문서를 받지 않고 서버가 센다 (색인: tag ASC + updatedAt ASC, firestore.indexes.json)
+    // updatedAt이 없는 문서는 범위 조건에 걸리지 않아 세지 않는다 (목록에서 "없으면 오래된 것"으로 보는 기준과 같음)
+    override suspend fun countStudyingUsers(tag: String, updatedAfter: Timestamp): Long =
+        db.collection("studying")
+            .whereEqualTo("tag", tag)
+            .whereGreaterThan("updatedAt", updatedAfter)
+            .count()
+            .get(AggregateSource.SERVER).await()
+            .count
+
+    // 같은 분류로 공부 중인 사람: 저장된 공부 시간 내림차순 (색인: tag ASC + studyingTime DESC)
+    private fun studyingUsersQuery(tag: String, limit: Long): Query =
+        db.collection("studying")
+            .whereEqualTo("tag", tag)
+            .orderBy("studyingTime", Query.Direction.DESCENDING)
+            .limit(limit)
 
     override suspend fun saveStudyingUser(user: StudyingUserDto){
         // 규칙(validStudyingUser)이 허용하는 필드만 보내고, updatedAt은 서버 시각이어야 한다
@@ -179,11 +206,5 @@ class StudyingRemoteDataSourceImpl @Inject constructor(
             .document(uid)
             .delete()
             .await()
-    }
-
-    companion object {
-        // 공부 중 목록 쿼리 개수 — 표시 개수(ObserveStudyingUsersUseCase.MAX_DISPLAY_COUNT)보다 넉넉하게 (#618)
-        // 유령이 이 개수 - 표시 개수(7명)보다 많이 위에 있으면 실제 공부 중인 사람이 밀려날 수 있다
-        private const val STUDYING_USER_QUERY_LIMIT = 10L
     }
 }

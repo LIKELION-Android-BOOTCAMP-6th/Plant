@@ -2,6 +2,7 @@ package com.a32b.plant.domain.usecase.studying
 
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.model.StudyingUsersSnapshot
 import com.a32b.plant.domain.repository.StudyingRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -10,15 +11,16 @@ import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 
 /**
- * 같은 태그로 공부 중인 사용자 구독 — 유령(강제 종료로 남은 문서)을 빼고 상위 [MAX_DISPLAY_COUNT]명만 보낸다 (#618)
+ * 같은 분류로 공부 중인 사용자 구독 — 유령(강제 종료로 남은 문서)을 빼고 상위 limit명만 보낸다 (#618)
+ * 분류는 화분 태그의 대분류 이름이다 (TagCategory, #893)
  *
- * 공부 중인 앱은 10분마다 studying/{uid}의 updatedAt을 서버 시각으로 갱신한다 (StudyingViewModel.observeTimer, #615).
+ * 공부 중인 앱은 10분마다 studying/{uid}의 updatedAt을 서버 시각으로 갱신한다 (StudySessionController.tick, #615).
  * 단, 화면을 끈 채 공부하면 갱신이 멈출 수 있다 (#618에서 실기기로 멈춤 확인, 원인은 CPU 절전으로 추정).
  * 강제 종료된 사용자의 문서는 서버 예약 함수(functions/index.js cleanUpStaleStudying)가 지우지만
  * 지우기 전까지 최대 약 35분(기준 25분 + 실행 간격 10분) 남으므로, 그 사이 화면에서 숨긴다.
  * - updatedAt이 [STALE_THRESHOLD_MS]보다 오래됐거나 없으면 뺀다 (없으면 오래된 것으로 보는 건 서버 isStaleStudying과 같음)
  * - 유령은 문서를 바꾸지 않아 리스너가 다시 불리지 않으므로, [REFILTER_INTERVAL_MS]마다 마지막 목록을 다시 거른다
- *   (일시정지 중에도 목록이 보이므로 공부 중일 때만 도는 observeTimer가 아니라 여기서 돈다)
+ *   (일시정지 중에도 목록이 보이므로 공부 중일 때만 도는 tick이 아니라 여기서 돈다)
  * - updatedAt은 서버 시각, 비교하는 현재 시각은 기기 시각이라 기기 시계가 빠른 만큼 일찍 숨겨진다.
  *   (기준 시간 − 갱신 간격)보다 빠르면 공부 중인 사람도 갱신 사이에 잠깐씩 숨겨질 수 있고, 기준 시간 이상 빠르면 계속 숨겨질 수 있다
  *
@@ -37,9 +39,12 @@ class ObserveStudyingUsersUseCase(
     @Inject
     constructor(repository: StudyingRepository) : this(repository, { System.currentTimeMillis() })
 
-    operator fun invoke(tag: String): Flow<List<StudyingUser>> =
-        combine(repository.observeStudyingUser(tag), refilterTicks()) { users, _ ->
-            filterActive(users, currentTimeMs())
+    /**
+     * @param limit 보낼 최대 인원. 공부 화면 카드는 "더 보기"를 보일지 알기 위해 [MAX_DISPLAY_COUNT] + 1명을 받는다
+     */
+    operator fun invoke(tag: String, limit: Int): Flow<StudyingUsersSnapshot> =
+        combine(repository.observeStudyingUser(tag, queryLimitFor(limit)), refilterTicks()) { snapshot, _ ->
+            snapshot.copy(users = filterActive(snapshot.users, currentTimeMs(), limit))
         }
 
     private fun refilterTicks(): Flow<Unit> = flow {
@@ -50,10 +55,20 @@ class ObserveStudyingUsersUseCase(
     }
 
     companion object {
-        // 화면(StudyingUserCard)에 보이는 인원
-        const val MAX_DISPLAY_COUNT = 3
+        // 공부 화면 카드(StudyingUserCard)에 보이는 인원 (#893, 예전 3명)
+        const val MAX_DISPLAY_COUNT = 5
 
-        // 서버 정리 기준(functions/index.js STUDYING_STALE_MS)과 같은 값 — 서버 정리를 기다리지 않고 화면에서 숨긴다
+        // "더 보기" 창에 보이는 인원 (#893)
+        const val MORE_DISPLAY_COUNT = 20
+
+        // 유령(강제 종료로 남은 문서)을 걸러낸 뒤에도 limit명이 남도록 쿼리를 이만큼 더 넉넉하게 가져온다 (#618, 예전 쿼리 10개 − 표시 3명)
+        // 유령이 이 수보다 많이 위에 있으면 실제 공부 중인 사람이 밀려날 수 있다
+        private const val GHOST_MARGIN = 7
+
+        /** 표시할 [limit]명에 유령 여유분을 더한 쿼리 개수 */
+        fun queryLimitFor(limit: Int): Int = limit + GHOST_MARGIN
+
+        // 서버 정리 기준(functions/studyingCleanup.js STUDYING_STALE_MS)과 같은 값 — 서버 정리를 기다리지 않고 화면에서 숨긴다
         // 서버보다 짧게 두면 화면을 끈 채 공부해 갱신이 멈춘 사람이 서버보다 먼저 숨겨진다
         // 갱신 주기(StudyingConstants.STUDYING_USER_UPDATE_INTERVAL_MS, 10분)의 2배 이상으로 둔다 (#615) — 서버 기준을 바꾸면 함께 바꾼다
         const val STALE_THRESHOLD_MS = 25 * 60 * 1000L
@@ -63,9 +78,9 @@ class ObserveStudyingUsersUseCase(
 
         /**
          * 기준 시간 안에 갱신된 사용자만 남기고, 학습 시간에 마지막 갱신 뒤 지난 시간을 더해
-         * 학습 시간 내림차순으로 앞에서 [MAX_DISPLAY_COUNT]명
+         * 학습 시간 내림차순으로 앞에서 [limit]명
          */
-        internal fun filterActive(users: List<StudyingUser>, nowMs: Long): List<StudyingUser> =
+        internal fun filterActive(users: List<StudyingUser>, nowMs: Long, limit: Int): List<StudyingUser> =
             users.mapNotNull { user ->
                 val updatedAt = user.updatedAt ?: return@mapNotNull null
                 // 기기 시계가 느려 updatedAt이 미래면 음수 → 공부 중으로 보고, 지난 시간은 더하지 않는다
@@ -75,6 +90,6 @@ class ObserveStudyingUsersUseCase(
                 val shownTime = StudyLog.capStudyingTime(user.studyingTime + sinceUpdateMs.coerceAtLeast(0L))
                 user.copy(studyingTime = shownTime)
             }.sortedByDescending { it.studyingTime }
-                .take(MAX_DISPLAY_COUNT)
+                .take(limit)
     }
 }

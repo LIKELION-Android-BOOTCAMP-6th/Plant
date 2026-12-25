@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 테마 아이콘(Android 13+)용 단색 로고. ic_launcher_foreground.xml과 같은 모양이고, 색은 시스템이 하나로 칠한다.
+     진행 고리가 바탕 고리에 묻히지 않게 바탕 고리만 흐리게 둔다 (#630) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.7"
+        android:scaleY="0.7"
+        android:translateX="19"
+        android:translateY="18.3">
+        <path
+            android:pathData="M50,26A30,30 0,1 1,50 86A30,30 0,1 1,50 26Z"
+            android:strokeAlpha="0.3"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="8" />
+        <path
+            android:pathData="M50,26A30,30 0,1 1,21.45 65.22"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="8" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M17.45,65.22A4,4 0,1 1,25.45 65.22A4,4 0,1 1,17.45 65.22Z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M45.5,12H54.5A2.5,2.5 0,0 1,57 14.5V15.5A2.5,2.5 0,0 1,54.5 18H45.5A2.5,2.5 0,0 1,43 15.5V14.5A2.5,2.5 0,0 1,45.5 12Z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M47.5,17H52.5V22.2A34.2,34.2 0,0 0,47.5 22.2Z" />
+        <path
+            android:pathData="M50,71V56"
+            android:strokeColor="#FF000000"
+            android:strokeLineCap="round"
+            android:strokeWidth="4" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M50,58C41,58 36,53 36,45C44,45 50,50 50,58Z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M50,54C50,45 56,39 65,39C65,48 59,54 50,54Z" />
+    </group>
+</vector>

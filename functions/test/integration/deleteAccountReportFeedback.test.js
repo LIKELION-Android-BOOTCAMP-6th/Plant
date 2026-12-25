@@ -1,14 +1,16 @@
 // deleteAccount의 신고(reports)·제보(feedbacks) 익명화 단계 통합 테스트 (#606)
 // 에뮬레이터에서 실행된다: npm --prefix functions test
-// 기존 탈퇴 단계(화분·게시글·댓글 등) 전체 테스트는 #620 범위라 여기서는 추가한 두 단계만 확인한다
+// 나머지 탈퇴 단계(화분·게시글·댓글 등)는 deleteAccount.test.js에서 확인한다
 // ⚠️ deleteAccount는 Auth 계정을 지우므로, callFunction에 uid 대신
 //    signIn으로 받은 idToken을 넘긴다
 //    (uid로 다시 부르면 Auth 에뮬레이터가 지운 계정을 새로 만든다)
 const {describe, it, before} = require("node:test");
 const assert = require("node:assert");
 const {FieldPath, Timestamp} = require("firebase-admin/firestore");
+const {deleteUserData} = require("../../accountDeletion");
 const {
-  auth, callFunction, clearAuth, clearFirestore, db, signIn, uniqueId,
+  TRIGGER_FREE_DATABASE_ID, auth, callFunction, clearAuth, clearFirestore, db,
+  getTriggerFreeDb, signIn, uniqueId,
 } = require("../helpers/emulator");
 
 const reports = db.collection("reports");
@@ -105,12 +107,13 @@ async function prepareUser(uid) {
 /**
  * uid가 신고한 문서를 reporterId 조건과 문서 ID 접두사({uid}_) 두 가지로 센다.
  * @param {string} uid
+ * @param {FirebaseFirestore.CollectionReference} [from] 셀 reports 컬렉션
  * @return {Promise<{byField: number, byId: number}>}
  */
-async function countReportsOf(uid) {
+async function countReportsOf(uid, from = reports) {
   const [byField, byId] = await Promise.all([
-    reports.where("reporterId", "==", uid).get(),
-    reports.orderBy(FieldPath.documentId())
+    from.where("reporterId", "==", uid).get(),
+    from.orderBy(FieldPath.documentId())
         .startAt(`${uid}_`).endAt(`${uid}_${RANGE_END}`).get(),
   ]);
   return {byField: byField.size, byId: byId.size};
@@ -156,7 +159,9 @@ async function assertAccountDeleted(uid) {
 
 describe("deleteAccount 신고·제보 익명화 (#606)", () => {
   before(async () => {
-    await Promise.all([clearFirestore(), clearAuth()]);
+    await Promise.all([
+      clearFirestore(), clearFirestore(TRIGGER_FREE_DATABASE_ID), clearAuth(),
+    ]);
   });
 
   it("내 신고·제보는 익명화하고, 남의 문서와 reportCount는 그대로 둔다", async () => {
@@ -180,6 +185,14 @@ describe("deleteAccount 신고·제보 익명화 (#606)", () => {
     });
     // 같은 글을 다른 사람도 신고함 → 신고자의 데이터라 남아야 한다
     const otherReport = reportDoc(other, postId);
+    // 신고 수는 onReportWritten이 기각하지 않은 신고를 세어 저장한다 (#635)
+    // → 위 reportCount(게시글 3, 댓글 2)와 맞게 다른 사용자의 신고를 채운다
+    const fillerReports = [
+      reportDoc(uniqueId("other"), postId),
+      ...[1, 2].map(() => reportDoc(uniqueId("other"), commentRef.id, {
+        targetType: "comment", parentPostId: postId,
+      })),
+    ];
 
     const myBugRef = feedbacks.doc(uniqueId("feedback"));
     const myImprovementRef = feedbacks.doc(uniqueId("feedback"));
@@ -192,6 +205,7 @@ describe("deleteAccount 신고·제보 익명화 (#606)", () => {
       myPostReport.ref.set(myPostReport.data),
       myCommentReport.ref.set(myCommentReport.data),
       otherReport.ref.set(otherReport.data),
+      ...fillerReports.map(({ref, data}) => ref.set(data)),
       myBugRef.set(myBug),
       myImprovementRef.set(myImprovement),
       otherBugRef.set(otherBug),
@@ -204,12 +218,12 @@ describe("deleteAccount 신고·제보 익명화 (#606)", () => {
     assert.deepStrictEqual(await countReportsOf(uid), {byField: 0, byId: 0});
     await assertMovedAnonymously(uid, myPostReport.data);
     await assertMovedAnonymously(uid, myCommentReport.data);
-    // 남의 신고는 그대로 (게시글 신고는 남의 원본 1개 + 내 사본 1개)
+    // 남의 신고는 그대로 (게시글 신고는 남의 원본 2개 + 내 사본 1개)
     assert.deepStrictEqual(
         (await otherReport.ref.get()).data(), otherReport.data,
     );
     const postReports = await reports.where("targetId", "==", postId).get();
-    assert.strictEqual(postReports.size, 2);
+    assert.strictEqual(postReports.size, 3);
     // reportCount는 집계 값이라 탈퇴 전과 같다 (블라인드 유지)
     assert.strictEqual((await postRef.get()).get("reportCount"), 3);
     assert.strictEqual((await commentRef.get()).get("reportCount"), 2);
@@ -284,26 +298,33 @@ describe("deleteAccount 신고·제보 익명화 (#606)", () => {
     await assertProcessed();
   });
 
-  it("신고·제보가 batch 한도(500건)보다 많아도 모두 처리한다", async () => {
+  // 신고 1건마다 onReportWritten(#635)이 여러 번 실행된다. 에뮬레이터는 함수를 하나씩 실행해
+  // 뒤 테스트의 트리거까지 밀리므로, 트리거가 없는 DB에서 탈퇴 함수를 직접 부른다
+  it("신고·제보가 500건을 넘어도 모두 처리한다", async () => {
     const uid = uniqueId("user");
-    const idToken = await prepareUser(uid);
+    const bulkDb = getTriggerFreeDb();
+    const reports = bulkDb.collection("reports");
+    const feedbacks = bulkDb.collection("feedbacks");
+    const userRef = bulkDb.collection("users").doc(uid);
+    await userRef.set({nickname: uid});
     // 신고는 250건씩 batch로 옮기므로 250·500 경계를 모두 넘는 수
     const COUNT = 510;
     const targetPrefix = `${uid}-post-`;
 
-    const seedWriter = db.bulkWriter();
+    const seedWriter = bulkDb.bulkWriter();
     for (let i = 0; i < COUNT; i++) {
       const report = reportDoc(uid, `${targetPrefix}${i}`);
-      seedWriter.set(report.ref, report.data);
+      seedWriter.set(reports.doc(report.ref.id), report.data);
       seedWriter.set(feedbacks.doc(`${uid}-feedback-${i}`), bugFeedback(uid));
     }
     await seedWriter.close();
 
-    const result = await callFunction("deleteAccount", {}, {idToken});
+    await deleteUserData(bulkDb, uid);
 
-    assert.deepStrictEqual(result, {deleted: true});
     // 신고: 원본은 없고, 대상마다 익명 사본이 하나씩 (빠지거나 겹친 대상 없음)
-    assert.deepStrictEqual(await countReportsOf(uid), {byField: 0, byId: 0});
+    assert.deepStrictEqual(
+        await countReportsOf(uid, reports), {byField: 0, byId: 0},
+    );
     const copies = await reports
         .where("targetId", ">=", targetPrefix)
         .where("targetId", "<=", `${targetPrefix}${RANGE_END}`).get();
@@ -324,6 +345,6 @@ describe("deleteAccount 신고·제보 익명화 (#606)", () => {
       doc.get("androidVersion") !== undefined,
     );
     assert.strictEqual(withDevice.length, 0);
-    await assertAccountDeleted(uid);
+    assert.strictEqual((await userRef.get()).exists, false);
   });
 });

@@ -32,7 +32,15 @@ data class UserDto(
     @get:PropertyName("activeSessionToken") @set:PropertyName("activeSessionToken")
     var activeSessionToken: String? = null,
     @get:PropertyName("unlockedProfileLevel") @set:PropertyName("unlockedProfileLevel")
-    var unlockedProfileLevel: Int? = null
+    var unlockedProfileLevel: Int? = null,
+    // 서버만 쓰는 필드 (#889). 회원가입 때는 null로 보낸다 (규칙 isInitialUser는 없음·null·빈 값만 허용)
+    @get:PropertyName("ownedPotTypes") @set:PropertyName("ownedPotTypes")
+    var ownedPotTypes: List<String>? = null,
+    @get:PropertyName("unlockedProfileLevels") @set:PropertyName("unlockedProfileLevels")
+    var unlockedProfileLevels: Map<String, Int>? = null,
+    // 상점 매일 골드를 마지막으로 받은 날, KST "yyyy-MM-dd" (#890, 서버 claimDailyGold만 씀). 회원가입 때는 null로 보낸다
+    @get:PropertyName("dailyGoldClaimedDate") @set:PropertyName("dailyGoldClaimedDate")
+    var dailyGoldClaimedDate: String? = null
 )
 
 data class DailyCheckThisMonthDto(

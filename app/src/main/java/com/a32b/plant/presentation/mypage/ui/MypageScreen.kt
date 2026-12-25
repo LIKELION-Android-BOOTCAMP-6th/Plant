@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.mypage.ui
 
+import com.a32b.plant.domain.model.PotImage
 import android.widget.Toast
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -43,7 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -67,28 +70,26 @@ import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TabTopBar
+import com.a32b.plant.presentation.core.extension.openUrl
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.mypage.viewmodel.MyPageEvent
 import com.a32b.plant.presentation.mypage.viewmodel.MyPageUiState
 import com.a32b.plant.presentation.mypage.viewmodel.MyPageViewModel
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.PlantTheme
 import com.a32b.plant.presentation.theme.mypageMenuLabel
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 @Composable
 fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
-    // 로그아웃 확인 다이얼로그 상태
-    var showLogoutDialog by remember { mutableStateOf(false) }
-    // 프로필 수정 다이얼로그 상태
-    var showProfileDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LaunchedEffect(uiState.isUpdateSuccess) {
         if (uiState.isUpdateSuccess) {
             context.showToast("업데이트 완료")
-            showProfileDialog = false
-            viewModel.clearProfileState()
+            viewModel.closeProfileDialog()
         }
     }
 
@@ -105,6 +106,7 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
                         event.message,
                         if (event.isLong) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
                     )
+                is MyPageEvent.OpenUrl -> context.openUrl(event.url)
             }
         }
     }
@@ -113,24 +115,27 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
     // 확인 후에는 닫지 않고 로딩 상태로 둔다. 토큰 쓰기 대기(최대 1.5초) 중 하단 탭·뒤로가기로 마이페이지를 나가면
     // ViewModel이 정리되어 로그아웃이 취소될 수 있으므로, 다이얼로그 창이 바깥 터치와 뒤로가기를 받아 막는다 (#791).
     // 로그아웃이 끝나면 로그인 화면으로 이동하며 이 화면째 사라진다
-    if (showLogoutDialog || uiState.isLoggingOut) {
+    if (uiState.isLogoutDialogShown || uiState.isLoggingOut) {
         ConfirmDialog(
             text = "로그아웃할까요?",
-            onDismiss = {
-                showLogoutDialog = false
-                viewModel.clearProfileState()
-            },
+            onDismiss = viewModel::closeLogoutDialog,
             onConfirm = { viewModel.logout() },
             isLoading = uiState.isLoggingOut
         )
     }
 
-    if (showProfileDialog) {
+    // 입력 중인 값은 화면이 회전해도 유지하고, 창을 새로 열면 현재 프로필에서 시작한다 (#613)
+    // 창 안으로 옮기지 말 것: 창을 띄운 채 앱이 종료됐다가 복원되면 창은 닫혀 있고, 저장된 입력값이 다음에 여는 창에 나온다
+    var newUserName by rememberSaveable(uiState.isProfileDialogShown) { mutableStateOf(uiState.nickname) }
+    var selectedImageLevel by rememberSaveable(uiState.isProfileDialogShown) { mutableStateOf(uiState.profileImg) }
+
+    if (uiState.isProfileDialogShown) {
         ProfileDialog(
-            onDismiss = {
-                viewModel.clearProfileState()
-                showProfileDialog = false
-            },
+            newUserName = newUserName,
+            onUserNameChange = { newUserName = NicknameRule.limitInput(previous = newUserName, input = it) },
+            selectedImageLevel = selectedImageLevel,
+            onImageLevelChange = { selectedImageLevel = it },
+            onDismiss = viewModel::closeProfileDialog,
             uiState = uiState,
             viewModel = viewModel
         )
@@ -143,22 +148,14 @@ fun MyPageScreen(navController: NavController, viewModel: MyPageViewModel = hilt
             MyPageContent(
                 modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
                 uiState = uiState,
-                onProfileClick = {
-                    viewModel.resetNicknameError()
-                    viewModel.getImageLevelList()
-                    showProfileDialog = true
-                },
+                onProfileClick = viewModel::openProfileDialog,
                 onDarkModeToggle = { isDarkMode ->
                     viewModel.updateDarkMode(isDarkMode)
                 },
-                onGuideClick = {
-                    context.showToast("준비 중이에요.")
-                },
+                onGuideClick = viewModel::onGuideClick,
                 onFeedbackMenuClick = dropUnlessStarted { navController.navigate(Routes.FeedbackMenu) },
                 onTermsAndPoliciesClick = dropUnlessStarted { navController.navigate(Routes.TermsAndPolicies) },
-                onLogoutClick = {
-                    showLogoutDialog = true
-                },
+                onLogoutClick = viewModel::openLogoutDialog,
                 onAccountManageClick = dropUnlessStarted { navController.navigate(Routes.AccountManage) }
             )
         }
@@ -205,7 +202,7 @@ private fun MyPageContent(
                         onToggle = onDarkModeToggle
                     )
                 }
-                ButtonTemplate(text = "사용 가이드", onClick = onGuideClick)
+                ButtonTemplate(text = "앱 이용 가이드", onClick = onGuideClick)
                 ButtonTemplate(text = "의견 보내기", onClick = onFeedbackMenuClick)
                 ButtonTemplate(text = "약관 및 정책", onClick = onTermsAndPoliciesClick)
                 ButtonTemplate(text = "계정 관리", onClick = onAccountManageClick)
@@ -252,12 +249,21 @@ fun DarkModeToggleButton(
             containerColor = MaterialTheme.colorScheme.secondaryContainer
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (LocalIsDarkTheme.current) 0.dp else 2.dp
+            defaultElevation = PlantElevation.card
         )
     ) {
+        // 줄 전체가 스위치 — 글자를 눌러도 켜지고 꺼지고, TalkBack도 줄을 스위치 하나로 읽는다 (#880)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .toggleable(
+                    value = isDarkMode,
+                    enabled = isEnabled,
+                    role = Role.Switch,
+                    onValueChange = onToggle
+                )
+                // onCheckedChange가 null이면 Switch가 최소 터치 크기(48dp)를 차지하지 않아, 줄 높이를 직접 지킨다
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -265,7 +271,7 @@ fun DarkModeToggleButton(
             ) {
             // 좌측
             Text(
-                text = "다크모드",
+                text = "다크 모드",
                 // 아래 메뉴 버튼(ButtonTemplate)과 같은 글자 스타일 (#801)
                 style = MaterialTheme.typography.mypageMenuLabel,
                 modifier = Modifier.padding(start = 8.dp),
@@ -275,7 +281,8 @@ fun DarkModeToggleButton(
                 checked = isDarkMode,
                 modifier = Modifier.scale(0.9f),
                 enabled = isEnabled,
-                onCheckedChange = onToggle,
+                // 누름은 줄이 받으므로 스위치는 상태 표시만 한다
+                onCheckedChange = null,
                 colors = SwitchDefaults.colors(
                     checkedTrackColor = MaterialTheme.colorScheme.primary,
                     uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -305,7 +312,7 @@ fun ButtonTemplate(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
         ),
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = if (LocalIsDarkTheme.current) 0.dp else 2.dp,
+            defaultElevation = PlantElevation.card,
         )
     ) {
         Row(
@@ -390,7 +397,28 @@ fun ProfileRow(
 // 프로필 편집 다이얼로그 화분 이미지 배치
 @Composable
 fun SetImages(
-    levelList: List<Int>,
+    levelList: List<String>,
+    selectedImageLevel: String,
+    onImageClick: (String) -> Unit
+) {
+    // 종류별로 묶어 보여 준다 (#889). 기본 화분만 있으면 예전처럼 종류 이름 없이 그린다
+    val groups = levelList.groupBy { PotImage.parse(it).type }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        groups.forEach { (type, levels) ->
+            if (groups.size > 1) {
+                Text(
+                    text = type.displayName,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            SetImageRow(levels, selectedImageLevel, onImageClick)
+        }
+    }
+}
+
+@Composable
+private fun SetImageRow(
+    levelList: List<String>,
     selectedImageLevel: String,
     onImageClick: (String) -> Unit
 ) {
@@ -400,20 +428,21 @@ fun SetImages(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         maxItemsInEachRow = 3
     ) {
+        // level: 저장할 profileImg 값 ("3", "cactus1:2", #889)
         levelList.forEach { level ->
-            val removeTextResult = level.toString()
             Box(
                 modifier = Modifier
                     .size(60.dp)
                     .clip(CircleShape)
                     .border(
-                        width = if (selectedImageLevel == removeTextResult || selectedImageLevel == "lv.$removeTextResult") 5.dp else 0.dp,
+                        // 예전 형식("lv.3")으로 저장된 값도 같은 그림으로 표시한다
+                        width = if (selectedImageLevel == level || selectedImageLevel == "lv.$level") 5.dp else 0.dp,
                         color = MaterialTheme.colorScheme.primary,
                         shape = CircleShape
                     )
-                    .clickable { onImageClick(removeTextResult) }
+                    .clickable { onImageClick(level) }
             ) {
-                ProfileImage(level = removeTextResult, size = 60)
+                ProfileImage(level = level, size = 60)
             }
         }
     }
@@ -422,22 +451,19 @@ fun SetImages(
 
 @Composable
 fun ProfileDialog(
+    newUserName: String,
+    onUserNameChange: (String) -> Unit,
+    selectedImageLevel: String,
+    onImageLevelChange: (String) -> Unit,
     onDismiss: () -> Unit,
     uiState: MyPageUiState,
     viewModel: MyPageViewModel
 ) {
     val maxLength = NicknameRule.MAX_LENGTH
 
-    // 다이얼로그 안에서만 임시로 쓸 상태들 (입력 중인 값)
-    var newUserName by remember { mutableStateOf(uiState.nickname) }
-    var selectedImageLevel by remember { mutableStateOf(uiState.profileImg) }
-
     // 저장 중에는 바깥 터치·뒤로가기로 닫히지 않게 한다 (저장 대기는 최대 10초 제한으로 끝나 로딩이 풀림)
     Dialog(onDismissRequest = {
-        if (!uiState.isLoading) {
-            viewModel.clearProfileState()
-            onDismiss()
-        }
+        if (!uiState.isLoading) onDismiss()
     }) {
         Card(
             modifier = Modifier
@@ -465,7 +491,7 @@ fun ProfileDialog(
                         textStyle = MaterialTheme.typography.bodyMedium,
                         value = newUserName,
                         onValueChange = {
-                            newUserName = NicknameRule.limitInput(previous = newUserName, input = it)
+                            onUserNameChange(it)
                             viewModel.resetNicknameError()
                         },
                         placeholder = {
@@ -513,7 +539,7 @@ fun ProfileDialog(
                     SetImages(
                         levelList = uiState.levelList,
                         selectedImageLevel = selectedImageLevel,
-                        onImageClick = { selectedImageLevel = it }
+                        onImageClick = onImageLevelChange
                     )
                 }
 
@@ -526,10 +552,7 @@ fun ProfileDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = {
-                                viewModel.clearProfileState()
-                                onDismiss()
-                            },
+                            onClick = onDismiss,
                             enabled = !uiState.isLoading,
                             modifier = Modifier
                                 .heightIn(min = 45.dp)
@@ -557,7 +580,7 @@ fun ProfileDialog(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                             )
-                        ) { Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleMedium) }
+                        ) { Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary(isPrimary = !uiState.isLoading)) }
                     }
                 }
             }

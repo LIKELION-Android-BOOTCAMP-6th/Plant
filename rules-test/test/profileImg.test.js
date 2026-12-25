@@ -196,10 +196,82 @@ describe("프로필 이미지 해금 레벨 검사 (#602)", () => {
     });
 
     it("profileImg를 \"\"가 아닌 값으로 만들 수 없다 (\"0\" 포함)", async () => {
-      for (const value of ["0", "1", "6", "lv.0", 0, null]) {
+      for (const value of ["0", "1", "6", "lv.0", 0, null, "cactus1:0"]) {
         await assertFails(setDoc(bobRef(), {nickname: "", profileImg: value, isFirstLogin: true}),
           `profileImg: ${JSON.stringify(value)}`);
       }
+    });
+  });
+
+  // 기본 외 화분 종류의 그림 "<종류 id>:<레벨>" (#889, docs/POT_TYPES.md)
+  // 산 종류(ownedPotTypes)이고 그 종류의 해금 레벨(unlockedProfileLevels[id], 없으면 0) 이하만 쓸 수 있다
+  describe("화분 종류 프로필 (#889)", () => {
+    beforeEach(async () => {
+      // 기본 화분은 3까지, 선인장은 2까지 해금, 해바라기는 샀지만 레벨업 전
+      await seedAlice({
+        profileImg: "1", unlockedProfileLevel: 3,
+        ownedPotTypes: ["cactus1", "sunflower1"], unlockedProfileLevels: {cactus1: 2},
+      });
+    });
+
+    it("산 종류의 해금 레벨 이하로 바꿀 수 있다", async () => {
+      for (const value of ["cactus1:0", "cactus1:2", "sunflower1:0"]) {
+        await assertSucceeds(updateDoc(aliceRef(), {profileImg: value}), value);
+        assert.strictEqual(await readProfileImg(), value);
+      }
+    });
+
+    it("기본 화분 숫자 형식은 그대로 unlockedProfileLevel로 검사한다", async () => {
+      await assertSucceeds(updateDoc(aliceRef(), {profileImg: "3"}));
+      await assertFails(updateDoc(aliceRef(), {profileImg: "4"}));
+    });
+
+    it("해금 레벨보다 높으면 거부 (해금 기록이 없는 종류는 0까지)", async () => {
+      for (const value of ["cactus1:3", "cactus1:6", "sunflower1:1"]) {
+        await assertFails(updateDoc(aliceRef(), {profileImg: value}), value);
+      }
+      assert.strictEqual(await readProfileImg(), "1");
+    });
+
+    it("사지 않은 종류는 해금 기록이 있어도 거부", async () => {
+      await seedAlice({
+        profileImg: "1", ownedPotTypes: ["cactus1"], unlockedProfileLevels: {cactus1: 2, xmas1: 6},
+      });
+      await assertFails(updateDoc(aliceRef(), {profileImg: "xmas1:0"}));
+      await assertFails(updateDoc(aliceRef(), {profileImg: "xmas1:6"}));
+    });
+
+    it("형식이 다르면 거부", async () => {
+      const invalid = [
+        "cactus1:7", "cactus1:", ":2", "cactus1", "Cactus1:1", "cactus:1", "cactus1:1:1",
+        "cactus1 :1", "cactus1:01", "default:1", "lv.2", "",
+      ];
+      for (const value of invalid) {
+        await assertFails(updateDoc(aliceRef(), {profileImg: value}), value);
+      }
+    });
+
+    it("17자 이상 id는 목록에 있어도 거부", async () => {
+      const tooLong = "a".repeat(16) + "1";
+      await seedAlice({profileImg: "1", ownedPotTypes: [tooLong], unlockedProfileLevels: {[tooLong]: 6}});
+      await assertFails(updateDoc(aliceRef(), {profileImg: `${tooLong}:0`}));
+    });
+
+    it("가입 직후처럼 두 필드가 null이면 종류 그림은 거부하고 기본 그림은 받는다", async () => {
+      await seedAlice({profileImg: "", unlockedProfileLevel: 0, ownedPotTypes: null, unlockedProfileLevels: null});
+      await assertFails(updateDoc(aliceRef(), {profileImg: "cactus1:0"}));
+      await assertSucceeds(updateDoc(aliceRef(), {profileImg: "0"}));
+    });
+
+    it("해금 맵이 맵이 아니면 0으로 본다", async () => {
+      await seedAlice({profileImg: "1", ownedPotTypes: ["cactus1"], unlockedProfileLevels: 6});
+      await assertSucceeds(updateDoc(aliceRef(), {profileImg: "cactus1:0"}));
+      await assertFails(updateDoc(aliceRef(), {profileImg: "cactus1:1"}));
+    });
+
+    it("프로필 편집 트랜잭션(닉네임과 함께)도 같은 기준", async () => {
+      await assertSucceeds(updateProfileTxn(asAlice(), {nickname: "앨리스2", profileImg: "cactus1:2"}));
+      await assertFails(updateProfileTxn(asAlice(), {nickname: "앨리스3", profileImg: "cactus1:3"}));
     });
   });
 });

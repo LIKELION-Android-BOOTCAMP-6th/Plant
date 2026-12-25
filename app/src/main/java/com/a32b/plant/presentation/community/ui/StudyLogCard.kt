@@ -16,6 +16,7 @@ import com.a32b.plant.core.extension.isCompletedAt
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.presentation.core.component.StudyGoalItem
+import com.a32b.plant.presentation.theme.PlantElevation
 
 @Composable
 fun StudyLogCard(studyLogs: List<StudyLog>) {
@@ -23,7 +24,7 @@ fun StudyLogCard(studyLogs: List<StudyLog>) {
         studyLogs.forEach { log ->
             Card(shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.padding(start= 10.dp, end = 10.dp, top = 3.dp, bottom = 3.dp).fillMaxWidth(),
-                elevation = CardDefaults.elevatedCardElevation(2.dp),
+                elevation = CardDefaults.cardElevation(PlantElevation.card),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Text("${log.title} [${TimeFormatter.formatToDigitalClock(log.studyingTime)}]", style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(10.dp)

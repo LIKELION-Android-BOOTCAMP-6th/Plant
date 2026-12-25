@@ -39,6 +39,7 @@ async function seed(testEnv, writer) {
 // 화분 완료·학습 기록 삭제·화분 삭제 batch (#455)
 // 앱과 같은 쓰기를 만든다. 옵션으로 일부 값만 바꿔 거부 케이스를 만든다
 // - 화분 완료: PotRemoteDataSourceImpl.completePot
+// - 완료 되돌리기: PotRemoteDataSourceImpl.restorePot (#887)
 // - 기록 삭제: StudyLogRemoteDataSourceImpl.deleteStudyLog
 // - 화분 삭제: PotRemoteDataSourceImpl.deletePot
 // ---------------------------------------------------------------------------
@@ -66,6 +67,40 @@ function completePotBatch(db, {
     batch.update(doc(db, "users", uid), {
       completedPotsCount: increment(countDelta),
       lastCompletedPotId: markedPotId ?? potId,
+    });
+  }
+  return batch.commit();
+}
+
+/**
+ * 완료 되돌리기 batch (#887)
+ * - countDelta: completedPotsCount 증가량 (기본 -1)
+ * - markedPotId: users.lastRestoredPotId (기본 potId)
+ * - clearedCompletedPotId: users.lastCompletedPotId에 쓸 값 (기본 '')
+ * - pot / user: 화분·유저 문서 필드 덮어쓰기
+ * - skipPot / skipUser: 화분·유저 갱신을 빼고 보냄
+ * - extraPotIds: 같은 batch에서 함께 되돌릴 다른 화분 (유저 갱신은 1번만)
+ */
+function restorePotBatch(db, {
+  uid = ALICE, potId = "done", countDelta = -1, markedPotId, clearedCompletedPotId = "",
+  pot = {}, user = {}, skipPot = false, skipUser = false, extraPotIds = [],
+} = {}) {
+  const batch = writeBatch(db);
+  if (!skipPot) {
+    for (const id of [potId, ...extraPotIds]) {
+      batch.update(doc(db, "users", uid, "pots", id), {
+        isCompleted: false,
+        completedAt: null,
+        ...pot,
+      });
+    }
+  }
+  if (!skipUser) {
+    batch.update(doc(db, "users", uid), {
+      completedPotsCount: increment(countDelta),
+      lastCompletedPotId: clearedCompletedPotId,
+      lastRestoredPotId: markedPotId ?? potId,
+      ...user,
     });
   }
   return batch.commit();
@@ -158,8 +193,18 @@ function levelUpBatch(db, {
   return batch.commit();
 }
 
+/**
+ * 닉네임 중복 확인용 키 (#875): 영문 대문자(A–Z)만 소문자로 바꾼다. nicknames 문서 ID로 쓴다
+ * 앱의 NicknameRule.toDuplicateKey, 규칙의 asciiLower와 같은 방식
+ * @param {string} nickname
+ * @return {string}
+ */
+function nicknameKey(nickname) {
+  return nickname.replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
 module.exports = {
-  ALICE, BOB, createTestEnv, seed,
-  completePotBatch, deleteStudyLogBatch, deletePotBatch,
+  ALICE, BOB, createTestEnv, seed, nicknameKey,
+  completePotBatch, restorePotBatch, deleteStudyLogBatch, deletePotBatch,
   levelUpBatch,
 };

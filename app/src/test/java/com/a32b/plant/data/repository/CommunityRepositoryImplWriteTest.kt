@@ -2,9 +2,12 @@ package com.a32b.plant.data.repository
 
 import com.a32b.plant.data.model.CommentDto
 import com.a32b.plant.data.model.CommunityActivityDto
+import com.a32b.plant.data.model.HiddenCommentDto
+import com.a32b.plant.data.model.HiddenPostDto
 import com.a32b.plant.data.model.PostDto
 import com.a32b.plant.data.model.TagDto
 import com.a32b.plant.data.source.remote.community.CommunityRemoteDataSource
+import com.a32b.plant.data.source.remote.community.LoadAllPostsResult
 import com.a32b.plant.data.source.remote.community.PostCreateWrite
 import com.a32b.plant.data.source.remote.community.ReactionRemoval
 import com.a32b.plant.domain.model.Comment
@@ -182,15 +185,17 @@ private class FakeCommunityRemoteDataSource : CommunityRemoteDataSource {
     override suspend fun isCommentExist(postId: String, commentId: String): Boolean = unused()
 
     override suspend fun loadPostPage(cursor: Timestamp?, pageSize: Int, tagIds: List<String>, sharedOnly: Boolean): List<PostDto> = unused()
-    override suspend fun loadAllPosts(tagIds: List<String>, sharedOnly: Boolean): List<PostDto> = unused()
+    override suspend fun loadAllPosts(tagIds: List<String>, sharedOnly: Boolean): LoadAllPostsResult = unused()
     override suspend fun getPostDetail(postId: String): PostDto? = unused()
     override suspend fun getComments(postId: String): List<CommentDto> = unused()
-    override suspend fun getTags(): List<TagDto> = unused()
+    override suspend fun getHiddenPost(postId: String): HiddenPostDto? = unused()
+    override suspend fun getHiddenComments(postId: String, uid: String): List<HiddenCommentDto> = unused()
     override suspend fun deletePost(postId: String): List<String> = unused()
     override suspend fun toggleLike(postId: String, uid: String): Boolean = unused()
     override suspend fun toggleBookmark(postId: String, uid: String): Boolean = unused()
     override suspend fun removeLike(postId: String, uid: String): ReactionRemoval = unused()
     override suspend fun removeBookmark(postId: String, uid: String): ReactionRemoval = unused()
+    override fun newCommentId(postId: String): String = unused()
     override suspend fun addComment(postId: String, comment: Comment, activity: CommunityActivity) = unused()
     override suspend fun deleteComment(postId: String, commentId: String, deleteActivity: Boolean): Boolean = unused()
     override fun observeActivity(uid: String, selected: String): Flow<List<CommunityActivityDto>> = unused()

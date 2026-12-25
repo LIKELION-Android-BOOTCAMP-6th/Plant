@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +43,7 @@ import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.report.viewmodel.ReportTab
 import com.a32b.plant.presentation.report.viewmodel.ReportUiState
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
 import java.time.LocalDate
 
 @Composable
@@ -61,7 +63,7 @@ fun ReportContent(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             ReportCalendar(
@@ -99,7 +101,7 @@ fun ReportContent(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 8.dp)
-                    .shadow(1.dp, CircleShape)
+                    .shadow(PlantElevation.card, CircleShape)
                     .background(MaterialTheme.colorScheme.background, CircleShape)
             ) {
                 Icon(
@@ -191,7 +193,7 @@ private fun ReportCalendarDate(
     hasRecord: Boolean,
     onClick: () -> Unit
 ) {
-    val todayCircleAlpha = if (LocalIsDarkTheme.current) 0.5f else 0.15f
+    val todayCircleAlpha = if (LocalIsDarkTheme.current) 0.35f else 0.15f
     val circleColor = when {
         isSelected -> MaterialTheme.colorScheme.primary
         isToday -> MaterialTheme.colorScheme.primary.copy(alpha = todayCircleAlpha)
@@ -244,9 +246,11 @@ private fun ReportTabs(selected: ReportTab, onTabSelected: (ReportTab) -> Unit) 
 @Composable
 private fun ReportTabButton(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val background = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    // 보이는 높이는 36dp(글자가 더 높으면 늘어남), 터치 영역은 48dp (#880)
+    // 48dp보다 작은 clickable은 Compose가 터치 영역을 위아래로 넓혀 준다. 칩 위아래 간격(16dp)이 넓힌 6dp보다 커서 옆 요소와 겹치지 않는다
     Box(
         modifier = modifier
-            .height(48.dp)
+            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(background)
             .clickable(onClick = onClick),
@@ -292,7 +296,7 @@ fun ReportCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card)
     ) {
         Column(Modifier.fillMaxWidth().padding(padding), verticalArrangement = Arrangement.spacedBy(spacing), content = content)
     }

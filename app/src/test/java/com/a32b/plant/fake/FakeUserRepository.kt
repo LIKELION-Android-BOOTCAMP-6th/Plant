@@ -1,6 +1,7 @@
 package com.a32b.plant.fake
 
 import com.a32b.plant.domain.model.AttendanceDecision
+import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.model.UserSnapshot
 import com.a32b.plant.domain.repository.UserRepository
@@ -26,12 +27,15 @@ class FakeUserRepository(
     var updateProfileGate: CompletableDeferred<Unit>? = null,
     var updateSessionTokenGate: CompletableDeferred<Unit>? = null,
     var darkModeFlow: Flow<Boolean> = emptyFlow(),
+    // 기본값은 호출되면 예외를 던진다
+    var checkAttendanceResult: suspend () -> Result<AttendanceDecision> = { error("Unused") },
     private val callLog: MutableList<String> = mutableListOf()
 ) : UserRepository {
     override val currentUser = MutableStateFlow(initialUser)
 
     val startedSessions = mutableListOf<User>()
     val darkModeUpdates = mutableListOf<Boolean>()
+    val savedLastPotIds = mutableListOf<String>()
 
     /** completeFirstLogin 호출 기록 (uid to nickname) */
     val completedNicknames = mutableListOf<Pair<String, String>>()
@@ -57,7 +61,13 @@ class FakeUserRepository(
 
     override fun takeExpiredSessionReason(): SessionExpiredReason? =
         expiredSessionReason.also { expiredSessionReason = null }
-    override suspend fun updateLastSelectedPot(uid: String, potId: String) = Unit
+
+    var updateLastSelectedPotResult: Result<SaveResult> = Result.Success(SaveResult.Saved)
+
+    override suspend fun updateLastSelectedPot(uid: String, potId: String): Result<SaveResult> {
+        savedLastPotIds += potId
+        return updateLastSelectedPotResult
+    }
 
     override suspend fun completeFirstLogin(uid: String, nickname: String): Result<String> {
         completedNicknames += uid to nickname
@@ -65,9 +75,13 @@ class FakeUserRepository(
         return completeFirstLoginResult ?: Result.Success(nickname)
     }
 
+    var updateDarkModeResult: Result<Unit> = Result.Success(Unit)
+    var updateDarkModeGate: CompletableDeferred<Unit>? = null
+
     override suspend fun updateDarkMode(isDarkMode: Boolean): Result<Unit> {
         darkModeUpdates += isDarkMode
-        return Result.Success(Unit)
+        updateDarkModeGate?.await()
+        return updateDarkModeResult
     }
 
     override suspend fun updateProfile(user: User): Result<Unit> {
@@ -76,18 +90,41 @@ class FakeUserRepository(
         return updateProfileResult
     }
 
-    override suspend fun getUser(uid: String): Result<User?> = error("Unused")
+    /** getUser 결과 — 넣지 않으면 호출 시 실패 */
+    var getUserResult: Result<User?>? = null
+
+    /** createUser 결과 — 넣지 않으면 호출 시 실패 */
+    var createUserResult: Result<User>? = null
+
+    /** createUser에 넘긴 uid (호출 순서대로) */
+    val createdUids = mutableListOf<String>()
+
+    override suspend fun getUser(uid: String): Result<User?> = getUserResult ?: error("Unused")
     override suspend fun getUserPreferringServer(uid: String): Result<UserSnapshot> =
         getUserPreferringServerResult(uid)
-    override suspend fun createUser(uid: String): Result<User> = error("Unused")
-    override suspend fun checkAttendance(): Result<AttendanceDecision.Success> = error("Unused")
+    override suspend fun createUser(uid: String): Result<User> {
+        createdUids += uid
+        return createUserResult ?: error("Unused")
+    }
+    override suspend fun checkAttendance(): Result<AttendanceDecision> = checkAttendanceResult()
+
+    /** warmUpAttendance 호출 횟수 */
+    var warmUpAttendanceCount = 0
+    var warmUpAttendanceResult: suspend () -> Result<Unit> = { Result.Success(Unit) }
+
+    override suspend fun warmUpAttendance(): Result<Unit> {
+        warmUpAttendanceCount++
+        return warmUpAttendanceResult()
+    }
 
     /** updateSessionToken 호출 기록 (uid to token) */
     val sessionTokenUpdates = mutableListOf<Pair<String, String?>>()
 
+    var updateSessionTokenResult: Result<Unit> = Result.Success(Unit)
+
     override suspend fun updateSessionToken(uid: String, token: String?): Result<Unit> {
         sessionTokenUpdates += uid to token
         updateSessionTokenGate?.await()
-        return Result.Success(Unit)
+        return updateSessionTokenResult
     }
 }

@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -36,9 +36,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.a32b.plant.R
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.PlantTheme
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 private const val DIALOG_CONTENT_MAX_HEIGHT_RATIO = 0.5f
+
+// M3 기본(좌우 24dp, 위아래 8dp)에서 좌우만 줄여 "설정으로 이동" 같은 긴 문구가 두 줄로 꺾이는 경우를 줄인다 (#878)
+private val DIALOG_BUTTON_PADDING = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 
 @Composable
 fun ConfirmDialog(
@@ -66,13 +71,15 @@ fun ConfirmDialog(
     ) {
         // 다이얼로그는 별도 창이라 화면의 LoadingBox가 위에 그려지지 않으므로 다이얼로그 안에 겹쳐 표시
         Box {
-            Card(shape = RoundedCornerShape(30.dp),
+            Card(modifier = Modifier.hideFromAccessibilityWhileLoading(isLoading),
+                shape = RoundedCornerShape(30.dp),
                 colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer),
-                elevation = CardDefaults.cardElevation(3.dp)) {
+                elevation = CardDefaults.cardElevation(PlantElevation.none)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(22.dp)) {
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    //noinspection ConfigurationScreenWidthHeight -- containerSize로 바꾸면 Android 14 이하에서 창 최대 높이가 달라질 수 있다 (#630)
                     val maxContentHeight = LocalConfiguration.current.screenHeightDp.dp * DIALOG_CONTENT_MAX_HEIGHT_RATIO
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
@@ -105,13 +112,17 @@ fun ConfirmDialog(
 
                     Spacer(modifier = Modifier.height(22.dp))
 
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    // 큰 글꼴에서 한쪽 글자만 두 줄이 되면 버튼 높이가 달라지므로 세로 가운데를 맞춘다 (#878)
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (!isSingleBtn){
                             Button(onClick = onDismiss,
                                 modifier = Modifier.heightIn(min = 30.dp).weight(1f),
                                 shape = RoundedCornerShape(8.dp),
+                                contentPadding = DIALOG_BUTTON_PADDING,
                                 colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.outline)) {
-                                Text(stringResource(R.string.common_cancel), style = buttonTextStyle ?: MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.common_cancel),
+                                    style = buttonTextStyle ?: MaterialTheme.typography.titleMedium,
+                                    textAlign = TextAlign.Center)
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                         }
@@ -119,6 +130,7 @@ fun ConfirmDialog(
                         Button(onClick = onConfirm,
                             modifier = Modifier.heightIn(min = 30.dp).weight(1f),
                             shape = RoundedCornerShape(8.dp),
+                            contentPadding = DIALOG_BUTTON_PADDING,
                             colors = if (isDestructive) {
                                 ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error,
@@ -127,10 +139,11 @@ fun ConfirmDialog(
                             } else {
                                 ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
                             }) {
-                            // Type.kt 스타일에 글자색(onSurface)이 들어 있어 contentColor만으로는 바뀌지 않으므로 color로 덮어씀. 일반 버튼은 스타일 색 그대로
+                            // Type.kt 스타일에 글자색(onSurface)이 들어 있어 contentColor만으로는 바뀌지 않으므로 color로 덮어씀
                             Text(confirmBtnText,
                                 style = buttonTextStyle ?: MaterialTheme.typography.titleMedium,
-                                color = if (isDestructive) MaterialTheme.colorScheme.onError else Color.Unspecified)
+                                color = if (isDestructive) MaterialTheme.colorScheme.onError else textColorOnPrimary(),
+                                textAlign = TextAlign.Center)
                         }
                     }
 

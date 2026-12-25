@@ -1,8 +1,9 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
+import java.util.regex.Pattern
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services")
     id("com.google.firebase.crashlytics")
@@ -51,8 +52,8 @@ android {
         applicationId = "com.a32b.plant"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.0.2"
+        versionCode = 5
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -87,7 +88,9 @@ android {
         release {
             manifestPlaceholders["crashlyticsCollectionEnabled"] = true
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = false
+            // R8: 쓰지 않는 코드·리소스를 빼고 이름을 줄인다 (#631). 이름으로 찾는 코드(Firestore DTO 등)는 proguard-rules.pro에서 지킨다
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -98,9 +101,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    kotlinOptions {
-        jvmTarget = "11"
-    }
     buildFeatures {
         compose = true
         // 스플래시의 최소 지원 버전 확인에서 BuildConfig.VERSION_CODE를 읽는다 (#662)
@@ -108,11 +108,28 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_11
+        // 생성자 프로퍼티의 어노테이션(@ApplicationContext 등)을 파라미터와 프로퍼티(없으면 필드)에 함께 붙인다 (#654)
+        // 앞으로 Kotlin 기본값이 될 동작을 미리 켜서, 대상이 바뀐다는 컴파일 경고를 없앤다
+        freeCompilerArgs.add("-Xannotation-default-target=param-property")
+    }
+}
+
 // 오픈소스 라이선스 목록: 빌드할 때 의존성에서 res/raw/aboutlibraries.json을 자동 생성 (#637)
 aboutLibraries {
     collect {
-        // 의존성이 아닌 항목(폰트)과 그 라이선스는 이 폴더의 libraries/, licenses/ JSON으로 직접 추가
+        // 의존성으로 잡히지 않는 항목(폰트, Material Icons, IconaMoon, Public Suffix List)은 이 폴더의 libraries/ JSON으로 직접 추가한다
+        // licenses/ JSON에는 그 라이선스와, 자동으로 받은 전문이 없거나 저작권자가 빈칸인 라이선스(BSD·MIT 등)를 둔다. hash가 같으면 전문을 덮어쓴다 (#1047)
+        // BSD-3-Clause·MIT·MIT-0 라이브러리를 새로 추가하면 해당 JSON의 저작권자와 전문도 고친다. 그대로 두면 지금 적힌 저작권자로 나온다
         configPath = file("aboutlibraries")
+        // BOM은 버전만 정하는 파일이라 앱에 들어가는 코드가 없어 뺀다 (#1047)
+        includePlatform = false
+    }
+    library {
+        // 컴파일할 때만 쓰이고 출시용 의존성(releaseRuntimeClasspath)에는 없어 뺀다 (#1047)
+        exclusionPatterns.add(Pattern.compile("com\\.google\\.j2objc:j2objc-annotations"))
     }
 }
 
@@ -136,26 +153,26 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     //파이어베이스 버전 관리자 bom
-    implementation (platform("com.google.firebase:firebase-bom:34.10.0"))
-    implementation("com.google.firebase:firebase-analytics")
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
     //크래시 수집 (#622)
-    implementation("com.google.firebase:firebase-crashlytics")
+    implementation(libs.firebase.crashlytics)
 
     //파이어베이스 인증(이메일/구글)
-    implementation("com.google.firebase:firebase-auth")
+    implementation(libs.firebase.auth)
 
     //구글 로그인 최신 버전 후순위 개발로 미뤄둘 것 -> '주석 해제'
-    implementation("androidx.credentials:credentials:1.3.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
     ///파이어스토어
-    implementation("com.google.firebase:firebase-firestore")
+    implementation(libs.firebase.firestore)
     //function
-    implementation("com.google.firebase:firebase-functions")
+    implementation(libs.firebase.functions)
     //App Check (#608): release는 Play Integrity, debug는 디버그 제공자
     //제공자 선택 코드는 src/release·src/debug의 AppCheckProvider.kt
-    implementation("com.google.firebase:firebase-appcheck-playintegrity")
-    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    implementation(libs.firebase.appcheck.playintegrity)
+    debugImplementation(libs.firebase.appcheck.debug)
 
     implementation(libs.compose.nav)
     implementation(libs.coroutine.core)

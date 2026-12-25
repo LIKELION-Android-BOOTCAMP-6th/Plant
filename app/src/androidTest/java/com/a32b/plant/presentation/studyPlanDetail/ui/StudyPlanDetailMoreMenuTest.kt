@@ -38,7 +38,7 @@ import org.junit.runner.RunWith
 /**
  * 화분 상세 상단바 더보기 메뉴 [StudyPlanDetailMoreMenu]와 작아진 제목 (#808)
  *
- * - 메뉴 항목은 위에서부터 수정·공유·삭제, 누르면 메뉴가 닫히고 해당 동작이 한 번만 불림
+ * - 메뉴 항목은 위에서부터 이름 변경·커뮤니티에 공유·삭제 (#894), 누르면 메뉴가 닫히고 해당 동작이 한 번만 불림
  * - 메뉴가 닫히는 중에 다른 항목을 눌러도 처음 누른 항목의 동작만 불림
  * - 메뉴 항목 글자가 한 줄로 다 보이고 위아래로도 잘리지 않음 (큰 글꼴은 기기 설정을 바꿔 실행)
  * - 긴 화분 이름: 바꾸기 전 구성(displayLarge + 아이콘 3개)보다 제목 글자가 더 많이 보임
@@ -49,7 +49,7 @@ class StudyPlanDetailMoreMenuTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val labels = listOf("수정", "공유", "삭제")
+    private val labels = listOf("이름 변경", "커뮤니티에 공유", "삭제")
 
     private fun textLayout(text: String): TextLayoutResult = mutableListOf<TextLayoutResult>().also { list ->
         composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
@@ -62,8 +62,8 @@ class StudyPlanDetailMoreMenuTest {
         composeRule.setContent {
             PlantTheme {
                 StudyPlanDetailMoreMenu(
-                    onEdit = { calls += "수정" },
-                    onShare = { calls += "공유" },
+                    onEdit = { calls += "이름 변경" },
+                    onShare = { calls += "커뮤니티에 공유" },
                     onDelete = { calls += "삭제" }
                 )
             }
@@ -76,7 +76,7 @@ class StudyPlanDetailMoreMenuTest {
             composeRule.onNodeWithContentDescription("더보기").assertHasClickAction().performClick()
             composeRule.waitForIdle()
 
-            // 항목 순서: 위에서부터 수정·공유·삭제 (#645 의도 유지)
+            // 항목 순서: 위에서부터 이름 변경·커뮤니티에 공유·삭제 (#645 의도 유지)
             val tops = labels.map { composeRule.onNodeWithText(it).getUnclippedBoundsInRoot().top }
             assertEquals("메뉴 항목 순서", tops.sorted(), tops)
 
@@ -100,8 +100,8 @@ class StudyPlanDetailMoreMenuTest {
         composeRule.setContent {
             PlantTheme {
                 StudyPlanDetailMoreMenu(
-                    onEdit = { calls += "수정" },
-                    onShare = { calls += "공유" },
+                    onEdit = { calls += "이름 변경" },
+                    onShare = { calls += "커뮤니티에 공유" },
                     onDelete = { calls += "삭제" }
                 )
             }
@@ -110,7 +110,7 @@ class StudyPlanDetailMoreMenuTest {
         composeRule.waitForIdle()
 
         composeRule.mainClock.autoAdvance = false
-        composeRule.onNode(hasText("수정") and hasClickAction()).performClick()
+        composeRule.onNode(hasText("이름 변경") and hasClickAction()).performClick()
         composeRule.mainClock.advanceTimeByFrame()
 
         // 메뉴가 아직 남아 있어야 아래 클릭이 "닫히는 중의 클릭"이 된다 (없으면 이 테스트는 아무것도 확인하지 못함)
@@ -118,7 +118,7 @@ class StudyPlanDetailMoreMenuTest {
         delete.assertExists()
         delete.performClick()
         composeRule.mainClock.advanceTimeByFrame()
-        assertEquals("닫히는 중에 '삭제'를 누른 뒤 불린 동작", listOf("수정"), calls)
+        assertEquals("닫히는 중에 '삭제'를 누른 뒤 불린 동작", listOf("이름 변경"), calls)
 
         // 애니메이션이 끝나면 메뉴가 사라짐
         composeRule.mainClock.autoAdvance = true
@@ -153,14 +153,11 @@ class StudyPlanDetailMoreMenuTest {
             val textHeight = (text.bottom - text.top).value
             val itemHeight = (item.bottom - item.top).value
             assertTrue("글꼴 $fontScale '$label' 항목($itemHeight dp)이 글자($textHeight dp)보다 낮음", itemHeight >= textHeight)
-            // 정렬 메뉴(PotSortDropdown)처럼 글자는 왼쪽 12dp에 붙고, 오른쪽에 36dp 이상 여백 (#808)
-            // 글꼴 1.0에서는 기본 최소 폭 112dp보다 좁음
-            val itemWidth = (item.right - item.left).value
+            // 정렬 메뉴(PotSortDropdown)처럼 글자는 왼쪽 12dp에 붙고, 가장 긴 항목도 오른쪽 여백 12dp를 지킨다 (#808, #894)
             val leftGap = (text.left - item.left).value
             val rightGap = (item.right - text.right).value
             assertEquals("글꼴 $fontScale '$label' 글자 왼쪽 여백(dp)", 12f, leftGap, 0.5f)
-            assertTrue("글꼴 $fontScale '$label' 글자 오른쪽 여백 ${rightGap}dp", rightGap >= 36f - 0.5f)
-            if (fontScale <= 1.0f) assertTrue("글꼴 1.0 '$label' 항목 폭 $itemWidth dp가 기본 112dp보다 좁지 않음", itemWidth < 112f)
+            assertTrue("글꼴 $fontScale '$label' 글자 오른쪽 여백 ${rightGap}dp", rightGap >= 12f - 0.5f)
         }
     }
 

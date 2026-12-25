@@ -34,7 +34,10 @@ class StudyingLocalDataSourceImplTest {
         isPaused = false,
         status = STUDYING,
         sessionId = "session",
-        completed = listOf(true)
+        completed = listOf(true),
+        tagId = "tagId",
+        level = "Lv.1",
+        potType = "default"
     )
 
     @Before

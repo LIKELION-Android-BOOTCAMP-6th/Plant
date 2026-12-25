@@ -29,7 +29,8 @@ object TimeFormatter {
         val minute = (totalSec % 3600) / 60
         val secs = totalSec % 60
 
-        return String.format("%02d:%02d:%02d", hours, minute, secs)
+        // 기기 언어에 따라 숫자 모양이 바뀌지 않게 Locale을 고정한다 (#630)
+        return String.format(Locale.ROOT, "%02d:%02d:%02d", hours, minute, secs)
     }
 
     fun formatToHoursMinutes(millis: Long): String {
@@ -83,6 +84,10 @@ object TimeFormatter {
 
     fun formatTimeWithClock(time: Long): String
         = SimpleDateFormat("yyyy년 MM월 dd일 HH:mm", Locale.KOREA).format(Date(time))
+
+    /** 댓글 작성 시각: "yy.M.d HH:mm" (예: 26.12.3 14:05) — 닉네임과 한 줄에 들어가게 짧게 쓴다 (#880) */
+    fun formatShortDateTime(time: Long): String
+        = SimpleDateFormat("yy.M.d HH:mm", Locale.KOREA).format(Date(time))
 
     fun formatTimeAgo(timestamp: Long): String {
         val now = System.currentTimeMillis()

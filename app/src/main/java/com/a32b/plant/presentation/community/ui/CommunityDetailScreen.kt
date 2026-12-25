@@ -8,9 +8,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -85,6 +89,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,10 +107,16 @@ import com.a32b.plant.presentation.community.CommunityConstants
 import com.a32b.plant.presentation.community.viewmodel.CommunityDetailEvent
 import com.a32b.plant.presentation.community.viewmodel.CommunityDetailViewModel
 import com.a32b.plant.presentation.core.component.ConfirmDialog
+import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TagChip
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
+import com.a32b.plant.presentation.theme.subtleTextColor
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 import kotlinx.coroutines.launch
 
 // 댓글 작성/수정 입력란 공통 최대 줄 수 - 편집 영역이 키보드 위 공간보다 커지면 bringIntoView로
@@ -115,6 +126,10 @@ private const val COMMENT_MAX_LINES = 4
 // LazyColumn에서 게시글 헤더/태그/본문을 하나의 item으로 합친 뒤의 댓글 입력창 item 인덱스
 // (헤더+태그+본문 item, 구분선+아이콘 item, 댓글 입력창 item 순으로 고정)
 private const val COMMENT_INPUT_ITEM_INDEX = 2
+
+// 댓글 입력창 item과 댓글 item의 맨 아래 여백 - 키보드가 열릴 때 여백을 뺀 버튼까지만 보이게 하려고 함께 쓴다(#877)
+private val COMMENT_INPUT_BOTTOM_SPACING = 20.dp
+private val COMMENT_BOTTOM_SPACING = 12.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -145,17 +160,18 @@ fun CommunityDetailScreen(
     //
     // 이전에는 WindowInsets.ime 높이를 화면 최상단에서 읽어 키보드 애니메이션 프레임마다
     // 화면 전체가 recompose되고 LaunchedEffect가 취소·재시작되며 scrollToItem을 반복 호출해
-    // 버벅였다(#412). 이제 ime 객체만 잡아두고 높이는 effect 안(snapshotFlow)에서만 읽으며,
+    // 버벅였다(#412). 이제 ime 객체만 잡아두고 높이는 effect 안에서만 읽으며,
     // "키보드가 열려 있는지(열리는 중 포함)"만 derivedStateOf로 뽑아 key로 써서 키보드가 열리고 닫힐 때만
     // recompose/재시작되게 한다. 이모지 키보드 전환처럼 열린 상태에서 높이만 바뀌는 경우는
     // key가 바뀌지 않아 사용자가 스크롤해둔 위치를 되돌리지 않는다.
     //
-    // 스크롤은 키보드가 열릴 때 (a)(b) 최대 2번, 이후에는 (c) 입력 카드 높이가 커질 때만 한다:
-    // (a) 열리기 시작할 때 scrollToItem 1번 - 입력창이 리스트 최상단에 오면 LazyColumn은 상단 기준으로
-    //     위치를 유지하므로, 이후 imePadding으로 viewport가 줄어들어도 매 프레임 보정할 필요가 없다.
-    // (b) 키보드 애니메이션이 끝난 뒤 입력 카드 bringIntoView 1번 - 댓글이 적어 입력창을 최상단까지
-    //     못 올린 경우, LazyColumn 내장 "포커스 입력란 유지" 스크롤은 TextField까지만 보이게 해
-    //     아래 등록 버튼·글자수가 가려질 수 있어 카드 전체를 마무리 보정한다. 이미 보이면 아무 동작도 하지 않음.
+    // 스크롤은 다음 순서로 한다:
+    // (a) 열리는 동안 scrollWithImeOpening - 입력창을 키보드와 함께 최상단으로 올린다. 댓글이 적어 최상단까지
+    //     못 올리면 등록 버튼·글자수까지 보이는 위치를 유지한다. 열리기 시작할 때 한 번, 다 열린 뒤 한 번으로
+    //     나누면 그 사이 LazyColumn 내장 "포커스 입력란 유지" 스크롤이 TextField까지만 올려 화면이
+    //     두 번에 나눠 움직인다(#877). 이미 드래그 중이면 사용자의 드래그가 끊기지 않도록 건너뛴다.
+    // (b) 다 열린 뒤 입력 카드 bringIntoView 1번 - (a)가 사용자의 스크롤로 취소된 경우 등의 마무리 보정.
+    //     이미 보이면 아무 동작도 하지 않음.
     //
     // (c) 키보드가 열린 동안 여러 줄 입력으로 입력 카드 높이가 커질 때마다 bringIntoView 1번(#417) -
     //     타이핑 중 내장 스크롤은 커서까지만 보이게 해 아래 등록 버튼·글자수가 가려질 수 있다.
@@ -169,11 +185,21 @@ fun CommunityDetailScreen(
     val isImeVisible by remember(density, imeTargetInsets) {
         derivedStateOf { imeTargetInsets.getBottom(density) > 0 }
     }
+    // effect 안에서만 읽는다. key로 쓰면 드래그할 때마다 effect가 재시작된다
+    val isListDragged by listState.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(isCommentFieldFocused, isImeVisible) {
         if (!isCommentFieldFocused || !isImeVisible) return@LaunchedEffect
 
-        // (a) 자식 코루틴으로 실행해, 내장 스크롤에 선점돼 취소(MutationInterruptedException)돼도 (b)까지 막히지 않게 한다.
-        launch { listState.scrollToItem(COMMENT_INPUT_ITEM_INDEX) }
+        // (a) 키보드와 함께 올리기
+        if (!isListDragged) {
+            listState.scrollWithImeOpening(
+                itemIndex = COMMENT_INPUT_ITEM_INDEX,
+                bottomSpacingPx = with(density) { COMMENT_INPUT_BOTTOM_SPACING.roundToPx() },
+                alignToTop = true,
+                imePx = { imeInsets.getBottom(density) },
+                imeTargetPx = { imeTargetInsets.getBottom(density) }
+            )
+        }
 
         // 키보드 애니메이션 종료 대기 + 줄어든 viewport가 레이아웃에 반영될 한 프레임 대기
         snapshotFlow { imeInsets.getBottom(density) >= imeTargetInsets.getBottom(density) }.first { it }
@@ -298,6 +324,21 @@ fun CommunityDetailScreen(
                     }
                     return@Scaffold
                 }
+                // 차단 목록을 몰라 차단한 사용자의 글·댓글을 가릴 수 없으므로 내용 대신 안내한다 (#873)
+                if (uiState.isBlockedUsersFailed) {
+                    val fillModifier = Modifier.fillMaxSize().padding(innerPadding)
+                    if (uiState.isBlockedUsersRetrying) {
+                        InlineLoadingIndicator(fillModifier)
+                    } else {
+                        LoadFailedMessage(
+                            message = "게시글을 불러오지 못했어요.",
+                            onRetry = { viewModel.retryBlockedUsers() },
+                            modifier = fillModifier,
+                            onBack = { popBackStackSafely() }
+                        )
+                    }
+                    return@Scaffold
+                }
                 // 차단한 사용자의 글로 직접 들어온 경우(내 활동 등, #660) — 제목·내용·댓글을 보여 주지 않는다
                 if (isPostAuthorBlocked) {
                     Box(
@@ -337,11 +378,13 @@ fun CommunityDetailScreen(
                         ),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        elevation = CardDefaults.elevatedCardElevation(1.dp)
+                        elevation = CardDefaults.cardElevation(PlantElevation.card)
                     ) {
                         val isPostBlind = currentPost.isBlind
+                        // 숨긴 내 글이면 원래 내용 (#635). 그 밖에는 null이라 숨김 문구만 보인다
+                        val myHiddenPost = uiState.myHiddenPost.takeIf { isPostBlind }
 
-                        // 댓글 입력창에 포커스가 가면 listState.scrollToItem(COMMENT_INPUT_ITEM_INDEX)로
+                        // 댓글 입력창에 포커스가 가면 COMMENT_INPUT_ITEM_INDEX 위치의 item을
                         // 스크롤하므로, 헤더+태그+본문을 하나의 item으로 합쳐 댓글 입력창의 인덱스를
                         // isPostBlind/studyLogs 유무와 무관하게 고정값(0: 헤더, 1: 구분선+아이콘, 2: 댓글 입력창)으로 유지한다.
                         LazyColumn(
@@ -367,10 +410,14 @@ fun CommunityDetailScreen(
                                         )
                                     }
                                     Text(
-                                        if (isPostBlind) CommunityConstants.BLIND_TITLE_MESSAGE else currentPost.title,
+                                        when {
+                                            myHiddenPost != null -> myHiddenPost.title
+                                            isPostBlind -> CommunityConstants.BLIND_TITLE_MESSAGE
+                                            else -> currentPost.title
+                                        },
                                         style = MaterialTheme.typography.titleLarge,
                                         // 블라인드 문구는 실제 제목과 구분되도록 힌트 색으로 표시
-                                        color = if (isPostBlind) MaterialTheme.colorScheme.onSecondary else Color.Unspecified,
+                                        color = if (isPostBlind && myHiddenPost == null) MaterialTheme.colorScheme.onSecondary else Color.Unspecified,
                                         modifier = Modifier.padding(horizontal = 46.dp),
                                         textAlign = TextAlign.Center
                                     )
@@ -378,21 +425,12 @@ fun CommunityDetailScreen(
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    ProfileImage(currentPost.author.profileImg, 24)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        currentPost.author.nickname,
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    Text(
-                                        TimeFormatter.formatTimeWithClock(currentPost.createdAt ?: 0) +
-                                                if (currentPost.updatedAt != null) " (수정됨)" else "",
-                                        style = MaterialTheme.typography.labelMedium,
-    //                                fontSize = 12.sp
-                                    )
-                                }
+                                PostAuthorRow(
+                                    nickname = currentPost.author.nickname,
+                                    profileImg = currentPost.author.profileImg,
+                                    dateText = TimeFormatter.formatTimeWithClock(currentPost.createdAt ?: 0) +
+                                            if (currentPost.updatedAt != null) " (수정됨)" else ""
+                                )
 
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(modifier = Modifier.offset(x = (-3).dp)) {
@@ -402,7 +440,7 @@ fun CommunityDetailScreen(
                                 }
                                 Spacer(modifier = Modifier.height(20.dp))
 
-                                if (isPostBlind) {
+                                if (isPostBlind && myHiddenPost == null) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -416,14 +454,24 @@ fun CommunityDetailScreen(
                                         )
                                     }
                                 } else {
-                                    if (!currentPost.studyLogs.isNullOrEmpty()) {
-                                        StudyLogCard(currentPost.studyLogs)
+                                    val studyLogs = if (myHiddenPost != null) myHiddenPost.studyLogs else currentPost.studyLogs
+                                    val content = if (myHiddenPost != null) myHiddenPost.content else currentPost.content
+                                    if (myHiddenPost != null) {
+                                        Text(
+                                            CommunityConstants.MY_BLIND_NOTICE_MESSAGE,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondary
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
                                     }
-                                    if (!currentPost.studyLogs.isNullOrEmpty() && !currentPost.content.isNullOrBlank()) {
+                                    if (!studyLogs.isNullOrEmpty()) {
+                                        StudyLogCard(studyLogs)
+                                    }
+                                    if (!studyLogs.isNullOrEmpty() && !content.isNullOrBlank()) {
                                         Spacer(modifier = Modifier.height(16.dp))
                                     }
                                     Text(
-                                        currentPost.content ?: "",
+                                        content ?: "",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
@@ -492,7 +540,7 @@ fun CommunityDetailScreen(
                                     Spacer(modifier = Modifier.weight(1f))
 
                                     if (currentPost.author.id == uiState.currentUid) {
-                                        // 블라인드된 게시글은 수정 화면에서 원래 제목/본문이 다시 보이므로 수정 진입 차단 (삭제는 허용)
+                                        // 블라인드된 게시글은 수정할 수 없다 (규칙도 거부, #635). 삭제는 허용
                                         if (!isPostBlind) {
                                             IconButton(onClick = dropUnlessStarted {
                                                 navController.navigate(Routes.CommunityPost(postId = currentPost.postId))
@@ -552,16 +600,19 @@ fun CommunityDetailScreen(
                                         .bringIntoViewRequester(commentInputRequester)
                                         .onSizeChanged { commentInputHeightPx = it.height }
                                 )
-                                Spacer(modifier = Modifier.height(20.dp))
+                                Spacer(modifier = Modifier.height(COMMENT_INPUT_BOTTOM_SPACING))
                             }
 
                             // CommentRow에 수정/삭제 기능 파라미터 전달 — 차단한 사용자의 댓글은 뺀 목록 (#660)
-                            items(visibleComments) { commentData ->
+                            itemsIndexed(visibleComments) { index, commentData ->
                                 CommentRow(
+                                    listState = listState,
+                                    itemIndex = COMMENT_INPUT_ITEM_INDEX + 1 + index,
                                     comment = commentData,
+                                    myHiddenContent = uiState.myHiddenComments[commentData.commentId],
                                     isOwner = commentData.user.uid == uiState.currentUid,
                                     // 블라인드 게시글의 댓글은 수정 진입 차단 (삭제는 허용)
-                                    canEdit = !isPostBlind,
+                                    canEdit = !isPostBlind && !commentData.isBlind,
                                     isEditing = uiState.editingCommentId == commentData.commentId,
                                     editingText = uiState.editingCommentText,
                                     isEditSubmitting = commentData.commentId in uiState.editingSubmittingCommentIds,
@@ -574,7 +625,7 @@ fun CommunityDetailScreen(
                                     onReportClick = { viewModel.openCommentReportSheet(commentData.commentId) },
                                     onBlockClick = { viewModel.openCommentAuthorBlockDialog(commentData) }
                                 )
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(COMMENT_BOTTOM_SPACING))
                             }
                         }
                     }
@@ -584,12 +635,43 @@ fun CommunityDetailScreen(
     }
 }
 
+/**
+ * 글 상세 머리의 작성자 줄: 닉네임은 왼쪽, 날짜는 오른쪽 끝
+ * 한 줄에 안 들어가면 날짜를 통째로 다음 줄로 내린다 (#880, 학습 화면 사용자 목록 #736과 같은 방식)
+ * 닉네임을 줄이는 방식(댓글)은 쓰지 않는다 — 날짜 형식이 길어, 큰 글꼴에서 날짜가 폭을 다 쓰면 닉네임이 사라진다
+ */
+@Composable
+internal fun PostAuthorRow(nickname: String, profileImg: String, dateText: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ProfileImage(profileImg, 24)
+        Spacer(modifier = Modifier.width(6.dp))
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                nickname,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(dateText, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
 // CommentRow에 인라인 편집 모드 + 수정/삭제 아이콘 추가
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommentRow(
+    // 수정 입력란을 키보드와 함께 올릴 때 쓰는 리스트와 이 댓글의 item 위치 (#877)
+    listState: LazyListState,
+    itemIndex: Int,
     comment: Comment,
     isOwner: Boolean,
+    // 숨긴 내 댓글의 원래 내용 (#635). null이면 숨김 문구만 보인다
+    myHiddenContent: String? = null,
     canEdit: Boolean = true,
     isEditing: Boolean,
     editingText: String,
@@ -613,17 +695,13 @@ fun CommentRow(
     }
 
     // 키보드가 올라와 포커스된 입력란이 가려지면 LazyColumn에 내장된 "포커스 입력란 유지" 스크롤이
-    // 자동으로 개입한다. LazyList 스크롤은 MutatorMutex로 한 번에 하나만 실행되므로, 직접
-    // listState.animateScrollBy()로 스크롤하면 이 내장 스크롤에 선점돼 취소된다(아래쪽 댓글처럼
-    // 입력란 자체가 가려지는 경우에만 재현). 내장 스크롤은 입력란(커서)만 보이게 할 뿐 그 아래
-    // 저장/취소 버튼은 신경 쓰지 않아 버튼이 가려진 채로 남는다.
-    //
-    // bringIntoView()는 내장 스크롤과 같은 처리기가 받아 함께 계산하므로 서로 선점하지 않는다.
-    // TextField+저장/취소 Row 전체를 요청 영역으로 잡아 버튼까지 보이게 한다. 매 프레임 호출하면
-    // 버벅이므로(#380), 포커스당 (a)(b) 최대 2번, 이후에는 (c) 편집 영역 높이가 커질 때만 호출한다:
-    // (a) 키보드가 열리기 시작할 때 1번,
-    // (b) 키보드 애니메이션이 끝난 뒤(위쪽 댓글처럼 (a) 시점엔 보였지만 viewport가 줄며 가려진
-    //     경우를 마무리 보정) 1번,
+    // 자동으로 개입한다. 내장 스크롤은 입력란만 보이게 할 뿐 그 아래 저장/취소 버튼은 신경 쓰지 않으므로,
+    // 버튼까지 다음 순서로 보이게 한다:
+    // (a) 키보드가 열리는 동안 scrollWithImeOpening - 저장/취소 버튼이 가려지는 만큼만 키보드와 함께 올린다.
+    //     내장 스크롤에 맡기고 다 열린 뒤에 버튼을 보정하면 화면이 두 번에 나눠 움직인다(#877).
+    //     이미 드래그 중이면 사용자의 드래그가 끊기지 않도록 건너뛴다.
+    // (b) 다 열린 뒤 편집 영역(TextField+저장/취소 Row) bringIntoView 1번 - (a)가 사용자의 스크롤로 취소됐거나
+    //     드래그 중이라 건너뛴 경우, 키보드가 이미 열려 있던 경우의 마무리 보정. 이미 보이면 아무 동작도 하지 않음.
     // (c) 여러 줄 입력으로 편집 영역 높이가 커질 때마다 1번(#417) - 타이핑 중 내장 스크롤은
     //     커서까지만 보이게 해 저장/취소 버튼이 가려질 수 있어서다. TextField는 maxLines(4줄)로 제한해
     //     편집 영역이 화면보다 커지지 않게 한다(화면보다 큰 영역은 bringIntoView로 버튼까지 보이게 할 수 없음).
@@ -638,20 +716,29 @@ fun CommentRow(
         val imeInsets = WindowInsets.ime
         val imeTargetPx = WindowInsets.imeAnimationTarget.getBottom(density)
 
+        // effect 안에서만 읽는다. key로 쓰면 드래그할 때마다 effect가 재시작된다
+        val isListDragged by listState.interactionSource.collectIsDraggedAsState()
+
         LaunchedEffect(isEditFieldFocused, imeTargetPx) {
             if (!isEditFieldFocused || imeTargetPx <= 0) return@LaunchedEffect
 
-            // (a) 시작 시 1회 - 자식 코루틴으로 실행해, 내장 스크롤에 선점돼 취소돼도 (b)까지 막히지 않게 한다.
-            // bringIntoView()가 CancellationException 외의 예외(예: requester에 연결된 노드가 없는 경우의
-            // IllegalStateException)를 던지면 launch의 부모(이 LaunchedEffect)까지 전파돼 죽을 수 있어
-            // safeRunCatching으로 흡수한다(CancellationException은 재전파, 그 외는 Throwable까지 무시).
-            launch { safeRunCatching { editAreaRequester.bringIntoView() } }
+            // (a) 키보드와 함께 올리기. 이미 다 열려 있으면 바로 옮겨 튀지 않게 (b)의 애니메이션에 맡긴다
+            if (!isListDragged && imeInsets.getBottom(density) < imeTargetPx) {
+                listState.scrollWithImeOpening(
+                    itemIndex = itemIndex,
+                    bottomSpacingPx = with(density) { COMMENT_BOTTOM_SPACING.roundToPx() },
+                    alignToTop = false,
+                    imePx = { imeInsets.getBottom(density) },
+                    imeTargetPx = { imeTargetPx }
+                )
+            }
 
             // 키보드 애니메이션 종료 대기 + 줄어든 viewport가 레이아웃에 반영될 한 프레임 대기
             snapshotFlow { imeInsets.getBottom(density) }.first { it >= imeTargetPx }
             withFrameNanos { }
 
-            // (b) 종료 후 1회 - 이미 보이면 아무 동작도 하지 않음
+            // (b) bringIntoView()가 CancellationException 외의 예외(예: requester에 연결된 노드가 없는 경우의
+            // IllegalStateException)를 던지면 LaunchedEffect가 죽을 수 있어 safeRunCatching으로 흡수한다.
             safeRunCatching { editAreaRequester.bringIntoView() }
 
             // (c) 이후 편집 영역 높이가 커질 때만 보정 - 한 줄 안 타이핑이나 줄 삭제 시에는 동작하지 않음
@@ -659,7 +746,7 @@ fun CommentRow(
         }
     }
 
-    // 서버 반영 전 임시 댓글은 실제 commentId가 없어 수정/삭제/신고 아이콘을 숨기고 흐리게 표시
+    // 등록 요청이 끝나기 전 댓글(isPending)은 수정/삭제/신고 아이콘을 숨기고 흐리게 표시
     val isPending = comment.isPending
 
     Row(
@@ -670,16 +757,20 @@ fun CommentRow(
         Spacer(Modifier.width(5.dp))
         Column(modifier = Modifier.weight(1f)) {
                 val isCommentBlind = comment.isBlind
-                // 닉네임 + 작성 시간을 한 줄에 표시
+                // 닉네임 + 작성 시간을 한 줄에 표시 — 닉네임은 날짜·아이콘을 뺀 폭만 쓰고, 넘치면 말줄임 (#880)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         comment.user.nickname,
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (isPending) "등록 중" else comment.createdAt?.let { TimeFormatter.formatTimeWithClock(it) } ?: "",
-                        style = MaterialTheme.typography.labelMedium
+                        text = if (isPending) "등록 중" else comment.createdAt?.let { TimeFormatter.formatShortDateTime(it) } ?: "",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
                     )
                     if (!isOwner && !isEditing && !isCommentBlind && !isPending) {
                         Spacer(Modifier.width(6.dp))
@@ -707,7 +798,15 @@ fun CommentRow(
                     }
                 }
                 Spacer(modifier = Modifier.height(7.dp))
-                if (isCommentBlind) {
+                if (isCommentBlind && myHiddenContent != null) {
+                    // 숨긴 내 댓글 — 원래 내용을 안내와 함께 나에게만 보여 준다 (#635)
+                    Text(myHiddenContent, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        CommunityConstants.MY_BLIND_NOTICE_MESSAGE,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondary
+                    )
+                } else if (isCommentBlind) {
                     Text(
                         CommunityConstants.BLIND_CONTENT_MESSAGE,
                         style = MaterialTheme.typography.bodySmall,
@@ -851,7 +950,7 @@ fun CommentInputSection(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (isBlocked) 0.5f else 1f),
-        elevation = CardDefaults.elevatedCardElevation(1.dp)
+        elevation = CardDefaults.cardElevation(PlantElevation.card)
     ) {
         // enabled = false는 onClick 자체를 막아 Toast를 띄울 수 없으므로, 차단 시에는 alpha로 비활성처럼 보이게 하고
         // 위에 덮은 투명 레이어가 탭을 받아 TextField 포커스(키보드)·등록 버튼 대신 onBlockedClick을 호출한다
@@ -948,7 +1047,10 @@ fun CommentInputSection(
                         Text(
                             "등록",
     //                        fontSize = 12.sp,
-                            style = MaterialTheme.typography.labelMedium
+                            style = MaterialTheme.typography.labelMedium,
+                            // 다크에서 비활성 색일 때는 스타일 색(onSecondary)이 바탕 위 약 3.8:1이라 메인 폰트 색을 쓴다 (#676)
+                            color = if (LocalIsDarkTheme.current && (text.isBlank() || isBlocked)) MaterialTheme.colorScheme.onSurface
+                                    else textColorOnPrimary()
                         )
                     }
                 }
@@ -1010,7 +1112,7 @@ fun ReportBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -1081,16 +1183,18 @@ fun ReportBottomSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
 
+            val canSubmit = selectedReason != null && !isSubmitting
             Button(
                 onClick = onConfirm,
-                enabled = selectedReason != null && !isSubmitting,
+                enabled = canSubmit,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
                     if (isSubmitting) "신고 중..." else "신고하기",
-                    color = MaterialTheme.colorScheme.onError,
+                    // 다크에서 비활성일 때는 버튼 바탕이 어두워 검정 글자가 안 보이므로 보조 글자색을 쓴다 (#676)
+                    color = if (LocalIsDarkTheme.current && !canSubmit) subtleTextColor() else MaterialTheme.colorScheme.onError,
                     style = MaterialTheme.typography.titleMedium
                 )
             }

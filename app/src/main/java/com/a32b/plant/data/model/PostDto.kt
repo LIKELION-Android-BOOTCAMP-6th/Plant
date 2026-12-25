@@ -3,6 +3,7 @@ package com.a32b.plant.data.model
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.PropertyName
+import com.google.firebase.firestore.ServerTimestamp
 
 data class PostAuthorDto(
     @get:PropertyName("id") @set:PropertyName("id")
@@ -32,8 +33,11 @@ data class CommentDto(
     var content: String = "",
     @get:PropertyName("activityId") @set:PropertyName("activityId")
     var activityId: String = "",
+    // 작성 시각은 서버 시각 (#624): null로 쓰면 SDK가 serverTimestamp로 채우고, 보안 규칙은 request.time만 허용한다
+    // 서버 반영 전 로컬 값은 null이므로 읽을 때 ServerTimestampBehavior.ESTIMATE로 기기 추정 시각을 받는다
+    @ServerTimestamp
     @get:PropertyName("createdAt") @set:PropertyName("createdAt")
-    var createdAt: Timestamp? = Timestamp.now(),
+    var createdAt: Timestamp? = null,
     @get:PropertyName("reportCount") @set:PropertyName("reportCount")
     var reportCount: Int = 0,
     @get:PropertyName("isHidden") @set:PropertyName("isHidden")
@@ -55,8 +59,10 @@ data class PostDto(
     var commentCount: Int = 0,
     @get:PropertyName("likeCount") @set:PropertyName("likeCount")
     var likeCount: Int = 0,
+    // 작성 시각은 서버 시각 (#624) — CommentDto.createdAt과 같은 방식
+    @ServerTimestamp
     @get:PropertyName("createdAt") @set:PropertyName("createdAt")
-    var createdAt: Timestamp = Timestamp.now(),
+    var createdAt: Timestamp? = null,
     @get:PropertyName("activityId") @set:PropertyName("activityId")
     var activityId: String = "",
     @get:PropertyName("likedBy") @set:PropertyName("likedBy")

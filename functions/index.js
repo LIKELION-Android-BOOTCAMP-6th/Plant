@@ -12,6 +12,7 @@ const {
   onDocumentCreated,
   onDocumentDeleted,
   onDocumentUpdated,
+  onDocumentWritten,
 } = require("firebase-functions/firestore");
 const {onCall, HttpsError} = require("firebase-functions/https");
 const {onSchedule} = require("firebase-functions/scheduler");
@@ -32,11 +33,18 @@ const {
 const {
   ATTENDANCE_STATUS,
   computeBonusBoxDeltas,
-  computeUnlockedProfileLevel,
+  computeItemCountValues,
   decideAttendance,
-  isStaleStudying,
   toKstDateKey,
 } = require("./calculations");
+// 상점 구매·매일 골드 판정 (#890)
+const {
+  DAILY_GOLD_AMOUNT,
+  DAILY_GOLD_STATUS,
+  decideDailyGold,
+  decideShopPurchase,
+  parseShopPurchaseRequest,
+} = require("./shop");
 // 탈퇴 데이터 삭제는 운영자용 스크립트(scripts/deleteAccountByEmail.js)도 쓰도록 따로 뺐다 (#778)
 const {deleteAuthUser, deleteUserData} = require("./accountDeletion");
 // 학습 보상 지급·보정은 기준 시각을 넣어 테스트하려고 따로 뺐다 (#609)
@@ -44,6 +52,21 @@ const {
   grantStudyReward,
   retryPendingStudyRewards,
 } = require("./studyReward");
+// 댓글 수·해금 레벨·studying 정리는 두 번 실행·기준 시각을 테스트하려고 따로 뺐다 (#620)
+const {syncCommentCount} = require("./commentCount");
+const {unlockProfileLevel} = require("./profileUnlock");
+const {cleanUpStaleStudying} = require("./studyingCleanup");
+// 프로필 변경 반영은 다른 쓰기와 겹치는 상황을 테스트하려고 따로 뺐다 (#670)
+const {isProfileChanged, syncProfile} = require("./profileSync");
+// 게시글 삭제 후 activity 정리는 운영자용 1회 정리 스크립트도 쓰도록 따로 뺐다 (#980)
+const {deletePostActivities} = require("./postActivityCleanup");
+// 신고 누적·운영진 숨김 처리는 회원탈퇴도 쓰고 중복 실행을 테스트하려고 따로 뺐다 (#635)
+const {
+  deletePostModeration,
+  handleReportWritten,
+  isHiddenChanged,
+  syncModeration,
+} = require("./moderation");
 
 // For cost control, you can set the maximum number of containers that can be
 // running at the same time. This helps mitigate the impact of unexpected
@@ -61,6 +84,7 @@ const {
 // 바꾸면 앱 FirebaseModule.provideFunction의 getInstance("...") 지역도 같이 바꿀 것
 // (다르면 앱이 함수를 찾지 못해 NOT_FOUND).
 // minInstances는 지정하지 않는다(기본 0) → 요청이 없을 때 과금 없음, 콜드 스타트는 감수.
+// 출석만 앱이 출석 창을 열 때 준비 요청을 보내 미리 깨운다 (#1027, checkAttendance의 warmUp)
 setGlobalOptions({
   region: "asia-northeast3",
   maxInstances: 10,
@@ -98,37 +122,95 @@ const db = getFirestore();
 const COMMENT_DOCUMENT = "posts/{postId}/comments/{commentId}";
 const COMMENT_TRIGGER_OPTIONS = {document: COMMENT_DOCUMENT, retry: true};
 
-/**
- * 게시글의 comments 개수를 세어 commentCount에 저장한다.
- * @param {string} postId 게시글 문서 ID
- * @return {Promise<void>}
- */
-async function syncCommentCount(postId) {
-  const postRef = db.collection("posts").doc(postId);
-  await db.runTransaction(async (transaction) => {
-    const postSnapshot = await transaction.get(postRef);
-    if (!postSnapshot.exists) {
-      logger.info("게시글이 없어 댓글 수 갱신을 건너뜀", {postId});
-      return;
-    }
-    const countSnapshot = await transaction.get(
-        postRef.collection("comments").count(),
-    );
-    const count = countSnapshot.data().count;
-    // 이미 같은 값이면 쓰지 않는다 (중복 실행 시 불필요한 쓰기 방지)
-    if (postSnapshot.get("commentCount") === count) return;
-    transaction.update(postRef, {commentCount: count});
-  });
-}
+// 세어서 저장하는 함수(syncCommentCount)는 commentCount.js에 있다
 
 exports.syncCommentCountOnCreate = onDocumentCreated(
     COMMENT_TRIGGER_OPTIONS,
-    (event) => syncCommentCount(event.params.postId),
+    (event) => syncCommentCount(db, event.params.postId),
 );
 
 exports.syncCommentCountOnDelete = onDocumentDeleted(
     COMMENT_TRIGGER_OPTIONS,
-    (event) => syncCommentCount(event.params.postId),
+    (event) => syncCommentCount(db, event.params.postId),
+);
+
+// ---------------------------------------------------------------------------
+// 게시글 삭제 후 activity 정리 (#980)
+// ---------------------------------------------------------------------------
+// 게시글이 지워지면 그 글을 가리키는(targetId) activity를 이 트리거가 모두 지운다.
+// 앱은 남이 내 글에 남긴 댓글·좋아요·북마크 activity를 지울 수 없다
+// (보안 규칙이 게시글 문서로 작성자를 확인하는데, 게시글이 이미 없음).
+// - 앱은 자기 게시글·댓글 activity만 바로 지우고(내 활동 목록에 바로 반영), 나머지는 여기서 지운다
+// - 오프라인에서 지운 게시글, 예전 앱에서 지운 게시글도 서버에 도착하는 순간 실행된다
+// - Admin SDK(BulkWriter)라 보안 규칙의 영향을 받지 않는다
+// - 이미 지운 activity는 조회되지 않으므로 같은 이벤트로 두 번 실행되거나 재시도돼도 결과가 같다
+//   회원탈퇴(deleteAccount)가 activity를 먼저 지우고 게시글을 지울 때도 실행되는데, 보통 지울 것이 없다
+//   (그 사이 다른 사용자가 새로 만든 activity가 있으면 여기서 지운다)
+// - retry: 일시 오류로 실패하면 다시 실행해 남은 activity를 지운다 (2세대 함수는 최대 24시간 재시도)
+const POST_DELETED_TRIGGER_OPTIONS = {document: "posts/{postId}", retry: true};
+
+// 지우는 함수(deletePostActivities)는 postActivityCleanup.js에 있다
+exports.onPostDeleted = onDocumentDeleted(
+    POST_DELETED_TRIGGER_OPTIONS,
+    async (event) => {
+      const {postId} = event.params;
+      const result = await deletePostActivities(db, postId);
+      if (result.deleted > 0) {
+        logger.info("게시글 activity 정리", {postId, ...result});
+      }
+      // 숨긴 게시글·댓글이었다면 보관해 둔 원래 내용도 지운다 (#635)
+      await deletePostModeration(db, postId);
+    },
+);
+
+// ---------------------------------------------------------------------------
+// 신고 누적·운영진 숨김 처리 (#635)
+// ---------------------------------------------------------------------------
+// 숨긴 게시글·댓글의 원래 내용을 작성자만 읽을 수 있는 moderation으로 옮기고 공개 문서는 비운다.
+// 전에는 앱 화면에서만 가려, Firestore API로는 숨긴 내용을 그대로 읽을 수 있었다.
+// - 신고가 생기거나 기각(status)·삭제되면 신고 수를 다시 세고, 5건 이상이면 숨긴다
+// - 운영진이 콘솔에서 isHidden을 바꾸면 같은 방식으로 숨기거나 되돌린다
+// - 네 트리거 모두 지금 상태를 읽어 맞추는 syncModeration을 쓴다 → 중복 실행·재시도돼도 결과가 같다
+// - 게시글·댓글 수정 트리거는 좋아요·댓글 수·프로필 반영 때도 실행되므로 isHidden이 그대로면 바로 끝낸다
+// - 상태별 처리 표는 moderation.js, 운영 방법은 docs/MODERATION.md에 있다
+exports.onReportWritten = onDocumentWritten(
+    {document: "reports/{reportId}", retry: true},
+    async (event) => {
+      const {before, after} = event.data;
+      const report = after.exists ? after.data() : before.data();
+      await handleReportWritten(db, event.params.reportId, report);
+    },
+);
+
+exports.onPostHiddenChanged = onDocumentUpdated(
+    {document: "posts/{postId}", retry: true},
+    async (event) => {
+      const {before, after} = event.data;
+      if (!isHiddenChanged(before.data(), after.data())) return;
+      const {postId} = event.params;
+      const result = await syncModeration(db, {postId, commentId: null});
+      logger.info("게시글 숨김 변경 반영", {postId, result});
+    },
+);
+
+exports.onCommentHiddenChanged = onDocumentUpdated(
+    COMMENT_TRIGGER_OPTIONS,
+    async (event) => {
+      const {before, after} = event.data;
+      if (!isHiddenChanged(before.data(), after.data())) return;
+      const {postId, commentId} = event.params;
+      const result = await syncModeration(db, {postId, commentId});
+      logger.info("댓글 숨김 변경 반영", {postId, commentId, result});
+    },
+);
+
+// 댓글만 지워진 경우. 댓글이 없으면 syncModeration이 보관 문서를 지운다
+exports.cleanUpModerationOnCommentDelete = onDocumentDeleted(
+    COMMENT_TRIGGER_OPTIONS,
+    async (event) => {
+      const {postId, commentId} = event.params;
+      await syncModeration(db, {postId, commentId});
+    },
 );
 
 // ---------------------------------------------------------------------------
@@ -200,10 +282,13 @@ exports.retryPendingStudyRewards = onSchedule(
 //   boxOpenings는 보안 규칙에 match가 없어 앱이 읽거나 쓸 수 없다 (Admin SDK만 사용)
 //   회원탈퇴 시 deleteUserData의 recursiveDelete(users/{uid})가 함께 지운다
 // - 박스에서 박스가 나오면 순증감(뽑힌 박스 수 - 연 박스 수)으로 반영한다
+// - 재료·박스는 순증감에 보유 상한(#886, 종류별 9,999개)을 적용한 값을 저장한다. 골드는 상한 없음
 
 // 확률 표 (원본은 서버. 앱 ItemType에는 표시용 이름·가격만 있다)
 // type: 앱 ItemType 이름(응답으로 보냄), weight: 1000분율(합 1000), field: users.item 필드 키
 // gold: users.gold에 더할 값
+// 확률이나 보상을 바꾸면 docs/PRD.md의 보너스박스 확률과 앱 이용 가이드(hosting/public/guide.html 5절)의
+// 확률표도 같이 바꿀 것. 가이드는 따로 배포한다 (docs/LEGAL_HOSTING.md, #1026)
 const BONUS_BOX_DROP_TABLE = [
   {type: "HEART", weight: 600, field: "heart"},
   {type: "SUN", weight: 130, field: "sun"},
@@ -241,17 +326,18 @@ function drawBonusBoxOnce() {
 
 /**
  * 뽑힌 목록으로 users/{uid} 갱신 값을 만든다. 연 박스 수만큼 item.box를 줄인다.
- * 증감량 계산(순증감 0인 필드 제외 포함)은 calculations.js의 computeBonusBoxDeltas가 한다.
+ * 증감량 계산(순증감 0인 필드 제외 포함)은 calculations.js의 computeBonusBoxDeltas가,
+ * 보유 상한 적용(#886)은 computeItemCountValues가 한다.
+ * @param {*} item 트랜잭션에서 읽은 사용자 문서의 item 값
  * @param {Object[]} drops BONUS_BOX_DROP_TABLE의 항목 목록
  * @param {number} openedCount
- * @return {Object<string, FirebaseFirestore.FieldValue>}
+ * @return {Object<string, number | FirebaseFirestore.FieldValue>}
+ *   연 만큼 박스만 나오면(순증감 0, 골드 없음) 빈 객체
  */
-function buildBonusBoxUpdates(drops, openedCount) {
-  const updates = {};
-  Object.entries(computeBonusBoxDeltas(drops, openedCount))
-      .forEach(([path, delta]) => {
-        updates[path] = FieldValue.increment(delta);
-      });
+function buildBonusBoxUpdates(item, drops, openedCount) {
+  const deltas = computeBonusBoxDeltas(drops, openedCount);
+  const updates = computeItemCountValues(item, deltas.items);
+  if (deltas.gold > 0) updates.gold = FieldValue.increment(deltas.gold);
   return updates;
 }
 
@@ -287,7 +373,13 @@ async function openBonusBoxes(uid, count, requestId) {
 
     const drops = Array.from({length: count}, drawBonusBoxOnce);
     const items = drops.map((drop) => drop.type);
-    transaction.update(userRef, buildBonusBoxUpdates(drops, count));
+    const updates =
+        buildBonusBoxUpdates(userSnapshot.get("item"), drops, count);
+    // 연 만큼 박스만 나오면 바꿀 값이 없어 update를 건너뛴다 (빈 update는 오류, #886 리뷰)
+    // 결과 저장(set)은 그대로 해서 같은 requestId로 다시 불러도 다시 추첨하지 않는다
+    if (Object.keys(updates).length > 0) {
+      transaction.update(userRef, updates);
+    }
     transaction.set(openingRef, {
       count,
       items,
@@ -337,6 +429,12 @@ exports.openBonusBoxes = onCall(CALLABLE_OPTIONS, async (request) => {
 //   "같은 달인가"는 앞 7자리("yyyy-MM") 비교. lastCheckedAt(Timestamp)은 기록용으로 유지
 // - 한 트랜잭션에서 확인 → 갱신·지급을 한다 → 연타·재시도·응답 유실 후 재요청에도 1번만 지급
 // - 이미 출석했거나 이번 달을 모두 채운 경우는 오류가 아니라 결과(status)로 돌려준다
+// - 모든 결과에 판정에 쓴 서버 시각(serverTimeMs)을 함께 보낸다 (#882)
+//   → 앱은 응답을 받은 뒤부터 이 시각을 기준으로 오늘을 계산해 출석판을 표시한다 (기기 날짜가 틀려도 버튼이 다시 켜지지 않음)
+//   날짜만 보내면 자정 무렵의 응답에서 앱이 자정이 지났는지 알 수 없어 하루가 어긋날 수 있다
+// - 준비 요청(data.warmUp === true)은 출석을 처리하지 않는다 (#1027)
+//   앱이 출석 창을 열 때 보내, "출석하기"를 누르기 전에 함수 서버와 DB 연결을 준비해 둔다
+//   ⚠️ 이 처리가 없는 예전 버전으로 되돌리면, 앱에서 출석 창을 열기만 해도 출석된다
 // - 한 달 출석 상한(MONTHLY_ATTENDANCE_LIMIT), 결과 값(ATTENDANCE_STATUS),
 //   날짜 키 계산(toKstDateKey), 출석 판정(decideAttendance)은 calculations.js에 있다
 
@@ -362,7 +460,7 @@ const ATTENDANCE_REWARD_TABLE = {
  * 출석을 처리한다. 하루에 여러 번 호출해도 1번만 반영·지급된다.
  * @param {string} uid
  * @param {number} nowMs 서버 시각(ms)
- * @return {Promise<Object>} {status, newCount?, reward?}
+ * @return {Promise<Object>} {status, serverTimeMs, newCount?, reward?}
  */
 async function checkAttendance(uid, nowMs) {
   const userRef = db.collection("users").doc(uid);
@@ -382,7 +480,9 @@ async function checkAttendance(uid, nowMs) {
     const decision = decideAttendance(
         userSnapshot.get("dailyCheckThisMonth"), todayKey,
     );
-    if (decision.status !== ATTENDANCE_STATUS.SUCCESS) return decision;
+    if (decision.status !== ATTENDANCE_STATUS.SUCCESS) {
+      return {status: decision.status, serverTimeMs: nowMs};
+    }
 
     const reward = ATTENDANCE_REWARD_TABLE[decision.newCount] || null;
     const updates = {
@@ -391,20 +491,48 @@ async function checkAttendance(uid, nowMs) {
       "dailyCheckThisMonth.lastCheckedAt": Timestamp.fromMillis(nowMs),
     };
     if (reward && reward.item) {
-      updates[`item.${reward.item}`] = FieldValue.increment(reward.amount);
+      // 보유 상한(#886)을 적용한 값을 저장한다
+      Object.assign(updates, computeItemCountValues(
+          userSnapshot.get("item"), {[reward.item]: reward.amount},
+      ));
     }
     if (reward && reward.gold) {
       updates.gold = FieldValue.increment(reward.gold);
     }
     transaction.update(userRef, updates);
 
-    return {status: decision.status, newCount: decision.newCount, reward};
+    return {
+      status: decision.status,
+      newCount: decision.newCount,
+      reward,
+      serverTimeMs: nowMs,
+    };
   });
+}
+
+/**
+ * 출석 준비 요청을 처리한다. 유저 문서를 한 번 읽어 DB에 연결해 두기만 하고, 아무것도 쓰지 않는다.
+ * 유저 문서가 없어도 오류로 보지 않는다 (출석 요청에서 판정한다).
+ * @param {string} uid
+ * @return {Promise<{warmedUp: boolean}>}
+ */
+async function warmUpAttendance(uid) {
+  await db.collection("users").doc(uid).get();
+  return {warmedUp: true};
 }
 
 exports.checkAttendance = onCall(CALLABLE_OPTIONS, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+  }
+  const {warmUp} = request.data || {};
+  if (warmUp === true) {
+    try {
+      return await warmUpAttendance(request.auth.uid);
+    } catch (error) {
+      logger.warn("출석 준비 실패", error, {uid: request.auth.uid});
+      throw new HttpsError("internal", "출석 준비 실패");
+    }
   }
 
   try {
@@ -418,12 +546,151 @@ exports.checkAttendance = onCall(CALLABLE_OPTIONS, async (request) => {
 });
 
 // ---------------------------------------------------------------------------
+// 상점 구매 (#890)
+// ---------------------------------------------------------------------------
+// 보안 규칙상 앱은 골드·재료·ownedPotTypes를 바꿀 수 없으므로 이 함수가 구매를 처리한다.
+// - 온라인 전용: 오프라인에서는 호출이 실패하고 앱이 네트워크 안내를 보여준다
+// - 한 트랜잭션에서 잔액·보유 상한·가진 종류·판매 기간 확인 → 골드 차감 → 재료 증가/종류 해금 → 기록 저장을 한다
+//   판정과 저장할 값 계산은 shop.js의 decideShopPurchase
+// - 멱등: 처리한 요청을 users/{uid}/shopPurchases/{requestId}에 저장한다.
+//   같은 requestId로 다시 호출하면
+//   (응답을 받지 못해 앱이 재시도) 다시 차감하지 않고 저장된 결과를 돌려준다 (openBonusBoxes와 같은 방식)
+//   shopPurchases는 보안 규칙에 match가 없어 앱이 읽거나 쓸 수 없다 (Admin SDK만 사용)
+//   회원탈퇴 시 deleteUserData의 recursiveDelete(users/{uid})가 함께 지운다
+// - 거절(골드 부족·상한·이미 가짐·판매 기간 밖)은 기록하지 않는다 → 같은 requestId로 다시 불러도 다시 판정한다
+// - 가격·판매 기간은 서버 값(shop.js SHOP_ITEMS, potTypes.js POT_TYPES)이 기준이다
+
+/**
+ * 구매를 처리한다. 같은 requestId는 한 번만 처리한다.
+ * @param {string} uid
+ * @param {{kind: string, id: string, quantity: number, requestId: string}}
+ *   purchase parseShopPurchaseRequest 결과
+ * @param {number} nowMs 서버 시각(ms)
+ * @return {Promise<{kind: string, id: string, quantity: number, cost: number}>}
+ */
+async function purchaseShopItem(uid, purchase, nowMs) {
+  const userRef = db.collection("users").doc(uid);
+  const purchaseRef = userRef.collection("shopPurchases")
+      .doc(purchase.requestId);
+
+  return db.runTransaction(async (transaction) => {
+    const [purchaseSnapshot, userSnapshot] = await Promise.all([
+      transaction.get(purchaseRef),
+      transaction.get(userRef),
+    ]);
+    if (purchaseSnapshot.exists) {
+      logger.info("이미 처리된 상점 구매 요청",
+          {uid, requestId: purchase.requestId});
+      const saved = purchaseSnapshot.data();
+      return {
+        kind: saved.kind,
+        id: saved.id,
+        quantity: saved.quantity,
+        cost: saved.cost,
+      };
+    }
+    if (!userSnapshot.exists) {
+      throw new HttpsError("not-found", "사용자 정보를 찾을 수 없어요.");
+    }
+
+    const decision =
+        decideShopPurchase(userSnapshot.data(), purchase, nowMs);
+    if (decision.rejection) {
+      throw new HttpsError(decision.rejection.code, decision.rejection.message);
+    }
+    const result = {
+      kind: purchase.kind,
+      id: purchase.id,
+      quantity: purchase.quantity,
+      cost: decision.cost,
+    };
+    transaction.update(userRef, decision.updates);
+    transaction.set(purchaseRef, {
+      ...result,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return result;
+  });
+}
+
+exports.purchaseShopItem = onCall(CALLABLE_OPTIONS, async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+  }
+  const purchase = parseShopPurchaseRequest(request.data);
+  if (purchase === null) {
+    throw new HttpsError("invalid-argument", "잘못된 요청이에요.");
+  }
+
+  try {
+    return await purchaseShopItem(request.auth.uid, purchase, Date.now());
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    // 원인은 로그로만 남긴다 (내부 정보 노출 방지)
+    logger.error("상점 구매 실패", error, {uid: request.auth.uid});
+    throw new HttpsError("internal", "상점 구매 실패");
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 매일 골드 받기 (#890)
+// ---------------------------------------------------------------------------
+// 상점의 "눌러서 100골드 받기". 하루(KST) 한 번 서버 시각 기준으로 지급한다 (출석 #531과 같은 날짜 기준)
+// - 받은 날을 users.dailyGoldClaimedDate("yyyy-MM-dd", KST)에 저장한다.
+//   앱은 쓸 수 없다 (서버만 씀)
+// - 한 트랜잭션에서 확인 → 지급을 한다 → 연타·재시도·응답 유실 후 재요청에도 하루 1번만 지급
+// - 이미 받은 경우는 오류가 아니라 결과(status: ALREADY_CLAIMED)로 돌려준다
+// - 나중에 광고 시청으로 바꿀 때는 AdMob 보상형 광고 서버 확인(SSV)이 필요하다 (이슈 #890)
+
+/**
+ * 오늘 골드를 지급한다. 하루에 여러 번 호출해도 1번만 지급된다.
+ * @param {string} uid
+ * @param {number} nowMs 서버 시각(ms)
+ * @return {Promise<{status: string, amount: number}>}
+ */
+async function claimDailyGold(uid, nowMs) {
+  const userRef = db.collection("users").doc(uid);
+
+  return db.runTransaction(async (transaction) => {
+    const userSnapshot = await transaction.get(userRef);
+    if (!userSnapshot.exists) {
+      throw new HttpsError("not-found", "사용자 정보를 찾을 수 없어요.");
+    }
+    const {status, todayKey} =
+        decideDailyGold(userSnapshot.get("dailyGoldClaimedDate"), nowMs);
+    if (status !== DAILY_GOLD_STATUS.SUCCESS) {
+      return {status, amount: 0};
+    }
+    transaction.update(userRef, {
+      gold: FieldValue.increment(DAILY_GOLD_AMOUNT),
+      dailyGoldClaimedDate: todayKey,
+    });
+    return {status, amount: DAILY_GOLD_AMOUNT};
+  });
+}
+
+exports.claimDailyGold = onCall(CALLABLE_OPTIONS, async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+  }
+
+  try {
+    return await claimDailyGold(request.auth.uid, Date.now());
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    // 원인은 로그로만 남긴다 (내부 정보 노출 방지)
+    logger.error("매일 골드 지급 실패", error, {uid: request.auth.uid});
+    throw new HttpsError("internal", "매일 골드 지급 실패");
+  }
+});
+
+// ---------------------------------------------------------------------------
 // 화분 삭제 후 하위 학습 기록 정리 (#455)
 // ---------------------------------------------------------------------------
 // 앱은 화분 문서 삭제 + 유저 학습 시간 차감을 batch 하나로 쓰고(보안 규칙이 검증),
 // Firestore는 하위 컬렉션을 함께 지우지 않으므로 남은 logs는 이 트리거가 지운다.
 // - 오프라인에서 지운 화분도 서버에 도착하는 순간 실행된다
-// - recursiveDelete(Admin SDK)라 보안 규칙의 영향을 받지 않고, batch 500건 제한도 없다
+// - recursiveDelete(Admin SDK)라 보안 규칙의 영향을 받지 않는다
 // - 이미 지운 기록은 조회되지 않으므로 같은 이벤트로 두 번 실행되거나 재시도돼도 결과가 같다
 // - 회원탈퇴(deleteAccount)가 화분과 logs를 함께 지울 때도 화분마다 실행되는데,
 //   이때는 지울 기록이 없어 아무것도 하지 않고 끝난다
@@ -454,6 +721,12 @@ exports.onPotDeleted = onDocumentDeleted(
 // 프로필 이미지 해금 레벨 갱신 (#598)
 // ---------------------------------------------------------------------------
 // 화분이 레벨업하면 users/{uid}.unlockedProfileLevel을 올려 프로필 이미지 후보(0..값)를 늘린다.
+// 화분 종류(potType, #889)가 있으면 기본 화분 값 대신 users.unlockedProfileLevels[종류 id]를 올린다
+// - potType이 없거나 "default": unlockedProfileLevel (배포된 앱이 만든 화분은 potType이 없다)
+// - 종류 id 형식: unlockedProfileLevels[id]
+//   맵이 없거나 맵이 아니면(가입 시 null) 그 키만 있는 맵으로 쓴다
+// - 그 외 값(비정상 데이터): 로그만 남기고 끝낸다
+// - 가진 종류인지는 다시 보지 않는다 (화분 생성 규칙이 가진 종류만 허용)
 // 레벨업 batch의 보안 규칙(userLeveledUpPot)은 유저 문서에서 item·lastLevelUpPotId만 허용하므로
 // 앱이 같은 batch에 이 값을 넣을 수 없다 → Admin SDK로 실행되는 트리거가 갱신한다.
 // - potLevel이 올라간 수정만 처리한다. 학습 시간 저장·이름 변경·완료 등은 유저 문서를 읽지 않고 끝낸다
@@ -467,52 +740,51 @@ exports.onPotDeleted = onDocumentDeleted(
 // - retry: 일시 오류(네트워크, 트랜잭션 경합 등)로 실패하면 다시 실행한다 (2세대 함수는 최대 24시간 재시도)
 const POT_UPDATED_TRIGGER_OPTIONS = {document: POT_DOCUMENT, retry: true};
 // 화분 최고 레벨(MAX_POT_LEVEL)과 새 값 계산(computeUnlockedProfileLevel)은
-// calculations.js에 있다
-
-/**
- * 레벨업한 화분의 새 레벨로 유저의 unlockedProfileLevel을 올린다. 여러 번 실행해도 결과가 같다.
- * @param {string} uid
- * @param {string} potId
- * @param {*} beforeLevel 수정 전 potLevel
- * @param {*} afterLevel 수정 후 potLevel
- * @return {Promise<void>}
- */
-async function unlockProfileLevel(uid, potId, beforeLevel, afterLevel) {
-  // potLevel이 바뀌지 않은 수정 (학습 시간 저장, 이름 변경, 완료 등)
-  if (beforeLevel === afterLevel) return;
-  if (!Number.isInteger(afterLevel)) {
-    logger.warn("potLevel이 정수가 아니어서 해금 레벨 갱신을 건너뜀",
-        {uid, potId, afterLevel});
-    return;
-  }
-  const previous = Number.isInteger(beforeLevel) ? beforeLevel : 0;
-  // 레벨이 내려간 수정은 해금 대상이 아니다
-  if (afterLevel <= previous) return;
-
-  const userRef = db.collection("users").doc(uid);
-  await db.runTransaction(async (transaction) => {
-    const userSnapshot = await transaction.get(userRef);
-    if (!userSnapshot.exists) {
-      logger.info("유저 문서가 없어 해금 레벨 갱신을 건너뜀", {uid, potId});
-      return;
-    }
-    const next = computeUnlockedProfileLevel(
-        userSnapshot.get("unlockedProfileLevel"), afterLevel,
-    );
-    // 값이 그대로면 쓰지 않는다
-    if (next === null) return;
-    transaction.update(userRef, {unlockedProfileLevel: next});
-  });
-}
+// calculations.js에, 갱신 함수(unlockProfileLevel)는 profileUnlock.js에 있다
 
 exports.unlockProfileLevelOnPotLevelUp = onDocumentUpdated(
     POT_UPDATED_TRIGGER_OPTIONS,
     (event) => unlockProfileLevel(
+        db,
         event.params.uid,
         event.params.potId,
         event.data.before.get("potLevel"),
         event.data.after.get("potLevel"),
+        event.data.after.get("potType"),
     ),
+);
+
+// ---------------------------------------------------------------------------
+// 프로필 변경을 기존 글·댓글·공부 중 표시에 반영 (#670)
+// ---------------------------------------------------------------------------
+// 게시글(author)·댓글(user)·공부 중 표시(studying)에는 쓸 때의 닉네임·이미지가 복사돼 있다.
+// 마이페이지에서 프로필을 바꾸면 이 트리거가 그 사본을 새 값으로 고친다.
+// - users 문서는 학습 저장·보상·세션 토큰 등으로도 수정된다
+//   → 닉네임·이미지가 그대로면 아무것도 읽거나 쓰지 않고 끝낸다
+// - 이벤트에 담긴 값이 아니라 지금 users 문서의 값을 쓴다. 이벤트는 순서대로 온다는 보장이 없어,
+//   연달아 바꾸면 늦게 실행된 앞 이벤트가 옛 값으로 되돌릴 수 있기 때문이다
+// - 조회한 뒤 바뀐 문서에는 쓰지 않고 다시 조회한다
+//   → 그 사이 탈퇴(deleteAccount)가 익명화한 댓글에 닉네임을 다시 넣지 않는다
+// - users/{uid}가 없으면(회원탈퇴) 쓰지 않고 끝낸다
+// - 차단 목록(users/{uid}/blocks)의 닉네임·이미지는 차단 시점 값이라 바꾸지 않는다
+// - retry: 일시 오류로 실패하면 다시 실행한다 (2세대 함수는 최대 24시간 재시도).
+//   이미 맞는 문서는 쓰지 않으므로 다시 실행해도 안전하다
+const USER_UPDATED_TRIGGER_OPTIONS = {
+  document: "users/{uid}",
+  retry: true,
+  // 글·댓글이 많은 사용자도 끝까지 처리하도록 기본 60초보다 넉넉하게 둔다
+  timeoutSeconds: 300,
+};
+
+exports.syncProfileOnUserUpdate = onDocumentUpdated(
+    USER_UPDATED_TRIGGER_OPTIONS,
+    async (event) => {
+      const {before, after} = event.data;
+      if (!isProfileChanged(before.data(), after.data())) return;
+      const {uid} = event.params;
+      const result = await syncProfile(db, uid);
+      logger.info("프로필 변경 반영", {uid, ...result});
+    },
 );
 
 // ---------------------------------------------------------------------------
@@ -587,61 +859,14 @@ exports.deleteAccount = onCall(DELETE_ACCOUNT_OPTIONS, async (request) => {
 //   사람 수만큼, updatedAt 필드만)를 읽어 코드에서 거른다
 // - 읽은 뒤 그 사이 앱이 다시 쓴 문서는 지우지 않는다 (lastUpdateTime 조건부 삭제)
 // - 여러 번 실행돼도 결과가 같다(멱등). 실패해도 다음 실행에서 다시 처리하므로 재시도는 두지 않는다
-const STUDYING_STALE_MS = 25 * 60 * 1000;
 const STUDYING_CLEANUP_SCHEDULE = "every 10 minutes";
-// 조건부 삭제에서 "그 사이 다시 쓰였거나 이미 지워짐" — 실패가 아니라 건너뛸 대상
-const GRPC_FAILED_PRECONDITION = 9;
-const GRPC_NOT_FOUND = 5;
+// 기준 시간(STUDYING_STALE_MS)과 정리 함수(cleanUpStaleStudying)는 studyingCleanup.js에,
 // 오래됨 판정(isStaleStudying)은 calculations.js에 있다
-
-/**
- * updatedAt이 기준 시간보다 오래된 studying 문서를 지운다.
- * @param {number} nowMs 현재 시각(ms)
- * @return {Promise<{deleted: number, skipped: number}>}
- */
-async function cleanUpStaleStudying(nowMs) {
-  const cutoffMs = nowMs - STUDYING_STALE_MS;
-  const snapshot = await db.collection("studying").select("updatedAt").get();
-  const staleDocs = snapshot.docs.filter(
-      (doc) => isStaleStudying(doc.get("updatedAt"), cutoffMs),
-  );
-  if (staleDocs.length === 0) return {deleted: 0, skipped: 0};
-
-  const writer = db.bulkWriter();
-  let deleted = 0;
-  let skipped = 0;
-  const results = Promise.allSettled(staleDocs.map((doc) =>
-    writer.delete(doc.ref, {lastUpdateTime: doc.updateTime}).then(
-        () => {
-          deleted++;
-        },
-        (error) => {
-          if (error.code === GRPC_FAILED_PRECONDITION ||
-              error.code === GRPC_NOT_FOUND) {
-            skipped++;
-            return;
-          }
-          throw error;
-        },
-    ),
-  ));
-  await writer.close();
-  const failures = (await results).filter((r) => r.status === "rejected");
-  if (failures.length > 0) {
-    logger.error(
-        "오래된 studying 문서 일부 삭제 실패 (다음 실행에서 다시 처리)",
-        failures[0].reason,
-        {deleted, skipped, failed: failures.length},
-    );
-    throw failures[0].reason;
-  }
-  return {deleted, skipped};
-}
 
 exports.cleanUpStaleStudying = onSchedule(
     STUDYING_CLEANUP_SCHEDULE,
     async () => {
-      const result = await cleanUpStaleStudying(Date.now());
+      const result = await cleanUpStaleStudying(db, Date.now());
       if (result.deleted > 0 || result.skipped > 0) {
         logger.info("오래된 studying 문서 정리", result);
       }

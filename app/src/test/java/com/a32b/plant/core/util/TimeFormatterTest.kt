@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 /** 시간 표기 규칙 (#649): 흘러가는 시간은 HH:mm:ss 고정, 누적·요약 시간은 "n시간 n분" */
 class TimeFormatterTest {
@@ -22,6 +23,18 @@ class TimeFormatterTest {
     @Test
     fun 흘러가는_시간은_1초_미만을_버린다() {
         assertEquals("00:00:00", TimeFormatter.formatToDigitalClock(999L))
+    }
+
+    @Test
+    fun 흘러가는_시간은_기기_언어가_달라도_같은_숫자로_쓴다() {
+        val original = Locale.getDefault()
+        try {
+            // %d를 아랍 숫자(٠١٢)로 쓰는 언어 (#630)
+            Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"))
+            assertEquals("00:47:12", TimeFormatter.formatToDigitalClock(47 * MINUTE + 12 * SECOND))
+        } finally {
+            Locale.setDefault(original)
+        }
     }
 
     @Test
@@ -54,6 +67,14 @@ class TimeFormatterTest {
     fun 요약_시간은_24시간을_넘어도_일_단위로_넘기지_않는다() {
         assertEquals("25시간", TimeFormatter.formatToHoursMinutes(25 * HOUR))
         assertEquals("38시간 25분", TimeFormatter.formatToHoursMinutes(38 * HOUR + 25 * MINUTE))
+    }
+
+    /** 댓글 작성 시각 (#880): 연도는 두 자리, 월·일은 앞에 0을 붙이지 않음 */
+    @Test
+    fun 댓글_작성_시각은_짧은_형식으로_쓴다() {
+        fun millis(dateTime: LocalDateTime) = dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        assertEquals("26.12.3 14:05", TimeFormatter.formatShortDateTime(millis(LocalDateTime.of(2026, 12, 3, 14, 5))))
+        assertEquals("27.1.23 00:00", TimeFormatter.formatShortDateTime(millis(LocalDateTime.of(2027, 1, 23, 0, 0))))
     }
 
     @Test

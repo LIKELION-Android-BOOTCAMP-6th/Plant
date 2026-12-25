@@ -19,6 +19,7 @@ const ALL_ITEM_KEYS = ["heart", "sun", "water", "fertilizer", "nutrient", "box"]
 /**
  * 앱 회원가입(UserRepositoryImpl.createUser)이 보내는 users 문서
  * User.create().toDto()를 Firestore가 직렬화한 값 (uid는 @DocumentId라 쓰지 않음)
+ * ownedPotTypes·unlockedProfileLevels는 서버만 쓰는 필드라 앱 DTO에서 null로 보낸다 (#889, docs/POT_TYPES.md)
  */
 function appNewUser(overrides = {}) {
   return {
@@ -32,6 +33,9 @@ function appNewUser(overrides = {}) {
     item: {heart: 0, sun: 0, water: 0, fertilizer: 0, nutrient: 0, box: 0},
     activeSessionToken: null,
     unlockedProfileLevel: 0,
+    ownedPotTypes: null,
+    unlockedProfileLevels: null,
+    dailyGoldClaimedDate: null,
     ...overrides,
   };
 }
@@ -117,7 +121,7 @@ describe("보상·재화·학습 시간 잠금 (#532)", () => {
       await assertFails(updateDoc(aliceRef(), {lastStudyEndedAt: Timestamp.now()}));
       await assertFails(updateDoc(aliceRef(), {completedPotsCount: increment(1)}));
       for (const key of ["lastStudyPotId", "lastStudySessionId", "lastCompletedPotId",
-        "lastDeletedPotId", "lastDeletedLogId", "lastLevelUpPotId"]) {
+        "lastDeletedPotId", "lastDeletedLogId", "lastLevelUpPotId", "lastRestoredPotId"]) {
         await assertFails(updateDoc(aliceRef(), {[key]: "pot1"}));
       }
     });
@@ -176,6 +180,39 @@ describe("보상·재화·학습 시간 잠금 (#532)", () => {
       for (const key of ALL_ITEM_KEYS) {
         await assertFails(setDoc(bobRef(), appNewUser({item: {...appNewUser().item, [key]: 1}})));
       }
+    });
+
+    it("산 화분 종류·종류별 해금 레벨은 없음·null·빈 값으로만 만들 수 있다 (#889)", async () => {
+      // 이미 있는 문서에 setDoc하면 생성이 아니라 수정이므로 성공한 뒤에는 지운다
+      const deleteBob = () => testEnv.withSecurityRulesDisabled(async (context) => {
+        await deleteDoc(doc(context.firestore(), "users", BOB));
+      });
+      await assertSucceeds(setDoc(bobRef(), appNewUser({ownedPotTypes: [], unlockedProfileLevels: {}})));
+      await deleteBob();
+      const {ownedPotTypes, unlockedProfileLevels, ...withoutPotFields} = appNewUser();
+      assert.strictEqual(ownedPotTypes, null);
+      assert.strictEqual(unlockedProfileLevels, null);
+      await assertSucceeds(setDoc(bobRef(), withoutPotFields));
+      await deleteBob();
+
+      await assertFails(setDoc(bobRef(), appNewUser({ownedPotTypes: ["xmas1"]})));
+      await assertFails(setDoc(bobRef(), appNewUser({unlockedProfileLevels: {cactus1: 1}})));
+      await assertFails(setDoc(bobRef(), appNewUser({unlockedProfileLevels: {cactus1: 0}})));
+      await assertFails(setDoc(bobRef(), appNewUser({ownedPotTypes: "xmas1"})));
+    });
+
+    it("매일 골드 받은 날은 없음·null로만 만들 수 있고 앱이 바꿀 수 없다 (#890)", async () => {
+      const {dailyGoldClaimedDate, ...withoutClaimedDate} = appNewUser();
+      assert.strictEqual(dailyGoldClaimedDate, null);
+      await assertSucceeds(setDoc(bobRef(), withoutClaimedDate));
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await deleteDoc(doc(context.firestore(), "users", BOB));
+      });
+      await assertFails(setDoc(bobRef(), appNewUser({dailyGoldClaimedDate: "2026-12-18"})));
+
+      // 받은 날을 지우거나 예전 날로 바꾸면 같은 날 다시 받을 수 있으므로 앱 수정은 거부한다
+      await assertFails(updateDoc(aliceRef(), {dailyGoldClaimedDate: "2000-01-01"}));
+      await assertFails(updateDoc(aliceRef(), {dailyGoldClaimedDate: deleteField()}));
     });
 
     it("아이템·출석 값의 형식이 다르거나 모르는 키가 있으면 만들 수 없다", async () => {

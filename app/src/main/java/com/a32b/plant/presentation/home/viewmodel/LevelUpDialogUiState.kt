@@ -52,11 +52,12 @@ data class LevelUpDialogUiState(
 
 /**
  * 화분과 보유 아이템으로 다이얼로그 상태를 만든다 — 완료 화분·최고 레벨은 레벨업할 수 없으므로 null
+ * 재료의 필요 개수는 화분 종류의 조건 표를 따른다 (#1023)
  * 학습 시간 기준은 레벨업 가능 최소 시간(minHoursForLevelUp)이다. 홈 진행 바 100% 기준과 같다 (#679)
  */
 internal fun buildLevelUpDialogUiState(pot: Pot, item: Item): LevelUpDialogUiState? {
     if (pot.isCompleted) return null
-    val condition = PotLevelConditions.getCondition(pot.potLevel) ?: return null
+    val condition = PotLevelConditions.getCondition(pot.potType, pot.potLevel) ?: return null
 
     val requiredMs = condition.minHoursForLevelUp * HOUR_MS
     val remainingMs = requiredMs - pot.potTotalStudyingTime

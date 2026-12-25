@@ -15,9 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -292,27 +295,36 @@ class SmallScreenLargeFontTest {
     }
 
     /**
-     * 공부 중인 사람 카드: 최소 200dp, 3명의 닉네임·공부 시간 글자가 모두 잘리지 않음
+     * 공부 중인 사람 카드: 최소 200dp, 5명(#893, 예전 3명)의 닉네임·공부 시간 글자와 인원 수·"더 보기"가 모두 잘리지 않음
      * (카드가 200dp 고정이고 내용이 그보다 길면 마지막 행부터 남은 높이로 눌려, 위치는 카드 안이어도 글자 아래가 잘린다 → 글자마다 잘림 검사.
      *  예전 코드를 복사한 임시 테스트(360dp)에서는 글꼴 1.8·2.0일 때 3번째 닉네임이 잘렸고, 1.0에서는 마지막 여백 8dp가 넘친 만큼을 흡수해 잘리지 않았음)
      */
     @Test
-    fun studyingUserCard_fitsThreeUsers() {
-        val users = (1..3).map { StudyingUser("u$it", "사용자$it", "0", "면접", 60_000L * it, null) }
+    fun studyingUserCard_fitsFiveUsers() {
+        val users = (1..5).map { StudyingUser("u$it", "사용자$it", "0", "중등", 60_000L * it, null) }
         forEachCombo(content = {
-            Box(modifier = Modifier.testTag(TAG)) { StudyingUserCard(users, "면접") }
+            Box(modifier = Modifier.testTag(TAG)) { StudyingUserCard(users, "중등", count = 12) }
         }) { width, fontScale ->
             val card = composeRule.onNodeWithTag(TAG).getUnclippedBoundsInRoot()
             val label = "폭 $width, 글꼴 $fontScale"
             assertTrue("$label: 카드 높이 200dp 미만", height(card) >= 200f - TOLERANCE.value)
             users.forEachIndexed { index, user ->
-                // StudyingUserItem의 공부 시간 글자 (studyingUserTimeText: 60_000ms × n → " n분 째 공부중!")
-                val timeText = " ${index + 1}분 째 공부중!"
+                // StudyingUserItem의 공부 시간 글자 (studyingUserTimeText: 60_000ms × n → " n분째 공부 중!")
+                val timeText = " ${index + 1}분째 공부 중!"
                 for (text in listOf(user.nickname, timeText)) {
                     assertInside("$label $text", textBounds(text), card)
                     assertNotClipped("$label $text", text)
                 }
             }
+            // 전체 인원(12명)이 보이는 5명보다 많아 "더 보기"가 보인다
+            for (text in listOf("지금 12명이 함께 공부 중", "더 보기")) {
+                assertInside("$label $text", textBounds(text), card)
+                assertNotClipped("$label $text", text)
+            }
+            // "더 보기"는 닉네임 길이와 상관없이 카드 오른쪽 끝에 붙는다 (카드 안쪽 여백 10dp + TextButton 글자 여백 12dp)
+            val moreRight = textBounds("더 보기").right
+            // 수정 전에는 가장 긴 줄 끝에 붙어 카드 끝에서 수십 dp 떨어졌다. 여백 반올림이 겹칠 수 있어 2dp까지 허용
+            assertEquals("$label 더 보기 오른쪽 끝", (card.right - 22.dp).value, moreRight.value, 2f)
         }
     }
 
@@ -362,11 +374,72 @@ class SmallScreenLargeFontTest {
         forEachCombo(content = { StudyingUserCard(listOf(user), "면접") }) { width, fontScale ->
             if (fontScale != 1.0f) return@forEachCombo
             val nickname = textBounds(user.nickname)
-            val time = textBounds(" 1분 째 공부중!")
+            val time = textBounds(" 1분째 공부 중!")
             val label = "폭 $width"
             assertEquals("$label: 공부 시간이 닉네임 바로 뒤", nickname.right.value, time.left.value, TOLERANCE.value)
-            assertEquals("$label: 공부 시간 줄 수", 1, layoutOf(" 1분 째 공부중!").lineCount)
+            assertEquals("$label: 공부 시간 줄 수", 1, layoutOf(" 1분째 공부 중!").lineCount)
+            // 같은 글자 스타일이라 위 끝이 같으면 글자 높이도 맞는다. 예전에는 닉네임에만 위 여백 3dp가 있어 아래로 처졌음 (#880)
+            assertEquals("$label: 닉네임과 공부 시간 위 끝", nickname.top.value, time.top.value, TOLERANCE.value)
         }
+    }
+
+    /**
+     * 나 말고 공부 중인 사람이 없을 때 안내 (#1028): 두 문구가 잘리지 않고, 분류 이름과 카드 아래 끝 사이 가운데에 온다
+     * 카드 높이는 다른 사람이 한 명 있을 때와 글꼴 1.0에서 같다 (사람이 드나들어도 카드가 튀지 않음)
+     */
+    @Test
+    fun studyingUserCard_alone() {
+        val me = StudyingUser("u1", "나", "0", "자격증", 60_000L, null)
+        val other = StudyingUser("u2", "다른사람", "0", "자격증", 60_000L, null)
+        forEachCombo(widths = listOf(320.dp) + WIDTHS, content = {
+            Column {
+                Box(modifier = Modifier.testTag(TAG)) {
+                    StudyingUserCard(listOf(me), "자격증", count = 1, hasOthers = false, isAlone = true)
+                }
+                Box(modifier = Modifier.testTag(HIDDEN_TAG)) { StudyingUserCard(listOf(me, other), "어학", count = 2) }
+            }
+        }) { width, fontScale ->
+            val card = composeRule.onNodeWithTag(TAG).getUnclippedBoundsInRoot()
+            val label = "폭 $width, 글꼴 $fontScale"
+            assertTrue("$label: 카드 높이 200dp 미만", height(card) >= 200f - TOLERANCE.value)
+            for (text in listOf("자격증", ALONE_TITLE, ALONE_GUIDE)) {
+                assertInside("$label $text", textBounds(text), card)
+                assertNotClipped("$label $text", text)
+            }
+            val title = textBounds(ALONE_TITLE)
+            assertEquals("$label: 가로 가운데", (card.left + card.right).value / 2, (title.left + title.right).value / 2, 1f)
+            // 안내 맨 위는 첫 문구에서 그림 60dp와 간격 8dp를 뺀 자리. 카드 아래 여백은 10dp
+            val gapAbove = title.top.value - 68f - textBounds("자격증").bottom.value
+            val gapBelow = card.bottom.value - 10f - textBounds(ALONE_GUIDE).bottom.value
+            assertEquals("$label: 안내 위아래 빈 공간", gapAbove, gapBelow, 2f)
+            if (fontScale == 1.0f) {
+                val withOther = composeRule.onNodeWithTag(HIDDEN_TAG).getUnclippedBoundsInRoot()
+                assertEquals("$label: 다른 사람이 있을 때와 높이", height(withOther), height(card), TOLERANCE.value)
+            }
+        }
+    }
+
+    /** 빈 상태 안내는 TalkBack이 두 문구를 한 번에 읽고, 장식 그림은 읽을 설명이 없다 (#1028) */
+    @Test
+    fun studyingUserCard_alone_readAsOneAndImageHasNoDescription() {
+        composeRule.setContent {
+            Frame(360.dp, 1.0f) { StudyingUserCard(emptyList(), "자격증", isAlone = true) }
+        }
+        composeRule.onNode(hasText(ALONE_TITLE) and hasText(ALONE_GUIDE)).assertExists()
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription), useUnmergedTree = true)
+            .assertCountEquals(0)
+    }
+
+    /** 서버에서 확인하지 못했고 보일 다른 사람도 없을 때(받기 전·오프라인 등, #1028): 분류 이름만 보이고 혼자라고 안내하지 않으며, 카드 높이는 그대로 200dp */
+    @Test
+    fun studyingUserCard_unknown_showsOnlyCategory() {
+        composeRule.setContent {
+            Frame(360.dp, 1.0f) { Box(modifier = Modifier.testTag(TAG)) { StudyingUserCard(emptyList(), "자격증") } }
+        }
+        composeRule.onNodeWithText("자격증").assertExists()
+        composeRule.onAllNodesWithText(ALONE_TITLE).assertCountEquals(0)
+        composeRule.onAllNodesWithText(ALONE_GUIDE).assertCountEquals(0)
+        assertEquals(200f, height(composeRule.onNodeWithTag(TAG).getUnclippedBoundsInRoot()), TOLERANCE.value)
     }
 
     /**
@@ -411,11 +484,13 @@ class SmallScreenLargeFontTest {
         const val TAG = "target"
         const val HIDDEN_TAG = "hidden"
         const val PAUSED_TEXT = "일시정지"
+        const val ALONE_TITLE = "지금은 혼자 공부하고 있어요."
+        const val ALONE_GUIDE = "같은 분류로 공부하는 사람이 생기면 여기에 보여요."
         const val TIMESTAMP = "2026년 11월 22일 일요일 09:58 ~ 09:59"
         const val MENU_TEXT = "오픈소스 라이선스"
         // 긴 문구 확인용: 시간·분이 모두 두 자리 (#649)
         const val LONG_TIME_MS = (10 * 60 + 59) * 60_000L
-        const val LONG_TIME_TEXT = " 10시간 59분 째 공부중!"
+        const val LONG_TIME_TEXT = " 10시간 59분째 공부 중!"
         const val DEBUG_TEXT = "+1h [DEBUG]"
         const val ONE_HOUR_MS = 3_600_000L
         const val TEN_HOURS_MS = 36_000_000L

@@ -1,5 +1,6 @@
 package com.a32b.plant.data.source.remote.pot
 
+import com.a32b.plant.domain.type.PotType
 import android.util.Log
 import com.a32b.plant.data.firestore.getPreferringCache
 import com.a32b.plant.data.model.PotDto
@@ -53,7 +54,7 @@ class PotRemoteDataSourceImpl @Inject constructor(
 
     // 새로운 화분 추가 — 기다리지 않고 Task를 그대로 돌려준다 (기다리는 시간은 Repository가 정함, #640)
     // 문서 ID를 기기에서 만들므로 오프라인이어도 기기 캐시에 바로 반영된다
-    override fun addPot(uid: String, tag: Tag, name: String): Task<Void> {
+    override fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Task<Void> {
         val newDocRef = db.collection("users").document(uid).collection("pots").document()
         val newPotDto = PotDto(
             id = newDocRef.id,
@@ -64,7 +65,9 @@ class PotRemoteDataSourceImpl @Inject constructor(
             // createdAt = null, 자동으로 생성시에 서버 시간으로 채워짐
             createdAt = null,
             completedAt = null,
-            isCompleted = false
+            isCompleted = false,
+            // 기본 종류도 "default"로 적는다 (#889). 기본 외 종류는 산 종류만 보안 규칙이 받는다
+            potType = potType.id
         )
         return newDocRef.set(newPotDto)
     }
@@ -74,6 +77,10 @@ class PotRemoteDataSourceImpl @Inject constructor(
         db.collection("users").document(uid)
             .collection("pots").document(potId)
             .update("name", name)
+
+    // 자주 쓰는 목표 저장 (#895) — 이름 변경처럼 기다리지 않고 Task를 그대로 돌려준다
+    override fun updateGoalPresets(uid: String, potId: String, goalPresets: List<String>): Task<Void> =
+        potRef(uid, potId).update("goalPresets", goalPresets)
 
     private fun userRef(uid: String) = db.collection("users").document(uid)
 
@@ -104,6 +111,29 @@ class PotRemoteDataSourceImpl @Inject constructor(
                 mapOf(
                     "completedPotsCount" to FieldValue.increment(1),
                     "lastCompletedPotId" to potId
+                )
+            )
+        }
+
+    override fun restorePot(uid: String, potId: String): Task<Void> =
+        db.runBatch { batch ->
+            batch.update(
+                potRef(uid, potId),
+                mapOf(
+                    "isCompleted" to false,
+                    // 새 화분과 같은 모양(completedAt = null)으로 되돌린다
+                    "completedAt" to null
+                )
+            )
+            // 규칙이 완료 수 -1이 어느 화분 때문인지 확인하도록 화분 ID를 함께 적는다.
+            // lastCompletedPotId는 규칙(userPotRestored)이 ''를 요구한다.
+            // 마지막으로 완료한 화분이 이 화분이면, 그대로 둘 때 다시 완료가 규칙(potCompleted)에서 거부된다
+            batch.update(
+                userRef(uid),
+                mapOf(
+                    "completedPotsCount" to FieldValue.increment(-1),
+                    "lastCompletedPotId" to "",
+                    "lastRestoredPotId" to potId
                 )
             )
         }

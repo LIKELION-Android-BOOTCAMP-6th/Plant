@@ -30,8 +30,10 @@ import com.a32b.plant.core.navigation.rememberPopBackStackSafely
 import com.a32b.plant.domain.model.BlockedUser
 import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.mypage.viewmodel.BlockedUsersEvent
@@ -84,8 +86,19 @@ fun BlockedUsersScreen(
                 .padding(innerPadding)
         ) {
             LoadableScreen(viewModel) {
-                if (uiState.users.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (uiState.isLoadFailed) {
+                    LoadFailedMessage(
+                        message = "차단 목록을 불러오지 못했어요.",
+                        onRetry = { viewModel.retry() },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (uiState.users.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hideFromAccessibilityWhileLoading(uiState.isLoading),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
                             text = "차단한 사용자가 없어요",
                             style = MaterialTheme.typography.bodyMedium,
@@ -94,7 +107,9 @@ fun BlockedUsersScreen(
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hideFromAccessibilityWhileLoading(uiState.isLoading),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -109,7 +124,8 @@ fun BlockedUsersScreen(
             }
 
             // 해제 처리 중 — 해제하면 목록에서 바로 빠져 확인 창이 먼저 닫히므로, 처리가 끝날 때까지(오프라인이면 최대 5초) 여기서 표시한다
-            if (uiState.isLoading) LoadingBox()
+            // 확인 창이 떠 있는 동안에는 창 안의 덮개만 쓴다. 창과 함께 띄우면 TalkBack이 진행 안내를 읽지 않는다 (Z Flip 3 삼성 TalkBack 15.1로 확인, #768)
+            if (uiState.isLoading && uiState.unblockTarget == null) LoadingBox()
         }
     }
 }

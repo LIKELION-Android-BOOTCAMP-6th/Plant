@@ -2,6 +2,7 @@ package com.a32b.plant.presentation.mypage.viewmodel
 
 import androidx.lifecycle.viewModelScope
 import com.a32b.plant.core.base.BaseViewModel
+import com.a32b.plant.core.util.GuideUrls
 import com.a32b.plant.core.util.TimeFormatter.formatToHoursMinutes
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.result.onFailure
@@ -12,8 +13,10 @@ import com.a32b.plant.domain.usecase.mypage.GetProfileImageLevelListUseCase
 import com.a32b.plant.domain.usecase.mypage.ObserveDarkModeUseCase
 import com.a32b.plant.domain.usecase.mypage.UpdateProfileUseCase
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
+import com.a32b.plant.presentation.studying.session.StudySessionController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -32,7 +35,8 @@ data class MyPageUiState(
     val nickname: String = "",
     val profileImg: String = "",
     val isUpdateSuccess: Boolean = false,
-    val levelList: List<Int> = emptyList(), // 프로필 편집 - 화분 이미지 띄우기 위해 쓰이는 레벨 리스트
+    // 프로필 편집 - 고를 수 있는 화분 그림. 값은 저장할 profileImg 문자열 ("3", "cactus1:2", #889)
+    val levelList: List<String> = emptyList(),
     val isDarkMode: Boolean = false,
     val isDarkModeUpdating: Boolean = false,
     val isLoading: Boolean = false,
@@ -40,11 +44,15 @@ data class MyPageUiState(
     val totalStudyTime: String = "0분", // 누적·요약 시간의 0 표기 (#649)
     // 로그아웃 진행 중 — 확인 다이얼로그를 로딩 상태로 유지해 하단 탭·뒤로가기로 화면을 나가지 못하게 한다 (#791)
     val isLoggingOut: Boolean = false,
+    // 화면이 회전해도 창이 닫히지 않게 ViewModel에 둔다 (#613)
+    val isLogoutDialogShown: Boolean = false,
+    val isProfileDialogShown: Boolean = false,
 )
 
 sealed class MyPageEvent {
     object NavigateToSignIn : MyPageEvent()// 로그인화면 보내기용 ************
     data class ShowToast(val message: String, val isLong: Boolean) : MyPageEvent()
+    data class OpenUrl(val url: String) : MyPageEvent()
 }
 
 @HiltViewModel
@@ -54,7 +62,8 @@ class MyPageViewModel @Inject constructor(
     private val signOutUseCase: SignOutUseCase,
     private val userRepository: UserRepository,
     private val updateProfileUseCase: UpdateProfileUseCase,
-    private val observeDarkModeUseCase: ObserveDarkModeUseCase
+    private val observeDarkModeUseCase: ObserveDarkModeUseCase,
+    private val studySessionController: StudySessionController
 ) : BaseViewModel() {
 
     private val _uiState = MutableStateFlow(MyPageUiState())
@@ -62,6 +71,9 @@ class MyPageViewModel @Inject constructor(
 
     private val _eventChannel = Channel<MyPageEvent>(Channel.BUFFERED)
     val events = _eventChannel.receiveAsFlow()
+
+    // 앱 이용 가이드를 방금 열었는지 — 연타로 브라우저가 두 번 열리지 않게 한다 (#845)
+    private var isGuideOpening = false
 
     init {
         ensureCurrentUserUseCase { user ->
@@ -98,14 +110,14 @@ class MyPageViewModel @Inject constructor(
         }
     }
 
-    // 저장된 해금 레벨까지 프로필 이미지 후보를 가져온다.
+    // 해금한 화분 그림(기본 + 산 종류)을 프로필 이미지 후보로 가져온다.
     fun getImageLevelList() {
         getProfileImageLevelListUseCase()
-            .onSuccess { levelList ->
-                _uiState.update { it.copy(levelList = levelList) }
+            .onSuccess { images ->
+                _uiState.update { it.copy(levelList = images.map { image -> image.toProfileImg() }) }
             }
             .onFailure {
-                _uiState.update { it.copy(levelList = listOf(0)) }
+                _uiState.update { it.copy(levelList = listOf("0")) }
             }
     }
 
@@ -145,6 +157,37 @@ class MyPageViewModel @Inject constructor(
         }
     }
 
+    // 브라우저로 넘어가는 동안 이 화면은 STARTED로 남아 dropUnlessStarted로는 연타를 막지 못하므로,
+    // 연 뒤 GUIDE_REOPEN_DELAY_MS 동안 누른 것을 무시한다. 브라우저가 없어 열지 못했어도 그 뒤 다시 누를 수 있다 (#845)
+    fun onGuideClick() {
+        if (isGuideOpening) return
+        isGuideOpening = true
+        viewModelScope.launch {
+            _eventChannel.send(MyPageEvent.OpenUrl(GuideUrls.APP_GUIDE))
+            delay(GUIDE_REOPEN_DELAY_MS)
+            isGuideOpening = false
+        }
+    }
+
+    fun openProfileDialog() {
+        resetNicknameError()
+        getImageLevelList()
+        _uiState.update { it.copy(isProfileDialogShown = true) }
+    }
+
+    fun closeProfileDialog() {
+        clearProfileState()
+        _uiState.update { it.copy(isProfileDialogShown = false) }
+    }
+
+    fun openLogoutDialog() {
+        _uiState.update { it.copy(isLogoutDialogShown = true) }
+    }
+
+    fun closeLogoutDialog() {
+        _uiState.update { it.copy(isLogoutDialogShown = false) }
+    }
+
     fun resetNicknameError() {
         _uiState.update { it.copy(nicknameError = null) }
     }
@@ -173,8 +216,10 @@ class MyPageViewModel @Inject constructor(
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { e ->
+                    // 누를 때 isDarkMode를 먼저 바꾸지 않으므로 여기서 되돌리지 않는다 (#1011)
                     _uiState.update { it.copy(isDarkModeUpdating = false) }
+                    _eventChannel.send(MyPageEvent.ShowToast(e.message, isLong = false))
                 }
         }
     }
@@ -187,8 +232,15 @@ class MyPageViewModel @Inject constructor(
         if (uiState.value.isLoggingOut) return
         _uiState.update { it.copy(isLoggingOut = true) }
         viewModelScope.launch {
+            // 공부 중이면 시간을 백업하고 정리한다. "공부 중" 표시 삭제는 로그아웃하면 보낼 수 없어 먼저 한다 (#883)
+            studySessionController.closeKeepingBackup()
             signOutUseCase.invokeWithTokenClear()
             _eventChannel.send(MyPageEvent.NavigateToSignIn)
         }
+    }
+
+    companion object {
+        /** 앱 이용 가이드를 연 뒤 다시 열 수 있을 때까지의 시간 */
+        const val GUIDE_REOPEN_DELAY_MS = 1_000L
     }
 }

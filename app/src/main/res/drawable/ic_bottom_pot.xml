@@ -1,0 +1,20 @@
+<!-- 앱의 화분 그림에 맞춰 직접 그린 아이콘. 위에서부터 잎, 줄기, 화분 (#1047) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="21dp"
+    android:height="21dp"
+    android:viewportWidth="20"
+    android:viewportHeight="20">
+    <group
+        android:translateX="-2.3"
+        android:translateY="-2">
+        <path
+            android:fillColor="#000000"
+            android:pathData="M12.3 9.8C11.9 5.2 14.7 2.2 19.6 2a.6.6 0 0 1 .6.6C20.4 7.3 17.3 10.1 12.3 9.8zM11.7 11.7C11.9 7.9 9.5 5.3 5 5.1a.6.6 0 0 0-.6.6C4.3 9.6 7.2 11.9 11.7 11.7z"/>
+        <path
+            android:fillColor="#000000"
+            android:pathData="M11.1 8h1.8v6h-1.8z"/>
+        <path
+            android:fillColor="#000000"
+            android:pathData="M6 13.2h12a1.1 1.1 0 0 1 1.1 1.1v1.2a1.1 1.1 0 0 1-1.1 1.1h-.3l-.8 4a1.8 1.8 0 0 1-1.8 1.4H8.9a1.8 1.8 0 0 1-1.8-1.4l-.8-4H6a1.1 1.1 0 0 1-1.1-1.1v-1.2A1.1 1.1 0 0 1 6 13.2z"/>
+    </group>
+</vector>

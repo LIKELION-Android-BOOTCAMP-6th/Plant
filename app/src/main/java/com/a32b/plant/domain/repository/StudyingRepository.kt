@@ -7,6 +7,7 @@ import com.a32b.plant.domain.model.StudySaveResult
 import com.a32b.plant.domain.model.StudyingGoalDraft
 import com.a32b.plant.domain.model.StudyingSession
 import com.a32b.plant.domain.model.StudyingUser
+import com.a32b.plant.domain.model.StudyingUsersSnapshot
 import com.a32b.plant.domain.model.UnseenStudyReward
 import com.a32b.plant.domain.result.Result
 import kotlinx.coroutines.flow.Flow
@@ -14,8 +15,21 @@ import java.time.LocalDate
 
 interface StudyingRepository {
 
-    /** 같은 태그로 학습 중인 사용자 구독*/
-    fun observeStudyingUser(tag: String): Flow<List<StudyingUser>>
+    /**
+     * 같은 분류(tag)로 공부 중인 사용자 구독 — 저장된 공부 시간 내림차순 [limit]명
+     * - 권한 거부로 끊기면 로그인해 있는 동안 정해진 횟수까지 다시 구독하고, 그 밖의 오류이거나 횟수를 넘으면 로그만 남기고 Flow가 끝난다 (#943)
+     * - 끊길 때 그 구독에서 받은 목록이 있으면 isFromServer만 false로 바꿔 한 번 더 보낸다 (#1028)
+     */
+    fun observeStudyingUser(tag: String, limit: Int): Flow<StudyingUsersSnapshot>
+
+    /** 같은 분류(tag)로 공부 중인 사용자 한 번 조회 (서버만, 오프라인이면 실패) — 공부 화면 "더 보기" (#893) */
+    suspend fun getStudyingUsers(tag: String, limit: Int): Result<List<StudyingUser>>
+
+    /**
+     * 같은 분류(tag)에서 [updatedAfterMs] 뒤에 갱신된 "공부 중" 문서 수 — 서버 집계 (#893)
+     * 실패(오프라인 등)는 로그만 남기고 [Result.Failure]
+     */
+    suspend fun countStudyingUsers(tag: String, updatedAfterMs: Long): Result<Long>
 
     /**
      * "공부 중" 표시(studying/{uid}) 등록·갱신 — 공부 시작·재개 시와 공부 중 10분마다 호출 (#615)

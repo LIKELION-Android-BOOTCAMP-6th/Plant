@@ -1,5 +1,7 @@
 package com.a32b.plant.presentation.pot.ui
 
+import com.a32b.plant.domain.type.PotType
+import com.a32b.plant.presentation.core.component.PotGrowthImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,11 +26,13 @@ import com.a32b.plant.R
 import com.a32b.plant.core.navigation.Routes
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.domain.type.PotSortType
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
-import com.a32b.plant.presentation.core.component.ProfileImage
 import com.a32b.plant.presentation.core.component.TabTopBar
 import com.a32b.plant.presentation.pot.viewmodel.PotListViewModel
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.a32b.plant.presentation.theme.potCardName
+import com.a32b.plant.presentation.theme.subtleTextColor
 import kotlinx.coroutines.launch
 
 @Composable
@@ -38,9 +43,10 @@ fun PotListScreen(
     val studyingPots by viewModel.studyingPots.collectAsState()
     val completedPots by viewModel.completedPots.collectAsState()
     val currentSort by viewModel.sortType.collectAsState()
+    val isLoadFailed by viewModel.isLoadFailed.collectAsState()
 
     // 탭 상태 관리: 0 = 공부 중 (진행 중인 화분), 1 = 기른 화분 (완료된 화분)
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("공부 중", "기른 화분")
 
     val currentPots = if (selectedTab == 0) studyingPots else completedPots
@@ -67,7 +73,7 @@ fun PotListScreen(
                 }
             }
         ) { innerPadding ->
-            // 하단바·내비바 여백은 MainActivity의 바깥 Scaffold가 이미 처리하므로 상단(topBar) 여백만 적용 (#355)
+            // 하단바·내비바 여백은 바깥의 BottomBarAwareScreen과 BottomBarScaffold가 이미 처리하므로 상단(topBar) 여백만 적용 (#355, #1022)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -85,7 +91,7 @@ fun PotListScreen(
                         TextButton(onClick = { selectedTab = index }) {
                             Text(
                                 text = title,
-                                color = if (selectedTab == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                color = if (selectedTab == index) MaterialTheme.colorScheme.primary else subtleTextColor(),
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
@@ -113,6 +119,15 @@ fun PotListScreen(
                 // 칩 아래 빈 8dp + 8dp = 16dp로 그리드 줄 간격(16dp)과 맞춤 (#826)
                 Spacer(modifier = Modifier.height(8.dp))
 
+                if (isLoadFailed) {
+                    LoadFailedMessage(
+                        message = "화분 목록을 불러오지 못했어요.",
+                        onRetry = { viewModel.retry() },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    return@Column
+                }
+
                 // 3열 그리드 (LazyVerticalGrid) 적용
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
@@ -126,6 +141,7 @@ fun PotListScreen(
                             potName = pot.name,
                             tagName = pot.tagName,
                             potLevel = pot.potLevel,
+                            potType = pot.potType,
                             totalStudyingTime = pot.potTotalStudyingTime,
                             onClick = dropUnlessStarted {
                                 navController.navigate(Routes.StudyPlanDetail(potId = pot.id))
@@ -143,6 +159,7 @@ fun PotGridItem(
     potName: String,
     tagName: String,
     potLevel: Int,
+    potType: PotType,
     totalStudyingTime: Long,
     onClick: () -> Unit
 ) {
@@ -166,8 +183,9 @@ fun PotGridItem(
                 // Lv6은 그림이 이미지 위아래 끝까지 차 있어 카드 윗변·레벨 글자와 붙지 않도록 여백을 둔다
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
             ) {
-                ProfileImage(
-                    level = "Lv.$potLevel",
+                PotGrowthImage(
+                    potType = potType,
+                    level = potLevel,
                     size = imageSize
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -246,7 +264,9 @@ fun PotSortDropdown(
         // 드롭다운 메뉴 리스트
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            shadowElevation = PlantElevation.card,
+            border = PlantElevation.menuBorder
         ) {
             PotSortType.entries.forEach { sortType ->
                 val isSelected = sortType == currentSort
@@ -257,11 +277,11 @@ fun PotSortDropdown(
                             text = sortType.displayName,
                             // 칩 글자(titleSmall 12sp)와 같은 크기로 줄임 (#800)
                             style = menuTextStyle,
-                            // 다크 메뉴 배경(surfaceContainer 414141) 위 primary(627347)는 대비 약 1.97:1이라 진한 초록(tertiary) (#643)
+                            // 강조 글자는 진한 초록(tertiary) (#643)
                             color = if (isSelected) MaterialTheme.colorScheme.tertiary else Color.Unspecified
                         )
                     },
-                    // 다크 tertiary(EBF7E4)는 다른 항목 글자(F1F1F1)와 거의 같아 색만으로는 선택 항목이 구분되지 않아 체크 표시를 함께 둔다 (#643)
+                    // 다크 tertiary(BEE3A1)는 다른 항목 글자(F1F1F1)와 밝기가 비슷해(약 1.3:1) 색만으로 구분하지 않도록 체크 표시를 함께 둔다 (#643)
                     trailingIcon = if (isSelected) {
                         {
                             Icon(

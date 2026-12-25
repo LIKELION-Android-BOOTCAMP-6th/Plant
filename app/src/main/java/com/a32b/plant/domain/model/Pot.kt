@@ -1,5 +1,7 @@
 package com.a32b.plant.domain.model
 
+import com.a32b.plant.domain.type.PotType
+
 /**
 PotInfo -> Pot으로 변경
  */
@@ -15,6 +17,10 @@ data class Pot(
     val isCompleted: Boolean,
     val lastStudiedAt: Long?,
     val potLevel: Int,
+    // 화분 종류 (#889). 옛 화분·앱이 모르는 종류는 기본 화분
+    val potType: PotType,
+    // 자주 쓰는 학습 목표 (#895). 기준은 GoalPresetRule
+    val goalPresets: List<String>,
     ) {
 
     companion object {
@@ -28,7 +34,9 @@ data class Pot(
             completedAt = null,
             isCompleted = false,
             lastStudiedAt = null,
-            potLevel = 0
+            potLevel = 0,
+            potType = PotType.DEFAULT,
+            goalPresets = emptyList()
         )
     }
 }

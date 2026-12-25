@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -33,9 +32,8 @@ import com.a32b.plant.domain.type.ItemType
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.home.viewmodel.LevelUpDialogUiState
 import com.a32b.plant.presentation.home.viewmodel.LevelUpItemRequirement
-import com.a32b.plant.presentation.theme.LocalIsDarkTheme
 import com.a32b.plant.presentation.theme.PlantTheme
-import com.a32b.plant.presentation.theme.deleteAccountButtonContentDark
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 /**
  * 레벨업 확인 다이얼로그 (#678)
@@ -71,7 +69,11 @@ fun LevelUpDialog(
                 enabled = !isLoading,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text(if (isLoading) "레벨업 중..." else "레벨업", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (isLoading) "레벨업 중..." else "레벨업",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = textColorOnPrimary(isPrimary = !isLoading)
+                )
             }
         },
         dismissButton = {
@@ -115,7 +117,7 @@ internal fun LevelUpDialogContent(state: LevelUpDialogUiState) {
         Text(
             text = "${state.currentStudyTimeText} / ${state.requiredStudyTimeText}",
             style = MaterialTheme.typography.bodyMedium,
-            color = if (state.isStudyTimeEnough) MaterialTheme.colorScheme.onSurface else dialogErrorTextColor()
+            color = if (state.isStudyTimeEnough) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
         )
     }
 }
@@ -150,16 +152,10 @@ private fun LevelUpItemRow(requirement: LevelUpItemRequirement) {
         Text(
             text = "${requirement.owned} / ${requirement.required}개",
             style = MaterialTheme.typography.titleSmall,
-            color = if (requirement.isEnough) MaterialTheme.colorScheme.tertiary else dialogErrorTextColor()
+            color = if (requirement.isEnough) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
         )
     }
 }
-
-// 다크 다이얼로그 배경(primaryContainer 414141) 위 error(CF6262)는 대비 약 2.71:1이라
-// 복구 다이얼로그와 같은 다크 전용 글자색(EC928E, 약 4.41:1)을 쓴다 (#643)
-@Composable
-private fun dialogErrorTextColor(): Color =
-    if (LocalIsDarkTheme.current) deleteAccountButtonContentDark else MaterialTheme.colorScheme.error
 
 @Preview(showBackground = true)
 @Composable

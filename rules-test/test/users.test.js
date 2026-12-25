@@ -121,6 +121,67 @@ describe("users", () => {
       }));
     });
 
+    // #875: nicknames 문서 ID는 중복 확인용 키(영문 대문자만 소문자로). 앱의 UserRemoteDataSourceImpl과 같은 쓰기
+    it("첫 로그인: 영문 대문자가 든 닉네임은 키 문서를 만들고 users에는 입력한 표기로 저장 (#875)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", BOB), {nickname: "", isFirstLogin: true});
+      });
+      const db = asBob();
+      await assertSucceeds(runTransaction(db, async (txn) => {
+        const userRef = doc(db, "users", BOB);
+        const nicknameRef = doc(db, "nicknames", "bob01");
+        await txn.get(userRef);
+        await txn.get(nicknameRef);
+        txn.set(nicknameRef, {nickname: "Bob01", uid: BOB});
+        txn.update(userRef, {nickname: "Bob01", isFirstLogin: false, consentedAt: serverTimestamp()});
+      }));
+    });
+
+    it("프로필 변경: 영문 대소문자만 바꾸면 내 키 문서를 그대로 두고 users만 바꿔도 허용 (#875)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "Alice", profileImg: "1", unlockedProfileLevel: 3});
+        await setDoc(doc(db, "nicknames", "alice"), {nickname: "Alice", uid: ALICE});
+      });
+      await assertSucceeds(updateDoc(doc(asAlice(), "users", ALICE), {nickname: "ALICE", profileImg: "2"}));
+    });
+
+    it("프로필 변경: 다른 사람이 가진 키와 대소문자만 다른 닉네임으로는 바꿀 수 없다 (#875)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "nicknames", "bob01"), {nickname: "Bob01", uid: BOB});
+      });
+      // 키 문서는 이미 있어 만들 수 없고, users만 바꾸면 키 문서 소유자가 달라 거부
+      await assertFails(updateDoc(doc(asAlice(), "users", ALICE), {nickname: "BOB01"}));
+      const db = asAlice();
+      await assertFails(runTransaction(db, async (txn) => {
+        const userRef = doc(db, "users", ALICE);
+        const nicknameRef = doc(db, "nicknames", "bob01");
+        await txn.get(userRef);
+        await txn.get(nicknameRef);
+        txn.set(nicknameRef, {nickname: "BOB01", uid: ALICE});
+        txn.update(userRef, {nickname: "BOB01"});
+      }));
+    });
+
+    it("프로필 변경: 이전 닉네임의 키 문서를 다른 사람이 가졌으면 지우지 않고 바꾸면 허용 (#875 이전에 겹친 계정)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "tester001", profileImg: "1", unlockedProfileLevel: 3});
+        await setDoc(doc(db, "nicknames", "tester001"), {nickname: "Tester001", uid: BOB});
+      });
+      const db = asAlice();
+      await assertSucceeds(runTransaction(db, async (txn) => {
+        const userRef = doc(db, "users", ALICE);
+        const newNicknameRef = doc(db, "nicknames", "새이름");
+        const oldNicknameRef = doc(db, "nicknames", "tester001");
+        await txn.get(userRef);
+        await txn.get(newNicknameRef);
+        await txn.get(oldNicknameRef); // 소유자가 BOB이라 지우지 않는다
+        txn.set(newNicknameRef, {nickname: "새이름", uid: ALICE});
+        txn.update(userRef, {nickname: "새이름", profileImg: "2"});
+      }));
+      // 지우려 하면 소유자가 아니라 거부된다 (앱이 소유자를 확인하는 이유)
+      await assertFails(deleteDoc(doc(asAlice(), "nicknames", "tester001")));
+    });
+
     it("프로필 변경: 같은 닉네임을 다른 사용자가 먼저 등록하면 재시도에서 중복으로 판정", async () => {
       await seed(testEnv, async (db) => {
         await setDoc(doc(db, "users", ALICE), {nickname: "앨리스", profileImg: "1", unlockedProfileLevel: 3});

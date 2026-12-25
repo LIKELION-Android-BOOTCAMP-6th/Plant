@@ -15,6 +15,8 @@ const {
   ANONYMOUS_REPORTER_ID,
   moveReportsAnonymously,
 } = require("./reportAnonymizer");
+// 숨긴 글의 원래 내용 보관 위치 (#635)
+const {moderationRef} = require("./moderation");
 
 // 남의 게시글에 남긴 내 댓글은 지우지 않고 익명화한다 (대댓글 흐름·댓글 수 유지)
 const DELETED_COMMENT_CONTENT = "- 삭제된 댓글입니다. -";
@@ -75,6 +77,36 @@ async function removeFromPostArray(db, postRef, uid, arrayField, countField) {
 }
 
 /**
+ * 댓글을 익명화한다. 숨긴 댓글이면 보관해 둔 원래 내용도 함께 바꾼다 (#635).
+ * 익명화한 댓글은 재시도 때 다시 조회되지 않으므로 한 트랜잭션으로 바꾼다
+ * (따로 쓰면 중간에 실패했을 때 원래 내용이 moderation에 계속 남는다).
+ * @param {FirebaseFirestore.Firestore} db
+ * @param {FirebaseFirestore.DocumentReference} commentRef
+ * @return {Promise<void>}
+ */
+async function anonymizeComment(db, commentRef) {
+  const postId = commentRef.parent.parent.id;
+  const savedRef = moderationRef(db, postId, commentRef.id);
+  await db.runTransaction(async (transaction) => {
+    const [comment, saved] = await Promise.all([
+      transaction.get(commentRef),
+      transaction.get(savedRef),
+    ]);
+    if (!comment.exists) return;
+    transaction.update(commentRef, {
+      content: DELETED_COMMENT_CONTENT,
+      user: ANONYMOUS_COMMENT_USER,
+    });
+    if (saved.exists) {
+      transaction.update(savedRef, {
+        original: {content: DELETED_COMMENT_CONTENT},
+        authorId: "",
+      });
+    }
+  });
+}
+
+/**
  * 탈퇴한 사용자의 Firestore 데이터를 지운다. 여러 번 실행해도 결과가 같다.
  * users/{uid}가 없는 계정(가입을 마치지 않음)도 오류 없이 있는 데이터만 지운다.
  * @param {FirebaseFirestore.Firestore} db
@@ -99,6 +131,8 @@ async function deleteUserData(db, uid) {
       const postActivities = await activities
           .where("targetId", "==", post.id).get();
       await deleteRefs(writer, postActivities.docs.map((doc) => doc.ref));
+      // 숨긴 글이면 보관해 둔 원래 내용(댓글 포함)도 지운다 (#635)
+      await db.recursiveDelete(moderationRef(db, post.id, null), writer);
       await db.recursiveDelete(post.ref, writer);
     }
 
@@ -110,14 +144,9 @@ async function deleteUserData(db, uid) {
     //    익명화하면 user.uid가 ""가 되어 재시도 때 다시 조회되지 않는다
     const myComments = await db.collectionGroup("comments")
         .where("user.uid", "==", uid).get();
-    const anonymized = Promise.all(myComments.docs.map((doc) =>
-      writer.update(doc.ref, {
-        content: DELETED_COMMENT_CONTENT,
-        user: ANONYMOUS_COMMENT_USER,
-      }),
-    ));
-    await writer.flush();
-    await anonymized;
+    await runInChunks(myComments.docs, TRANSACTION_CHUNK_SIZE, (comment) =>
+      anonymizeComment(db, comment.ref),
+    );
 
     // 5. 남의 게시글의 내 좋아요 제거 (+ 예전 방식의 likes/{uid} 문서)
     const likedPosts = await posts
@@ -142,7 +171,8 @@ async function deleteUserData(db, uid) {
 
     // 8. 내가 한 신고 익명화 (#606)
     //    지우지 않고 새 ID로 옮겨 reporterId만 비운다 → 운영진의 pending 검토와
-    //    허위 신고 기각(status → dismissed, reportCount - 1)을 탈퇴 뒤에도 할 수 있다
+    //    허위 신고 기각(status → dismissed)을 탈퇴 뒤에도 할 수 있다
+    //    (onReportWritten이 신고 수를 다시 센다. 옮겨도 문서 수가 같아 신고 수는 그대로다, #635)
     //    대상 게시글·댓글의 reportCount는 그대로 둔다 (탈퇴로 블라인드가 풀리지 않게)
     //    옮긴 사본은 reporterId가 ""라 재시도 때 다시 조회되지 않는다
     const myReports = await db.collection("reports")

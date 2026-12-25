@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -48,11 +47,14 @@ import com.a32b.plant.presentation.community.viewmodel.CommunityActivityViewMode
 import com.a32b.plant.presentation.core.component.BackTopBar
 import com.a32b.plant.presentation.core.component.ConfirmDialog
 import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.core.component.TagGroup
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.PlantElevation
 
 @Composable
 fun CommunityActivityScreen(navController: NavController, viewModel: CommunityActivityViewModel = hiltViewModel()) {
@@ -116,8 +118,8 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        // 아래 덮개는 터치만 막으므로, 삭제 중에는 TalkBack이 덮개 아래 버튼·태그·목록을 실행하지 못하게 비운다 (#753)
-                        .then(if (uiState.isDeleting) Modifier.clearAndSetSemantics { } else Modifier)
+                        // 삭제 중에는 TalkBack이 덮개 아래 버튼·태그·목록을 실행하지 못하게 비운다 (#753)
+                        .hideFromAccessibilityWhileLoading(uiState.isDeleting)
                 ) {
                     BackTopBar(
                         title = "내 활동",
@@ -183,6 +185,12 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                         // 삭제 중이면 아래 화면 전체 덮개가 이미 로딩을 보여 주므로 겹쳐 그리지 않는다
                         if (uiState.isLoading) {
                             if (!uiState.isDeleting) InlineLoadingIndicator(Modifier.fillMaxSize())
+                        } else if (uiState.isLoadFailed) {
+                            LoadFailedMessage(
+                                message = "활동 내역을 불러오지 못했어요.",
+                                onRetry = { viewModel.retry() },
+                                modifier = Modifier.fillMaxSize()
+                            )
                         } else if (uiState.activities.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
@@ -210,7 +218,16 @@ fun CommunityActivityScreen(navController: NavController, viewModel: CommunityAc
                 // 삭제 중에는 상단바·태그까지 덮어 "삭제(n)"·"취소"·태그 전환 터치를 막는다 (#753)
                 // Dialog(LoadingDialog)가 아니라 화면 안 Box라 시스템 뒤로가기는 막지 않는다 → BackHandler(#748) 동작 유지
                 if (uiState.isDeleting) {
-                    LoadingBox()
+                    LoadingBox(
+                        // 확인 창 문구처럼 좋아요·북마크 취소는 삭제와 구분해 알린다 (#768)
+                        message = stringResource(
+                            when (uiState.selected) {
+                                ActivityType.LIKE -> R.string.loading_canceling_like
+                                ActivityType.BOOKMARK -> R.string.loading_canceling_bookmark
+                                else -> R.string.loading_deleting
+                            }
+                        )
+                    )
                 }
             }
         }
@@ -233,7 +250,7 @@ fun ContentList(
                     .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
                 shape = RoundedCornerShape(7.dp),
                 colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card),
                 onClick = {
                     if (isSelectionMode) onToggleSelection(list.id)
                     else onClick(list.targetId)

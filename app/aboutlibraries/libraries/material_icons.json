@@ -1,0 +1,15 @@
+{
+  "uniqueId": "icon:material-icons",
+  "name": "Material Icons",
+  "description": "버튼과 메뉴에 쓰는 아이콘 일부예요.",
+  "website": "https://github.com/google/material-design-icons",
+  "developers": [
+    {
+      "name": "Google",
+      "organisationUrl": "https://github.com/google/material-design-icons"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ]
+}

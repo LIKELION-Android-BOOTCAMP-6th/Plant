@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.community.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -31,6 +32,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -43,8 +45,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.dropUnlessStarted
 import kotlinx.coroutines.CancellationException
@@ -79,6 +85,7 @@ import com.a32b.plant.domain.model.Post
 import com.a32b.plant.presentation.community.CommunityConstants
 import com.a32b.plant.presentation.community.viewmodel.CommunityListEvent
 import com.a32b.plant.presentation.community.viewmodel.CommunityListViewModel
+import com.a32b.plant.presentation.core.component.LoadFailedMessage
 import com.a32b.plant.presentation.core.component.LoadableScreen
 import com.a32b.plant.presentation.core.component.InlineLoadingIndicator
 import com.a32b.plant.presentation.core.component.ProfileImage
@@ -86,6 +93,9 @@ import com.a32b.plant.presentation.core.component.TabTopBar
 import com.a32b.plant.presentation.core.component.TagChip
 import com.a32b.plant.presentation.core.component.TagSheet
 import com.a32b.plant.presentation.core.extension.showToast
+import com.a32b.plant.presentation.theme.PlantElevation
+import com.a32b.plant.presentation.theme.neutralButtonColor
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -146,12 +156,26 @@ fun CommunityListScreen(
         // State<T> 참조 보존 (collect 핸들러에서 suppressLoadMore 최신값 읽기 위해)
         val uiStateFlow = viewModel.uiState.collectAsStateWithLifecycle()
         val uiState by uiStateFlow
-        val filteredPosts by viewModel.filteredPosts.collectAsStateWithLifecycle()
+        val filtered by viewModel.filteredPosts.collectAsStateWithLifecycle()
         val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+
+        // 검색어가 바뀌면 새 결과를 맨 위부터 보여 준다 (#837). 받아 둔 결과를 다시 쓰면 목록이 비지 않아 보던 글·위치에 머물기 때문이다.
+        // 결과가 목록에 배치되기 전에 옮기도록 SideEffect에서 부르고, 상세에서 돌아올 때는 검색어가 같아 보던 위치를 유지한다
+        var shownQuery by rememberSaveable { mutableStateOf(filtered.query) }
+        val filteredQuery = filtered.query
+        SideEffect {
+            if (shownQuery != filteredQuery) {
+                shownQuery = filteredQuery
+                if (filteredQuery.isNotBlank()) listState.requestScrollToItem(0)
+            }
+        }
+
+        // 태그 선택 창이 열려 있으면 시스템 뒤로가기는 창을 닫으며 고른 태그를 반영한다 (#838, 창 바깥 누르기와 같음)
+        BackHandler(enabled = uiState.isTagSheetShown) { viewModel.closeTagSheet() }
 
         // 하단 도달 감지 → loadMore
         // snapshotFlow: 스크롤 상태 변화를 레이아웃 단계에서 직접 관찰 (derivedStateOf보다 안정적)
-        // 하단 근처면 지금 보이는 글 수(filteredPosts), 아니면 -1을 보낸다 (#660).
+        // 하단 근처면 지금 보이는 글 수(filtered.posts), 아니면 -1을 보낸다 (#660).
         // - 보이는 글 수가 바뀌면 다시 보내므로, 받은 페이지 일부가 차단한 사용자 글이라 목록이 화면을 채우지 못해도 이어 부른다.
         //   전부 차단한 사용자 글인 페이지는 보이는 글 수가 그대로라 여기서는 부르지 않고 ViewModel이 이어 부른다(loadMoreIfPageHidden)
         // - 로딩 표시 항목은 값에도, 하단 판단에도 세지 않는다 (아래 하단 판단 주석 참고)
@@ -165,16 +189,17 @@ fun CommunityListScreen(
                 if (searchQuery.isNotBlank() || state.suppressLoadMore) return@snapshotFlow -1
                 val info = listState.layoutInfo
                 // 아래 LazyColumn의 항목 구성(보이는 글 + 로딩 표시)과 같아야 한다 — 항목을 추가하면 여기도 함께 바꿀 것
-                val expectedItemCount = filteredPosts.size + if (state.showsLoadingIndicator) 1 else 0
+                val showsLoadingIndicator = state.showsLoadingIndicator(searchQuery)
+                val expectedItemCount = filtered.posts.size + if (showsLoadingIndicator) 1 else 0
                 val layoutHasIndicator = info.visibleItemsInfo.any { it.key == LOADING_INDICATOR_KEY }
                 if (info.totalItemsCount != expectedItemCount ||
-                    (layoutHasIndicator && !state.showsLoadingIndicator)
+                    (layoutHasIndicator && !showsLoadingIndicator)
                 ) return@snapshotFlow null
                 val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow -1
                 // 하단 근처는 글 수 기준으로 판단한다 — 로딩 표시 항목까지 세면 그 항목이 생겼다 사라질 때 하단 판단이
                 // 꺼졌다 켜져(-1 → 같은 글 수), 불러오기가 끝나자마자 다음 페이지를 한 번 더 부른다 (성공한 경우를 실기기 로그로 확인).
                 // 실패해 로딩 표시가 사라질 때도 같은 이유로 다시 부르지 않는다
-                val postCount = filteredPosts.size
+                val postCount = filtered.posts.size
                 if (postCount > 0 && lastVisible >= postCount - 3) postCount else -1
             }
                 .filterNotNull()
@@ -221,7 +246,7 @@ fun CommunityListScreen(
                                     isTagSheetShown = uiState.isTagSheetShown,
                                     isSharedShown = uiState.isSharedShown,
                                     onTagClick = { viewModel.onIsTagSheetShownChange() },
-                                    onClearClick = { viewModel.onSelectedChanged(emptyList()) },
+                                    onClearClick = { viewModel.onClearSelectedClick() },
                                     onSharedShownChange = { viewModel.onSharedShownChange() }
                                 )
                                 if (uiState.selected.isNotEmpty()) {
@@ -246,7 +271,7 @@ fun CommunityListScreen(
                                                         horizontal = 10.dp,
                                                         vertical = 4.dp
                                                     ),
-                                                    color = MaterialTheme.colorScheme.onSurface
+                                                    color = textColorOnPrimary()
                                                 )
                                             }
                                         }
@@ -256,8 +281,10 @@ fun CommunityListScreen(
                         }
                     },
                 ) { innerPadding ->
-                    // 필터 변경(loadInitial)으로 첫 페이지를 다시 불러오는 중 — 글을 비운 채 불러온다
-                    val isFilterReloading = uiState.hasLoadedOnce && uiState.isLoadingMore && uiState.posts.isEmpty()
+                    // 필터 변경(loadInitial)으로 첫 페이지를 다시 불러오는 중 — 글을 비운 채 불러온다.
+                    // 검색 중에는 세지 않는다 (#966) — 검색 결과가 먼저 오면 결과 위에 로딩 표시가 남는다
+                    val isFilterReloading = searchQuery.isBlank() &&
+                        uiState.hasLoadedOnce && uiState.isLoadingMore && uiState.posts.isEmpty()
                     // 검색어를 입력해 결과를 기다리는 중 (디바운스 포함). 결과는 입력 즉시 비워진다 (#827).
                     // 검색 중 필터를 바꿔 새 필터로 다시 검색하는 동안도 포함한다 — 결과는 바꾸는 즉시 비워진다 (#834)
                     val isSearchPending = searchQuery.isNotBlank() && uiState.isSearchLoading
@@ -268,11 +295,23 @@ fun CommunityListScreen(
                                 .padding(top = innerPadding.calculateTopPadding())
                                 .background(MaterialTheme.colorScheme.background)
                         ) {
-                            // 검색 결과를 기다리는 동안에는 빈 목록 문구를 띄우지 않는다 (#827). 필터 재조회 중은 isLoadingMore로 이미 걸러진다
-                            if (uiState.posts.isEmpty() && !uiState.isLoadingMore && !isSearchPending) {
+                            // 검색 중에는 페이지 목록(posts)이 비었는지 보지 않는다 (#966) — 첫 페이지 조회가 실패해도 검색 결과를 보여 준다.
+                            // 검색 결과를 기다리는 동안(#827)과 결과가 없을 때의 문구는 아래 분기에서 정한다
+                            if (uiState.isBlockedUsersFailed) {
+                                // 차단 목록을 몰라 차단한 사용자의 글을 가릴 수 없으므로 글(검색 결과 포함) 대신 안내한다 (#873)
+                                if (uiState.isBlockedUsersRetrying) {
+                                    InlineLoadingIndicator(Modifier.fillMaxSize())
+                                } else {
+                                    LoadFailedMessage(
+                                        message = "게시글을 불러오지 못했어요.",
+                                        onRetry = { viewModel.retryBlockedUsers() },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            } else if (searchQuery.isBlank() && uiState.posts.isEmpty() && !uiState.isLoadingMore) {
                                 EmptyStateView()
                             } else {
-                                if (filteredPosts.isEmpty() && !uiState.isLoadingMore && !isSearchPending) {
+                                if (filtered.posts.isEmpty() && !uiState.isWaitingForPage(searchQuery) && !isSearchPending) {
                                     EmptyStateView(hasQuery = searchQuery.isNotBlank())
                                 } else {
                                     LazyColumn(
@@ -281,7 +320,7 @@ fun CommunityListScreen(
                                         contentPadding = PaddingValues(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        items(filteredPosts, key = { it.postId }) { post ->
+                                        items(filtered.posts, key = { it.postId }) { post ->
                                             PostCard(
                                                 post = post,
                                                 isLiked = post.isLiked,
@@ -295,9 +334,9 @@ fun CommunityListScreen(
                                                 }
                                             )
                                         }
-                                        // 하단 로딩 인디케이터 (loadMore 중, 데이터 있을 때만).
+                                        // 하단 로딩 인디케이터 (loadMore 중, 데이터 있을 때만. 검색 중에는 없음 #835).
                                         // 목록 아래 정해진 자리라 지연 없이 바로 보인다 — 덮개가 없어 검은 띠가 생기지 않는다 (#827)
-                                        if (uiState.showsLoadingIndicator) {
+                                        if (uiState.showsLoadingIndicator(searchQuery)) {
                                             item(key = LOADING_INDICATOR_KEY) {
                                                 InlineLoadingIndicator(
                                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -318,7 +357,7 @@ fun CommunityListScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .zIndex(1f)
-                                    .clickable { viewModel.onIsTagSheetShownChange() }
+                                    .clickable { viewModel.closeTagSheet() }
                             )
                             Box(
                                 modifier = Modifier
@@ -332,12 +371,14 @@ fun CommunityListScreen(
                                     color = MaterialTheme.colorScheme.background,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                                 ) {
+                                    // 누를 때는 고르는 중인 태그만 바꾸고, 창을 닫을 때 한 번에 반영한다 (#838).
+                                    // 창의 선택 표시는 sheetSelected가 바뀔 때 다시 맞춰진다 (예: "전체 선택 해제")
                                     TagSheet(
                                         uiState.tags,
                                         isMultiSelected = true,
-                                        init = uiState.selected
+                                        init = uiState.sheetSelected
                                     ) { selected ->
-                                        viewModel.onSelectedChanged(selected.toList())
+                                        viewModel.onSheetSelectedChange(selected.toList())
                                     }
                                 }
                             }
@@ -346,8 +387,15 @@ fun CommunityListScreen(
                         // 레이어 순서(zIndex)를 맞추려고 같은 Box 안에 배치. 로딩 표시(3)는 터치를 받지 않아 로딩 중에도 누를 수 있다 (#827)
                         FloatingActionButton(
                             onClick = dropUnlessStarted { navController.navigate(Routes.CommunityPost()) },
-                            containerColor = MaterialTheme.colorScheme.secondary,
+                            containerColor = neutralButtonColor(light = MaterialTheme.colorScheme.secondary),
                             shape = CircleShape,
+                            // 지정하지 않으면 Material 기본 그림자(6dp)가 다크에서도 남는다 (#677)
+                            elevation = FloatingActionButtonDefaults.elevation(
+                                defaultElevation = PlantElevation.card,
+                                pressedElevation = PlantElevation.card,
+                                focusedElevation = PlantElevation.card,
+                                hoveredElevation = PlantElevation.card
+                            ),
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(end = 16.dp, bottom = 16.dp)
@@ -363,7 +411,8 @@ fun CommunityListScreen(
 
                         // 필터 변경 재조회·검색 결과 대기 중 로딩 표시 (#827). 덮개가 없고 터치를 받지 않아, 로딩 중에도 필터·FAB를 누를 수 있다.
                         // 목록 자리(상단바 아래) 가운데에 그린다
-                        if (isFilterReloading || isSearchPending) {
+                        // 차단 목록 실패 안내가 보이는 동안에는 겹치지 않게 그리지 않는다 (#873)
+                        if ((isFilterReloading || isSearchPending) && !uiState.isBlockedUsersFailed) {
                             InlineLoadingIndicator(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -615,7 +664,7 @@ fun PostCard(post: Post, isLiked: Boolean, isBookmarked: Boolean = false, onClic
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation =  1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(

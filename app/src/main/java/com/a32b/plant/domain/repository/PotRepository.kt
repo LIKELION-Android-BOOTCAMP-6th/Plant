@@ -1,5 +1,6 @@
 package com.a32b.plant.domain.repository
 
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.Tag
@@ -11,15 +12,25 @@ import kotlinx.coroutines.flow.Flow
 import java.util.Date
 
 interface PotRepository {
-    fun getPots(uid: String): Flow<List<Pot>>
-    fun getAvailableTags(): Flow<List<Tag>>
+    /**
+     * 화분 목록 구독. 예외는 보내지 않는다 (#873):
+     * 목록을 한 번도 받지 못하고 실패하면 [Result.Failure]를 한 번 보내고 끝나며, 받은 뒤 끊기면 그대로 끝난다
+     */
+    fun getPots(uid: String): Flow<Result<List<Pot>>>
     /**
      * 화분 생성 (#640). 오프라인이면 기기 캐시에 바로 반영되고 [SaveResult.Pending]을 반환한다
      * (연결되면 전송됨, 재전송 금지)
+     * [potType]은 기본 종류이거나 유저가 산 종류여야 한다 (아니면 보안 규칙이 거부, #889)
      */
-    suspend fun addPot(uid: String, tag: Tag, name: String): Result<SaveResult>
+    suspend fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Result<SaveResult>
     suspend fun getUserPotById(uid: String, potId: String): Pot?
     suspend fun updatePotName(uid: String, potId: String, newName: String): Result<SaveResult>
+
+    /**
+     * 자주 쓰는 목표 목록 전체를 [goalPresets]로 바꾼다 (#895). 오프라인이면 [SaveResult.Pending] (연결되면 전송됨, 재전송 금지)
+     * 기준(GoalPresetRule)에 맞지 않는 목록이거나 완료된 화분이면 보안 규칙이 거부해 실패
+     */
+    suspend fun updateGoalPresets(uid: String, potId: String, goalPresets: List<String>): Result<SaveResult>
 
     /**
      * 화분 삭제 (#455). 유저 학습 시간 차감량·완료 수 감소 여부는 저장된 화분 값으로 정한다.
@@ -29,6 +40,9 @@ interface PotRepository {
 
     /** 화분 완료 (#455). 이미 완료된 화분이면 보내지 않고 성공, 없는 화분이면 실패 */
     suspend fun completeStudyPlan(uid: String, potId: String): Result<SaveResult>
+
+    /** 화분 완료 되돌리기 (#887). 이미 완료가 아닌 화분이면 보내지 않고 성공, 없는 화분이면 실패 */
+    suspend fun restoreCompletedPot(uid: String, potId: String): Result<SaveResult>
     suspend fun getTodayStudyLogs(uid: String, potId: String, startOfToday: Date): Result<List<StudyLog>>
 
     /** 기기 캐시의 화분 (캐시에 없으면 기본 조회). 없는 화분이면 null — 레벨업 조건을 오프라인에서도 확인하기 위함 (#456) */

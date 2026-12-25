@@ -3,6 +3,8 @@ package com.a32b.plant.data.source.remote.user
 import com.a32b.plant.data.model.AttendanceResultDto
 import com.a32b.plant.data.model.AttendanceRewardDto
 import com.a32b.plant.data.model.UserDto
+import com.a32b.plant.domain.util.NicknameRule
+import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -16,7 +18,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 // 출석 함수 응답 대기 시간. 기본값(70초)이면 요청 중 연결이 끊겼을 때 출석 다이얼로그가
-// 처리 중 상태로 잠겨 오래 닫을 수 없다. 콜드 스타트(운영 미측정)에도 여유가 있으면서 기본값(70초)보다 충분히 짧게 둔다.
+// 처리 중 상태로 잠겨 오래 닫을 수 없다. 콜드 스타트(운영 서버 로그 2.0~2.8초, #1027)에도 여유가 있으면서 기본값(70초)보다 충분히 짧게 둔다.
 // 시간 초과는 AppError.Network로 바뀌고, 서버에서 처리됐다면 출석판은 유저 문서 구독으로 갱신된다
 private const val ATTENDANCE_TIMEOUT_SECONDS = 20L
 
@@ -67,8 +69,9 @@ class UserRemoteDataSourceImpl @Inject constructor(
     // 트랜잭션은 오프라인이면 실패하고, 둘 중 하나만 반영되는 상태도 만들지 않는다.
     // 확인한 서버 상태만 반환하고, 이를 성공/실패로 해석하는 일은 Repository가 한다.
     // (중복을 예외로 던지면 Firestore가 일부 코드를 자동 재시도해 응답이 늦어지므로 값으로 반환한다)
+    // 닉네임 문서 ID는 중복 확인용 키(영문 대소문자만 무시, #875)이고, 입력한 표기는 nickname 필드와 users.nickname에 저장한다.
     override suspend fun completeFirstLogin(uid: String, nickname: String): CompleteFirstLoginResult {
-        val nicknameRef = db.collection("nicknames").document(nickname)
+        val nicknameRef = nicknameRef(nickname)
         val userRef = db.collection("users").document(uid)
 
         return db.runTransaction { txn ->
@@ -126,15 +129,27 @@ class UserRemoteDataSourceImpl @Inject constructor(
                 return@runTransaction UpdateProfileResult.Updated
             }
 
+            // 닉네임 문서는 중복 확인용 키로 찾는다 (#875). 영문 대소문자만 바꾸면("Tester"→"TESTER") 키가 같다.
             // 트랜잭션에서는 읽기를 쓰기보다 먼저 모두 끝내야 한다
-            val newNicknameRef = db.collection("nicknames").document(nickname)
-            if (txn.get(newNicknameRef).exists()) {
+            val newNicknameRef = nicknameRef(nickname)
+            val newNicknameSnapshot = txn.get(newNicknameRef)
+            val ownsNewNickname = newNicknameSnapshot.getString("uid") == uid
+            if (newNicknameSnapshot.exists() && !ownsNewNickname) {
                 return@runTransaction UpdateProfileResult.NicknameTaken
             }
+            // 이전 닉네임 문서는 내 것일 때만 지운다. 대소문자만 다른 닉네임이 #875 이전에 함께 등록돼 있었다면
+            // 키 문서를 다른 사람이 가지고 있을 수 있고, 그 문서를 지우려 하면 보안 규칙이 거부해 변경 전체가 실패한다.
+            val currentNicknameRef = currentNickname.takeIf { it.isNotEmpty() }?.let { nicknameRef(it) }
+                ?.takeIf { it.path != newNicknameRef.path }
+            val ownsCurrentNickname = currentNicknameRef?.let { txn.get(it).getString("uid") == uid } == true
 
-            txn.set(newNicknameRef, mapOf("nickname" to nickname, "uid" to uid))
-            if (currentNickname.isNotEmpty()) {
-                txn.delete(db.collection("nicknames").document(currentNickname))
+            // 키가 같은 내 문서가 이미 있으면(대소문자만 바꿈) 그대로 둔다. 있는 문서에 set()하면 update라 보안 규칙이 거부한다.
+            // 그래서 이 경우 nicknames 문서의 nickname 필드는 처음 등록한 표기로 남는다.
+            if (!newNicknameSnapshot.exists()) {
+                txn.set(newNicknameRef, mapOf("nickname" to nickname, "uid" to uid))
+            }
+            if (currentNicknameRef != null && ownsCurrentNickname) {
+                txn.delete(currentNicknameRef)
             }
             txn.update(
                 userRef,
@@ -145,10 +160,22 @@ class UserRemoteDataSourceImpl @Inject constructor(
         }.await()
     }
 
+    // 닉네임 선점 문서: 문서 ID는 중복 확인용 키 (#875)
+    private fun nicknameRef(nickname: String) =
+        db.collection("nicknames").document(NicknameRule.toDuplicateKey(nickname))
+
+    // 사용자는 서버가 로그인 토큰으로 확인한다 (uid를 보내지 않음)
+    private fun attendanceCallable() = functions.getHttpsCallable("checkAttendance")
+        .withTimeout(ATTENDANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+
+    // 출석과 같은 함수를 불러야 그 함수의 서버가 켜진다
+    // warmUp을 모르는 예전 함수는 이 요청도 출석으로 처리한다 → 함수를 앱보다 먼저 배포할 것
+    override suspend fun warmUpAttendance() {
+        attendanceCallable().call(mapOf("warmUp" to true)).await()
+    }
+
     override suspend fun checkAttendance(): AttendanceResultDto {
-        // 사용자는 서버가 로그인 토큰으로 확인한다 (uid를 보내지 않음)
-        val result = functions.getHttpsCallable("checkAttendance")
-            .withTimeout(ATTENDANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        val result = attendanceCallable()
             .call()
             .await()
         val data = result.getData() as? Map<*, *>
@@ -162,7 +189,8 @@ class UserRemoteDataSourceImpl @Inject constructor(
                     amount = (it["amount"] as? Number)?.toInt(),
                     gold = (it["gold"] as? Number)?.toInt()
                 )
-            }
+            },
+            serverTimeMs = (data?.get("serverTimeMs") as? Number)?.toLong()
         )
     }
 
@@ -171,5 +199,9 @@ class UserRemoteDataSourceImpl @Inject constructor(
             .update("activeSessionToken", token)
             .await()
     }
+
+    override fun updateLastSelectedPot(uid: String, potId: String): Task<Void> =
+        db.collection("users").document(uid)
+            .update("lastSelectedPotId", potId)
 
 }

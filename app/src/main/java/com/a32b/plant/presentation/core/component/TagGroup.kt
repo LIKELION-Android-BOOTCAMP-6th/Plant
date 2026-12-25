@@ -17,7 +17,8 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 @Composable
 fun TagGroup(tags: List<String>, init: List<String> = emptyList(),
@@ -38,7 +39,7 @@ fun TagGroup(tags: List<String>, init: List<String> = emptyList(),
                 colors = CardDefaults.cardColors(
                     containerColor = if (selectedTags.contains(tag)) MaterialTheme.colorScheme.primary
                                      else MaterialTheme.colorScheme.secondaryContainer),
-                elevation = CardDefaults.cardElevation(defaultElevation = if (LocalIsDarkTheme.current) 0.dp else 3.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = PlantElevation.card),
                 modifier = Modifier.padding(5.dp),
                 enabled = enable,
                 onClick = {
@@ -65,7 +66,8 @@ fun TagGroup(tags: List<String>, init: List<String> = emptyList(),
                     onSelectedChanged(selectedTags)
                 }
             ) {
-                Text(tag, Modifier.padding(top = 5.dp, bottom = 5.dp, start = 10.dp, end = 10.dp), style = MaterialTheme.typography.bodyMedium,)
+                Text(tag, Modifier.padding(top = 5.dp, bottom = 5.dp, start = 10.dp, end = 10.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = textColorOnPrimary(isPrimary = selectedTags.contains(tag)))
             }
         }
     }

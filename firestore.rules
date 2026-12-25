@@ -56,6 +56,18 @@ service cloud.firestore {
       return !exists(reportPath) && existsAfter(reportPath);
     }
 
+    // 숨긴 게시글·댓글은 작성자도 내용을 고칠 수 없다 (#635): 원래 내용은 함수가 moderation으로 옮기고 비워 두는데,
+    // 수정을 허용하면 비운 문서에 내용이 다시 들어가 다른 사용자에게 내려간다 (앱은 수정 진입을 막는다)
+    function isNotHidden() {
+      return oldValue('isHidden', false) != true;
+    }
+
+    // 게시글·댓글 문서 ID 길이 (#635): 너무 길면 신고 처리 함수가 신고를 조회하지 못해 숨길 수 없다
+    // (functions/moderation.js의 MAX_DOCUMENT_ID_BYTES). 앱은 20자 자동 ID를 쓴다
+    function isValidContentId(id) {
+      return id.size() <= 128;
+    }
+
     // 생성 시 신고/숨김 상태는 초기값이어야 한다
     function hasInitialModeration() {
       return newValue('reportCount', 0) == 0 && newValue('isHidden', false) == false;
@@ -70,11 +82,16 @@ service cloud.firestore {
     // - 점자 공백(U+2800), 기본적으로 화면에 표시하지 않는 문자(Default_Ignorable_Code_Point: 한글 채움 문자 등)
     // - 분리형 한글 자모(U+1100–11FF, U+A960–A97F, U+D7B0–D7FF): 규칙은 NFC 정규화를 할 수 없어 범위로 막는다
     //   (앱은 NFC로 완성형으로 합친 뒤 저장하므로 정상 입력은 영향 없음. 키보드 자모 U+3131–318E는 막지 않음)
-    // 이모지에 쓰이는 결합 문자(ZWJ, U+200D)·모양 선택 문자(U+FE00–FE0F, U+E0100–E01EF)는 막지 않는다.
-    // 이모지 사이에 있는지 같은 위치 판단은 앱(NicknameRule.hasLookAlikeChar)에 맡긴다.
-    // (ZWJ는 서식 문자(\p{Cf})라서 검사 전에 지우고, 일반 공백도 \p{Z}에 걸리지 않게 지운 뒤 검사한다)
+    // - 이모지 (#738): 앱의 NicknameRule.containsEmoji와 같은 범위
+    //   기타 기호(\p{So}: ❤ ♥ ★ © ° 등), 그림 이모지 영역(U+1F000–1FAFF: 국기·피부색 변경 문자 포함), 키캡 문자(U+20E3)
+    //   (앱이 이모지로 보는 U+FE0F는 아래 모양 선택 문자 범위로 막는다)
+    //   알려진 한계: \p{So}는 규칙 엔진의 유니코드 버전으로 판단한다. 기기보다 새 버전에 추가된 기호는 앱이 통과시키고 규칙이 거부할 수 있다
+    // - 이모지를 잇거나 꾸미는 결합 문자(ZWJ, U+200D)·모양 선택 문자(U+FE00–FE0F, U+E0100–E01EF)·태그 문자도 위치와 상관없이 막는다
+    //   (ZWJ·모양 선택 문자는 이모지를 허용하던 때는 막지 않았다. 태그 문자는 전부터 막았다. ZWJ는 \p{Cf}, 나머지는 Default_Ignorable 범위로 걸린다)
+    // 글자·숫자가 하나도 없는 닉네임(`!!`)과 금칙어는 앱에서만 막는다 (앱은 NFKC로 바꾼 값으로 판단해 정규식으로 똑같이 맞출 수 없음)
+    // (일반 공백은 \p{Z}에 걸리지 않게 지운 뒤 검사한다)
     function isValidNickname(nickname) {
-      let rest = nickname.replace('[ \\x{200D}]', '');
+      let rest = nickname.replace(' ', '');
       return nickname is string &&
         nickname.size() > 0 &&
         nickname.trim() == nickname &&
@@ -82,31 +99,45 @@ service cloud.firestore {
         !rest.matches('(?s).*[' +
           '\\p{Z}\\p{Cc}\\p{Cf}\\p{Co}\\x{2800}' +
           '\\x{00AD}\\x{034F}\\x{061C}\\x{115F}-\\x{1160}\\x{17B4}-\\x{17B5}' +
-          '\\x{180B}-\\x{180F}\\x{200B}-\\x{200C}\\x{200E}-\\x{200F}\\x{202A}-\\x{202E}\\x{2060}-\\x{206F}\\x{3164}' +
-          '\\x{FEFF}\\x{FFA0}\\x{FFF0}-\\x{FFF8}\\x{1BCA0}-\\x{1BCA3}' +
-          '\\x{1D173}-\\x{1D17A}\\x{E0000}-\\x{E00FF}\\x{E01F0}-\\x{E0FFF}' +
+          '\\x{180B}-\\x{180F}\\x{200B}-\\x{200F}\\x{202A}-\\x{202E}\\x{2060}-\\x{206F}\\x{3164}' +
+          '\\x{FE00}-\\x{FE0F}\\x{FEFF}\\x{FFA0}\\x{FFF0}-\\x{FFF8}\\x{1BCA0}-\\x{1BCA3}' +
+          '\\x{1D173}-\\x{1D17A}\\x{E0000}-\\x{E0FFF}' +
           '\\x{1100}-\\x{11FF}\\x{A960}-\\x{A97F}\\x{D7B0}-\\x{D7FF}' +
+          '\\p{So}\\x{1F000}-\\x{1FAFF}\\x{20E3}' +
           '].*');
     }
 
-    // 닉네임 필드를 바꾸는 쓰기는 그 닉네임의 nicknames 문서를 본인이 가지고 있어야 한다 (#535)
+    // 닉네임 중복 확인용 키 (#875): 영문 대문자(A–Z)만 소문자로 바꾼다. nicknames 문서 ID로 쓴다
+    // 앱의 NicknameRule.toDuplicateKey, 이전 스크립트(functions/scripts/migrateNicknameKeys.js)와 같은 방식이어야 한다
+    // lower()를 쓰지 않는 이유: 에뮬레이터의 lower()는 A–Z만 바꿨지만(É는 그대로) 운영 엔진이 같은지 확인할 수 없어,
+    // 영문 이외 글자를 어떻게 바꾸는지에 따라 앱과 키가 달라질 수 있다. 한 글자씩 바꾸면 엔진과 상관없이 같다
+    function asciiLower(s) {
+      return s.replace('A', 'a').replace('B', 'b').replace('C', 'c').replace('D', 'd').replace('E', 'e')
+        .replace('F', 'f').replace('G', 'g').replace('H', 'h').replace('I', 'i').replace('J', 'j')
+        .replace('K', 'k').replace('L', 'l').replace('M', 'm').replace('N', 'n').replace('O', 'o')
+        .replace('P', 'p').replace('Q', 'q').replace('R', 'r').replace('S', 's').replace('T', 't')
+        .replace('U', 'u').replace('V', 'v').replace('W', 'w').replace('X', 'x').replace('Y', 'y')
+        .replace('Z', 'z');
+    }
+
+    // 닉네임 필드를 바꾸는 쓰기는 그 닉네임의 nicknames 문서(문서 ID는 asciiLower 키, #875)를 본인이 가지고 있어야 한다 (#535)
     // getAfter: 첫 로그인(completeFirstLogin)은 nicknames 생성과 users 수정을 한 트랜잭션에서 하므로
     //           쓰기 전 상태(get)로는 아직 문서가 없어 거부된다
     // 문서가 없거나 경로로 쓸 수 없는 값('/' 포함, 빈 문자열 등)이면 오류 → 거부
     function ownsNicknameAfterWrite(nickname) {
       return nickname is string &&
         nickname.size() > 0 &&
-        getAfter(/databases/$(database)/documents/nicknames/$(nickname)).data.get('uid', '') == request.auth.uid;
+        getAfter(/databases/$(database)/documents/nicknames/$(asciiLower(nickname))).data.get('uid', '') == request.auth.uid;
     }
 
     // 닉네임 문서를 지운 뒤에도 내 users.nickname이 그 닉네임이면 다른 사람이 같은 닉네임을 등록할 수 있다 (#549)
-    // 그래서 쓰기 후 내 users 문서가 없거나, users.nickname이 그 닉네임이 아닐 때만 지울 수 있다
+    // 그래서 쓰기 후 내 users 문서가 없거나, users.nickname의 키(asciiLower, #875)가 그 문서 ID가 아닐 때만 지울 수 있다
     // getAfter: 닉네임 변경(updateProfile)은 이전 닉네임 삭제와 users.nickname 변경을 한 트랜잭션에서 하므로
     //           쓰기 전 상태(get)로는 아직 이전 닉네임이라 거부된다
     // existsAfter와 getAfter는 같은 문서라 읽기 비용은 1회
-    function nicknameReleasedAfterWrite(nickname) {
+    function nicknameReleasedAfterWrite(nicknameKey) {
       let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
-      return !existsAfter(userPath) || getAfter(userPath).data.get('nickname', '') != nickname;
+      return !existsAfter(userPath) || asciiLower(getAfter(userPath).data.get('nickname', '')) != nicknameKey;
     }
 
     // ---------------------------------------------------------------------
@@ -247,10 +278,10 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------------
-    // 화분 완료, 학습 기록 삭제, 화분 삭제 검증 (#455)
+    // 화분 완료, 학습 기록 삭제, 화분 삭제 검증 (#455), 완료 되돌리기 검증 (#887)
     // ---------------------------------------------------------------------
-    // 세 작업 모두 앱이 batch 하나로 쓰고, 오프라인이면 기기 캐시에 먼저 반영된 뒤 연결되면 전송된다.
-    // 바뀌는 값(완료 수 +1, 학습 시간 차감량)은 앱이 정한 값이 아니라 쓰기 전 저장된 값(get)과 같을 때만 허용한다.
+    // 네 작업 모두 앱이 batch 하나로 쓰고, 오프라인이면 기기 캐시에 먼저 반영된 뒤 연결되면 전송된다.
+    // 바뀌는 값(완료 수 +1·-1, 학습 시간 차감량)은 앱이 정한 값이 아니라 쓰기 전 저장된 값(get)과 같을 때만 허용한다.
     // 규칙은 같은 batch의 다른 쓰기를 직접 볼 수 없으므로, 어떤 화분·기록을 처리했는지 표시 필드에 함께 적는다
     // (#453의 lastStudySessionId와 같은 방식)
     //   - 화분 완료:   pots.isCompleted = true, pots.completedAt = 서버 시각
@@ -262,8 +293,13 @@ service cloud.firestore {
     //                  users.totalStudyTime -= 화분의 potTotalStudyingTime, users.lastDeletedPotId = potId, users.lastDeletedLogId = ''
     //                  (완료된 화분이면 users.completedPotsCount -= 1 도 함께)
     //                  하위 logs는 onPotDeleted 트리거(functions/index.js)가 지운다
-    // 같은 작업이 두 번 도착하면(연타, 재전송) 두 번째는 이미 완료·삭제된 상태라 거부된다 → 카운트·시간은 1번만 바뀐다
-    // 차감 결과가 0 이상인지는 확인하지 않는다: 예전 데이터가 어긋나 음수가 되더라도 삭제는 되게 한다
+    //   - 완료 되돌리기(#887): pots.isCompleted = false, pots.completedAt = null
+    //                  users.completedPotsCount -= 1, users.lastCompletedPotId = '', users.lastRestoredPotId = potId
+    //                  (lastCompletedPotId는 userPotRestored가 ''를 요구한다. 마지막으로 완료한 화분이 이 화분이면
+    //                   그대로 둘 때 다시 완료가 potCompleted에서 거부된다)
+    // 같은 작업이 두 번 도착하면(연타, 재전송) 두 번째는 이미 완료·삭제·되돌린 상태라 거부된다 → 카운트·시간은 1번만 바뀐다
+    // 기록·화분 삭제는 차감 결과가 0 이상인지 확인하지 않는다: 예전 데이터가 어긋나 음수가 되더라도 삭제는 되게 한다
+    // 완료 되돌리기는 완료 수가 0 이하면 거부한다 (userPotRestored)
     // 이미 받은 보상은 회수하지 않는다 (item.* 는 건드리지 않음)
 
     function userPath(userId) {
@@ -304,6 +340,29 @@ service cloud.firestore {
         getAfter(userPath(userId)).data.get('lastCompletedPotId', '') == potId;
     }
 
+    // users의 되돌리기 표시가 이 쓰기에서 (lastRestoredPotId = potId, lastCompletedPotId = '')로 바뀌는지 (#887)
+    // 쓰기 전에도 같은 값이면 users를 쓰지 않은 것 (userDeletionMarkedInThisWrite와 같은 방식)
+    // 쓰기 전이 이미 (potId, '')인 경우는 이 화분을 되돌린 뒤 아무 화분도 완료하지 않은 상태라
+    // (완료는 lastCompletedPotId를 항상 채운다) 이 화분이 완료 상태일 수 없다 → 정상 되돌리기를 막지 않는다
+    // 앱 쓰기(규칙을 거치는 쓰기) 기준이다. 콘솔로 완료된 화분을 되살릴 때는 docs/FIRESTORE_BACKUP.md를 따른다
+    function userRestoreMarkedInThisWrite(userId, potId) {
+      let before = get(userPath(userId)).data;
+      let after = getAfter(userPath(userId)).data;
+      return !(before.get('lastRestoredPotId', '') == potId && before.get('lastCompletedPotId', '') == '') &&
+        after.get('lastRestoredPotId', '') == potId &&
+        after.get('lastCompletedPotId', '') == '';
+    }
+
+    // pots/{potId} 수정 중 완료 되돌리기 (#887): 완료 → 미완료로만 바뀌고 완료 시각을 비우며,
+    // 같은 쓰기에서 users의 완료 수가 이 화분으로 줄어들어야 한다 (완료 수 -1 검증은 users 규칙(userPotRestored)이 한다)
+    function potRestored(userId, potId) {
+      return changedKeys().hasOnly(['isCompleted', 'completedAt']) &&
+        oldValue('isCompleted', false) == true &&
+        request.resource.data.isCompleted == false &&
+        newValue('completedAt', null) == null &&
+        userRestoreMarkedInThisWrite(userId, potId);
+    }
+
     // 화분 이름 검사 (#561) — 앱의 PotNameRule(MAX_LENGTH = 15, normalize = trim)과 화면의 줄바꿈 차단('\n')과 같은 기준
     // 앱이 저장하는 이름을 규칙이 거부하면 안 되므로 앱보다 엄격하게 만들지 않는다
     // - 1~15자: 규칙의 size()는 앱의 String.length처럼 UTF-16 단위로 센다 (이모지 🌱 = 2)
@@ -322,12 +381,51 @@ service cloud.firestore {
         !name.matches('(?s).*\\n.*');
     }
 
-    // pots/{potId} 수정 중 위 검증이 없는 쓰기: 앱은 이름 변경(updatePotName)만 한다 (#532)
+    // pots/{potId} 수정 중 위 검증이 없는 쓰기: 이름 변경(updatePotName) (#532)
+    // (자주 쓰는 목표 변경은 아래 potGoalPresetsChanged가 따로 검사한다, #895)
     // 학습 시간·학습 저장·완료·삭제 표시 필드와 레벨, 태그 등 그 외 필드는 바꿀 수 없다
     // 이름은 바꿀 때만 검사한다 — 바뀌는 것이 없는 쓰기(레벨업 재전송 등)는 이름 때문에 거부되지 않는다
     function potRenamedOnly() {
       return changedKeys().hasOnly(['name']) &&
         (!changedKeys().hasAny(['name']) || isValidPotName(request.resource.data.name));
+    }
+
+    // 화분별 자주 쓰는 목표(goalPresets) 최대 개수 (#895) — 앱의 GoalPresetRule.MAX_COUNT와 같은 값으로 맞춘다
+    // 목표 한 개 최대 길이는 학습 목표와 같은 maxStudyGoalLength() (앱의 GoalPresetRule.MAX_LENGTH)
+    function maxGoalPresetCount() {
+      return 20;
+    }
+
+    // 규칙은 반복문이 없어 최대 개수(20개)만큼 칸을 하나씩 확인한다 (goalFits와 같은 방식)
+    function goalPresetFits(presets, i) {
+      return presets.size() <= i ||
+        (presets[i] is string && presets[i].size() >= 1 && presets[i].size() <= maxStudyGoalLength());
+    }
+
+    // 자주 쓰는 목표 목록 (#895): 문자열 목록, 20개 이하, 각 1~100자, 같은 목표 중복 없음
+    // 앱은 저장 전에 빈 칸·공백만 있는 칸·중복을 걸러 내므로 앱이 보내는 목록을 거부하지 않는다
+    function isValidGoalPresets(presets) {
+      return presets is list &&
+        presets.size() <= maxGoalPresetCount() &&
+        presets.toSet().size() == presets.size() &&
+        goalPresetFits(presets, 0) && goalPresetFits(presets, 1) &&
+        goalPresetFits(presets, 2) && goalPresetFits(presets, 3) &&
+        goalPresetFits(presets, 4) && goalPresetFits(presets, 5) &&
+        goalPresetFits(presets, 6) && goalPresetFits(presets, 7) &&
+        goalPresetFits(presets, 8) && goalPresetFits(presets, 9) &&
+        goalPresetFits(presets, 10) && goalPresetFits(presets, 11) &&
+        goalPresetFits(presets, 12) && goalPresetFits(presets, 13) &&
+        goalPresetFits(presets, 14) && goalPresetFits(presets, 15) &&
+        goalPresetFits(presets, 16) && goalPresetFits(presets, 17) &&
+        goalPresetFits(presets, 18) && goalPresetFits(presets, 19);
+    }
+
+    // pots/{potId} 수정 중 자주 쓰는 목표 변경 (#895): 목표 목록만 바뀌고, 완료된 화분이 아니어야 한다
+    // 필드를 지우는 쓰기(deleteField)는 newValue가 null이라 거부된다 — 앱은 빈 목록으로 비운다
+    function potGoalPresetsChanged() {
+      return changedKeys().hasOnly(['goalPresets']) &&
+        oldValue('isCompleted', false) == false &&
+        isValidGoalPresets(newValue('goalPresets', null));
     }
 
     // users/{uid} 수정 중 기록 삭제: 같은 쓰기에서 지워지는 기록의 저장된 학습 시간만큼만 줄어든다
@@ -368,14 +466,30 @@ service cloud.firestore {
         newValue('completedPotsCount', 0) == oldValue('completedPotsCount', 0) + 1;
     }
 
+    // users/{uid} 수정 중 완료 되돌리기 (#887): 같은 쓰기에서 완료 → 미완료로 바뀌는 화분이 있을 때만 완료 수 -1 (정확히 1)
+    // 완료 수가 0 이하면 거부한다 (음수 방지). 화분 삭제(userPotDeleted)와 달리 되돌리기는 막혀도 화분이 남으므로 막는다
+    function userPotRestored(userId) {
+      let potId = newValue('lastRestoredPotId', '');
+      let path = potPath(userId, potId);
+      return changedKeys().hasOnly(['completedPotsCount', 'lastCompletedPotId', 'lastRestoredPotId']) &&
+        isNonEmptyString(potId) &&
+        newValue('lastCompletedPotId', '') == '' &&
+        get(path).data.get('isCompleted', false) == true &&
+        getAfter(path).data.get('isCompleted', false) == false &&
+        oldValue('completedPotsCount', 0) > 0 &&
+        newValue('completedPotsCount', 0) == oldValue('completedPotsCount', 0) - 1;
+    }
+
     // users/{uid} 수정 중 위 검증이 없는 쓰기: 앱이 직접 바꾸는 프로필 필드만 허용한다 (#532)
     //   nickname·isFirstLogin·consentedAt: completeFirstLogin (isFirstLogin·consentedAt 값은 firstLoginConsentValid가 검사, #661),
     //   nickname·profileImg: updateProfile,
     //   lastSelectedPotId: updateLastSelectedPot, activeSessionToken: updateSessionToken
     // 그 외 필드는 모두 거부한다 (목록에 없는 새 필드도 거부)
-    //   - gold, item.*, dailyCheckThisMonth, unlockedProfileLevel: 서버(Cloud Functions, Admin SDK라 규칙 무관)만 쓴다
-    //     학습 보상(grantStudyReward), 출석(checkAttendance), 보너스 박스(openBonusBoxes), 해금 레벨(unlockProfileLevelOnPotLevelUp)
-    //   - 학습 시간·완료 수·학습 저장/완료/삭제/레벨업 표시 필드: 아래 batch 검증으로만 바꿀 수 있다
+    //   - gold, item.*, dailyCheckThisMonth, unlockedProfileLevel(s), ownedPotTypes: 서버(Cloud Functions, Admin SDK라 규칙 무관)만 쓴다
+    //     학습 보상(grantStudyReward), 출석(checkAttendance), 보너스 박스(openBonusBoxes), 해금 레벨(unlockProfileLevelOnPotLevelUp),
+    //     산 화분 종류(상점 구매 함수, #890)
+    //   - dailyGoldClaimedDate: 상점 매일 골드(claimDailyGold, #890)만 쓴다. 앱이 바꾸면 하루에 여러 번 받을 수 있으므로 막는다
+    //   - 학습 시간·완료 수·학습 저장/완료/완료 되돌리기/삭제/레벨업 표시 필드: 아래 batch 검증으로만 바꿀 수 있다
     function userProfileFieldsOnly() {
       return changedKeys().hasOnly(['nickname', 'profileImg', 'lastSelectedPotId', 'isFirstLogin', 'consentedAt', 'activeSessionToken']);
     }
@@ -395,16 +509,58 @@ service cloud.firestore {
           newValue('consentedAt', null) == request.time);
     }
 
-    // 프로필 이미지 값 검사 (#602) — 해금한 레벨(unlockedProfileLevel) 이하의 이미지만 쓸 수 있다
-    // 앱은 프로필 편집 후보를 0..unlockedProfileLevel로만 보여주고(GetProfileImageLevelListUseCase),
-    // 고른 레벨을 숫자 문자열 "0"~"6"으로 저장한다 (MypageScreen의 level.toString())
-    // - 형식: 한 자리 "0"~"6"만 (정규식을 먼저 확인해 int() 변환 오류가 나지 않게 한다)
+    // 화분 종류 id 형식 (#889): 소문자 이름 + 번호, 16자 이하 (예: "cactus1", "xmas1")
+    // 기본 종류 "default"는 이 형식이 아니며, 화분의 potType에만 쓰인다 (docs/POT_TYPES.md)
+    function isPotTypeId(value) {
+      return value is string && value.size() <= 16 && value.matches('[a-z]+[0-9]+');
+    }
+
+    // 유저가 그 종류를 샀는지 (#889) — ownedPotTypes는 상점 구매 함수(#890)만 쓴다
+    // 가입 시 null로 만들어지는 문서도 있어서 목록인지 먼저 확인한다
+    function ownsPotType(user, potType) {
+      let owned = user.get('ownedPotTypes', null);
+      return owned is list && owned.hasAny([potType]);
+    }
+
+    // 새 화분의 종류 (#889): 없음(null, 배포된 앱이 만든 화분)·"default"는 기본 종류, 그 외에는 산 종류만
+    // 기본 종류면 유저 문서를 읽지 않는다 (|| 단락 평가)
+    // 화분을 만든 뒤에는 수정 경로마다 바꿀 수 있는 필드가 정해져 있어 potType을 바꿀 수 없다
+    function isValidNewPotType(userId, potType) {
+      return potType == null || potType == 'default' ||
+        (isPotTypeId(potType) && ownsPotType(get(userPath(userId)).data, potType));
+    }
+
+    // 가입 시 서버 전용 필드의 초기값 (#889): 앱 DTO는 null로 보낸다
+    function isNullOrEmptyList(value) {
+      return value == null || (value is list && value.size() == 0);
+    }
+
+    function isNullOrEmptyMap(value) {
+      return value == null || (value is map && value.size() == 0);
+    }
+
+    // 기본 외 종류의 프로필 해금 레벨 (#889) — 키가 없거나 맵이 아니면(가입 시 null) 0
+    function unlockedLevelOf(user, potType) {
+      let levels = user.get('unlockedProfileLevels', null);
+      return levels is map ? levels.get(potType, 0) : 0;
+    }
+
+    // 프로필 이미지 값 검사 (#602, #889) — 해금한 레벨 이하의 이미지만 쓸 수 있다
+    // 앱은 프로필 편집 후보를 해금한 그림만 보여주고(GetProfileImageLevelListUseCase), 고른 그림을 아래 형식으로 저장한다
+    // - 기본 화분: 한 자리 "0"~"6", unlockedProfileLevel(없으면 0) 이하
+    // - 다른 종류: "<종류 id>:<0~6>" (예: "cactus1:3"), 산 종류(ownedPotTypes)이고 unlockedProfileLevels[id](없으면 0) 이하
+    // - 정규식을 먼저 확인해 split·int() 오류가 나지 않게 한다
     //   회원가입 값 ""과 예전 형식 "lv.N"은 새로 저장할 수 없다
-    // - unlockedProfileLevel은 서버(unlockProfileLevelOnPotLevelUp)만 올리고 내려가지 않는다
-    function isValidProfileImg(value, unlockedLevel) {
-      return value is string &&
-        value.matches('[0-6]') &&
-        int(value) <= unlockedLevel;
+    // - 해금 레벨은 서버(unlockProfileLevelOnPotLevelUp)만 올리고 내려가지 않는다
+    // - user는 수정 전 유저 문서라 추가 읽기가 없다
+    function isValidProfileImg(value, user) {
+      return value is string && (
+        (value.matches('[0-6]') && int(value) <= user.get('unlockedProfileLevel', 0)) ||
+        (value.matches('[a-z]+[0-9]+:[0-6]') &&
+          isPotTypeId(value.split(':')[0]) &&
+          ownsPotType(user, value.split(':')[0]) &&
+          int(value.split(':')[1]) <= unlockedLevelOf(user, value.split(':')[0]))
+      );
     }
 
     // users/{uid} 수정: profileImg를 바꿀 때만 검사한다 (#602)
@@ -413,7 +569,7 @@ service cloud.firestore {
     // 해금 레벨 필드가 없는 예전 문서는 0으로 본다 (앱의 UserMapper도 null을 0으로 읽음)
     function profileImgUnlockedIfChanged() {
       return !changedKeys().hasAny(['profileImg']) ||
-        isValidProfileImg(newValue('profileImg', null), oldValue('unlockedProfileLevel', 0));
+        isValidProfileImg(newValue('profileImg', null), resource.data);
     }
 
     // users/{uid} 생성 (createUser): 앱의 User.create() 값만 허용한다 (#532)
@@ -427,13 +583,19 @@ service cloud.firestore {
       let monthCheck = newValue('dailyCheckThisMonth', {});
       return data.keys().hasOnly([
           'nickname', 'profileImg', 'lastSelectedPotId', 'isFirstLogin', 'activeSessionToken',
-          'totalStudyTime', 'gold', 'item', 'dailyCheckThisMonth', 'unlockedProfileLevel'
+          'totalStudyTime', 'gold', 'item', 'dailyCheckThisMonth', 'unlockedProfileLevel',
+          'ownedPotTypes', 'unlockedProfileLevels', 'dailyGoldClaimedDate'
         ]) &&
         // 첫 로그인(닉네임 설정·필수 동의) 전 상태로만 시작한다 (#661). 값이 없으면 앱이 첫 로그인 완료로 읽으므로 생략도 거부한다
         newValue('isFirstLogin', null) == true &&
         newValue('totalStudyTime', 0) == 0 &&
         newValue('gold', 0) == 0 &&
         newValue('unlockedProfileLevel', 0) == 0 &&
+        // 산 화분 종류·종류별 해금 레벨은 서버만 쓴다 (#889). 앱 DTO가 null로 보내므로 없음·null·빈 값만 받는다
+        isNullOrEmptyList(newValue('ownedPotTypes', null)) &&
+        isNullOrEmptyMap(newValue('unlockedProfileLevels', null)) &&
+        // 매일 골드 받은 날은 서버(claimDailyGold)만 쓴다 (#890). 앱 DTO가 null로 보내므로 없음·null만 받는다
+        newValue('dailyGoldClaimedDate', null) == null &&
         // 프로필 이미지는 선택 전 상태("")로만 시작한다 (#602). 이미지는 프로필 편집에서 해금 레벨 이하로 고른다
         newValue('profileImg', '') == '' &&
         item is map &&
@@ -492,27 +654,62 @@ service cloud.firestore {
     // 학습 시간 조건은 레벨업 시점에만 확인한다: 나중에 기록을 지워 시간이 조건 아래로 내려가도 오른 레벨은 유지한다
     // 완료된 화분은 레벨업할 수 없다 (홈은 진행 중인 화분만 보여주고, 학습 저장(potStudySaved)도 완료 화분을 거부함)
 
-    // 최고 레벨 — 앱의 PotLevelConditions.table에 조건이 있는 마지막 레벨(5) + 1
+    // 최고 레벨 — 앱의 PotLevelConditions에 조건이 있는 마지막 레벨(5) + 1
     function maxPotLevel() {
       return 6;
     }
 
     // 레벨업 조건 표: 아래 두 함수의 [현재 레벨] 값이 다음 레벨로 올리는 조건이다
-    // 앱 domain/model/LevelUpCondition.kt의 PotLevelConditions.table(minHoursForLevelUp, requiredItems)과 같아야 한다.
-    // 값을 바꾸면 두 곳을 함께 수정한다 — rules-test/test/potLevelUp.test.js가 앱 파일을 읽어 레벨마다 경계값을 확인한다
+    // 앱 domain/model/LevelUpCondition.kt의 PotLevelConditions와 같아야 한다.
+    // 값을 바꾸면 두 곳을 함께 수정한다 — rules-test/test/potLevelUp.test.js가 앱 파일을 읽어 종류·레벨마다 경계값을 확인한다
+    // 학습 시간은 모든 화분 종류가 같다
     function levelUpMinStudyMs(level) {
       return [1, 5, 15, 30, 70, 150][level] * 60 * 60 * 1000;
     }
 
-    function levelUpRequiredItems(level) {
-      return [
-        {'heart': 1},
-        {'sun': 3, 'water': 1, 'heart': 5},
-        {'water': 5, 'sun': 15, 'heart': 22},
-        {'fertilizer': 3, 'sun': 13, 'water': 4},
-        {'nutrient': 1, 'fertilizer': 10, 'sun': 17, 'heart': 30},
-        {'nutrient': 5, 'fertilizer': 10, 'water': 35, 'sun': 30, 'heart': 50}
-      ][level];
+    // 재료 개수는 화분 종류(potType)마다 다르다 (#1023)
+    // 종류 없음(null, 예전 화분)·"default"·여기 없는 종류는 마지막의 기본 표를 쓴다 (앱의 PotType.fromId와 같은 기준)
+    function levelUpRequiredItems(potType, level) {
+      return potType == 'cactus1' ? [
+          {'heart': 1},
+          {'heart': 6, 'sun': 5},
+          {'heart': 23, 'sun': 22, 'water': 2},
+          {'sun': 18, 'water': 2, 'fertilizer': 3},
+          {'heart': 30, 'sun': 26, 'fertilizer': 8, 'nutrient': 1},
+          {'heart': 50, 'sun': 50, 'water': 27, 'fertilizer': 10, 'nutrient': 5}
+        ][level] :
+        potType == 'sunflower1' ? [
+          {'heart': 1},
+          {'heart': 3, 'sun': 4, 'water': 1},
+          {'heart': 14, 'sun': 19, 'water': 5},
+          {'sun': 15, 'water': 5, 'fertilizer': 2},
+          {'heart': 16, 'sun': 24, 'fertilizer': 10, 'nutrient': 1},
+          {'heart': 38, 'sun': 45, 'water': 35, 'fertilizer': 8, 'nutrient': 5}
+        ][level] :
+        potType == 'bamboo1' ? [
+          {'heart': 1},
+          {'heart': 4, 'sun': 1, 'water': 2},
+          {'heart': 22, 'sun': 10, 'water': 7},
+          {'sun': 8, 'water': 6, 'fertilizer': 3},
+          {'heart': 29, 'sun': 12, 'water': 4, 'fertilizer': 9, 'nutrient': 1},
+          {'heart': 40, 'sun': 20, 'water': 41, 'fertilizer': 10, 'nutrient': 5}
+        ][level] :
+        potType == 'xmas1' ? [
+          {'heart': 1},
+          {'heart': 7, 'sun': 2, 'water': 1},
+          {'heart': 30, 'sun': 11, 'water': 5},
+          {'heart': 9, 'sun': 13, 'water': 4, 'fertilizer': 2},
+          {'heart': 48, 'sun': 17, 'fertilizer': 8, 'nutrient': 1},
+          {'heart': 70, 'sun': 29, 'water': 35, 'fertilizer': 8, 'nutrient': 5}
+        ][level] :
+        [
+          {'heart': 1},
+          {'heart': 5, 'sun': 3, 'water': 1},
+          {'heart': 22, 'sun': 15, 'water': 5},
+          {'sun': 13, 'water': 4, 'fertilizer': 3},
+          {'heart': 30, 'sun': 17, 'fertilizer': 10, 'nutrient': 1},
+          {'heart': 50, 'sun': 30, 'water': 35, 'fertilizer': 10, 'nutrient': 5}
+        ][level];
     }
 
     // 아이템 하나가 필요 개수만큼 정확히 줄었는지 (필요 없는 아이템은 그대로여야 함). 줄인 아이템은 0 이상으로 남아야 한다
@@ -547,7 +744,7 @@ service cloud.firestore {
         request.resource.data.potLevel == level + 1 &&
         oldValue('isCompleted', false) == false &&
         oldValue('potTotalStudyingTime', 0) >= levelUpMinStudyMs(level) &&
-        itemsDeductedForLevelUp(userId, levelUpRequiredItems(level));
+        itemsDeductedForLevelUp(userId, levelUpRequiredItems(oldValue('potType', null), level));
     }
 
     // users/{uid} 수정 중 레벨업: 같은 쓰기에서 표시한 화분의 레벨이 1 올라가야 한다 (차감량 검증은 potLeveledUp)
@@ -569,6 +766,7 @@ service cloud.firestore {
     // - 필드는 blockedUid(문서 ID와 같은 값)·nickname·profileImg(차단 목록 표시용, 차단 시점 값)·createdAt(서버 시각)만
     //   blockedUid: 탈퇴할 때 deleteUserData가 collectionGroup('blocks')를 이 값으로 찾아 남의 차단 목록에서 지운다 (#779)
     // - 표시용 값이라 실제 닉네임과 같은지는 검사하지 않는다. 길이는 예전 형식 값(profileImg "lv.N" 등)도 받도록 넉넉하게만 제한한다
+    //   profileImg는 화분 종류 형식 "<id>:<레벨>"(id 16자 이하 → 최대 18자, #889)을 받도록 20자까지
     // - 차단 대상의 users 문서가 있어야 한다 (#779): deleteUserData는 users/{uid}를 지운 뒤 차단 문서를 찾으므로,
     //   그 전에 반영된 차단 문서는 그 조회에 잡히고, users 문서가 지워진 뒤 도착한 쓰기(오프라인 차단 동기화 등)는 여기서 거부된다
     //   (규칙 평가와 쓰기 반영 사이에 그 조회가 끼는 경우는 미확인, #794)
@@ -579,7 +777,7 @@ service cloud.firestore {
         data.keys().hasAll(['blockedUid', 'nickname', 'profileImg', 'createdAt']) &&
         data.blockedUid == blockedUid &&
         data.nickname is string && data.nickname.size() <= 50 &&
-        data.profileImg is string && data.profileImg.size() <= 10 &&
+        data.profileImg is string && data.profileImg.size() <= 20 &&
         data.createdAt == request.time &&
         exists(userPath(blockedUid));
     }
@@ -589,14 +787,14 @@ service cloud.firestore {
       // 삭제 규칙 없음 = 거부: 회원탈퇴는 deleteAccount 함수(Admin SDK, 규칙 무관)가 처리한다 (#457)
 
       // 생성: 앱은 빈 닉네임, isFirstLogin = true로 만든다 (createUser). 다른 사람 닉네임으로 만드는 것을 막는다
-      // 재화·아이템·학습 시간 등은 초기값만 (isInitialUser). 학습 저장(#453)·완료/삭제 표시(#455)·레벨업 표시(#456) 필드는 해당 batch로만 생긴다
+      // 재화·아이템·학습 시간 등은 초기값만 (isInitialUser). 학습 저장(#453)·완료/삭제 표시(#455)·레벨업 표시(#456)·완료 되돌리기 표시(#887) 필드는 해당 batch로만 생긴다
       allow create: if isUid(userId) &&
         (newValue('nickname', '') == '' || ownsNicknameAfterWrite(request.resource.data.nickname)) &&
         isInitialUser();
 
       // 수정: nickname을 바꾸지 않는 쓰기(이미지, 세션 토큰, 화분 선택 등)는 닉네임 검사를 하지 않는다
       // 일반 쓰기는 프로필 필드만 (userProfileFieldsOnly). gold·item·출석·해금 레벨은 서버만 쓴다 (#532)
-      // 학습 시간·완료 수는 학습 기록 저장(#453), 화분 완료·기록 삭제·화분 삭제(#455) batch에서만 바꿀 수 있다
+      // 학습 시간·완료 수는 학습 기록 저장(#453), 화분 완료·기록 삭제·화분 삭제(#455), 완료 되돌리기(#887) batch에서만 바꿀 수 있다
       // 성장 아이템(heart·sun·water·fertilizer·nutrient)을 줄이는 것은 화분 레벨업(#456) batch에서만 할 수 있다
       // profileImg는 바꿀 때만 해금 레벨 이하인지 검사한다 (#602, profileImgUnlockedIfChanged)
       // 첫 로그인 완료(isFirstLogin true → false)는 필수 동의 시각(consentedAt)과 함께만 할 수 있다 (#661, firstLoginConsentValid)
@@ -607,6 +805,7 @@ service cloud.firestore {
         (userProfileFieldsOnly() ||
           userStudySaved(userId) ||
           userPotCompleted(userId) ||
+          userPotRestored(userId) ||
           userStudyLogDeleted(userId) ||
           userPotDeleted(userId) ||
           userLeveledUpPot(userId));
@@ -619,19 +818,29 @@ service cloud.firestore {
 
         // 새 화분은 학습 시간 0, 레벨 0, 미완료로 시작한다 (앱의 PotDto는 lastStudiedAt·completedAt을 null로 함께 보낸다)
         // 이름은 isValidPotName 기준 (#561)
+        // 필드는 앱 PotDto가 보내는 것과 종류(potType)만 (#889). 배포된 앱(1.0.2 이하)도 같은 9개 필드를 보낸다
+        // (id는 @DocumentId라 저장되지 않는다). 학습 저장·기록 삭제 표시 필드(lastStudySessionId 등)는 batch로만 생긴다
+        // 자주 쓰는 목표(goalPresets, #895)는 이후 앱의 PotDto가 빈 목록으로 함께 보낸다. 없으면(배포된 앱) 검사하지 않는다
         allow create: if isUid(userId) &&
+          request.resource.data.keys().hasOnly([
+            'tag_id', 'tag_name', 'name', 'potTotalStudyingTime', 'createdAt', 'completedAt',
+            'isCompleted', 'lastStudiedAt', 'potLevel', 'potType', 'goalPresets'
+          ]) &&
+          (!('goalPresets' in request.resource.data) || isValidGoalPresets(request.resource.data.goalPresets)) &&
           isValidPotName(newValue('name', null)) &&
           newValue('potTotalStudyingTime', 0) == 0 &&
           newValue('potLevel', 0) == 0 &&
           newValue('lastStudiedAt', null) == null &&
           newValue('isCompleted', false) == false &&
           newValue('completedAt', null) == null &&
-          !request.resource.data.keys().hasAny(['lastStudySessionId', 'lastDeletedLogId']);
+          isValidNewPotType(userId, newValue('potType', null));
 
         allow update: if isUid(userId) &&
           (potRenamedOnly() ||
+            potGoalPresetsChanged() ||
             potStudySaved(userId, potsId) ||
             potCompleted(userId, potsId) ||
+            potRestored(userId, potsId) ||
             potStudyLogDeleted(userId, potsId) ||
             potLeveledUp(userId, potsId));
 
@@ -660,6 +869,51 @@ service cloud.firestore {
       allow read: if signedIn() && resource.data.get('uid', '') == request.auth.uid;
     }
 
+    // ---------------------------------------------------------------------
+    // 게시글·댓글·공부 중 표시의 표시용 필드 검증 (#624)
+    // ---------------------------------------------------------------------
+    // 작성자 표시용 닉네임·프로필 이미지는 쓰는 시점의 내 users 문서 값과 같아야 한다 (남의 닉네임으로 쓰기 방지)
+    // - 앱은 users 문서를 실시간 구독하는 currentUser 값을 보낸다 (CreatePostUseCase, AddCommentUseCase, StudySessionController)
+    //   단, 알림의 재생 버튼으로 복원해 currentUser가 아직 없으면 users 문서를 한 번 조회한 값을 보낸다 (#883)
+    // - 생성(공부 중 표시는 갱신 포함) 시점만 검사한다. 나중에 프로필을 바꾸면 syncProfileOnUserUpdate 트리거(#670)가 새 값으로 맞춘다
+    // - users 문서에 필드가 없으면 앱(UserDto 기본값)처럼 ''로 본다
+    // - users 문서를 1번 읽는다 (쓰기마다 읽기 1회 추가)
+    function matchesMyProfile(nickname, profileImg) {
+      let me = get(userPath(request.auth.uid)).data;
+      return nickname == me.get('nickname', '') && profileImg == me.get('profileImg', '');
+    }
+
+    // 입력 길이 상한 — 앱 입력 제한과 같은 값. 앱 값을 바꾸면 여기도 함께 바꾼다
+    // size()는 앱의 String.length처럼 UTF-16 단위로 센다 (isValidPotName 주석, potName.test.js 참고)
+    // 게시글 제목: CommunityPostScreen 제목 PostInputField(maxLength = 50)
+    function maxPostTitleLength() {
+      return 50;
+    }
+
+    // 게시글 본문·공유 글 추가 내용: CommunityPostScreen 본문·추가 내용 PostInputField(maxLength = 1000)
+    function maxPostContentLength() {
+      return 1000;
+    }
+
+    // 댓글: CommunityDetailScreen 댓글 입력·수정(maxLength = 100)
+    function maxCommentLength() {
+      return 100;
+    }
+
+    // 게시글 제목·본문 (생성·수정 공통). 공유 글은 추가 내용이 없으면 content가 null 또는 ''이다 (Post.createShared)
+    // 공유 글의 학습 기록(studyLogs)은 검사하지 않는다: 앱은 화분의 기록을 개수 제한 없이 고를 수 있고(전체 선택),
+    // 규칙은 목록을 반복해 검사할 수 없다 (문서 크기 상한 1MiB까지만 막힘)
+    function isValidPostText(data) {
+      let content = data.get('content', null);
+      return data.get('title', null) is string &&
+        data.title.size() <= maxPostTitleLength() &&
+        (content == null || (content is string && content.size() <= maxPostContentLength()));
+    }
+
+    function isValidCommentContent(content) {
+      return content is string && content.size() <= maxCommentLength();
+    }
+
     match /posts/{postId} {
       function isPostAuthor() {
         return isUid(resource.data.author.id);
@@ -667,9 +921,17 @@ service cloud.firestore {
 
       allow read: if signedIn();
 
+      // 작성 시각은 서버 시각만 (#624): 앱은 createdAt을 비워 보내 SDK가 serverTimestamp로 채운다 (PostDto @ServerTimestamp)
+      // 기기 시각을 받으면 목록(createdAt 내림차순) 맨 위 고정이나 기기 시계가 틀린 사용자의 순서 어긋남이 생긴다
       allow create: if signedIn() &&
         request.resource.data.author.id == request.auth.uid &&
+        request.resource.data.get('createdAt', null) == request.time &&
+        isValidPostText(request.resource.data) &&
+        matchesMyProfile(request.resource.data.author.get('nickname', null), request.resource.data.author.get('profileImg', null)) &&
         hasInitialModeration() &&
+        isValidContentId(postId) &&
+        // 숨긴 글을 지우고 같은 ID로 다시 만들면 함수가 숨김 해제로 보고 신고를 모두 기각한다 (#635)
+        !exists(/databases/$(database)/documents/moderation/$(postId)) &&
         newValue('likeCount', 0) == 0 &&
         newValue('commentCount', 0) == 0 &&
         newValue('bookmarkCount', 0) == 0 &&
@@ -677,13 +939,13 @@ service cloud.firestore {
         newValue('bookmarkedBy', []).size() == 0;
 
       allow update: if signedIn() && (
-        // 작성자 수정: 본문 관련 필드만 (공유 게시글은 tag 없이 title/content/updatedAt만 보냄)
-        (isPostAuthor() && changedKeys().hasOnly(['title', 'content', 'tag', 'updatedAt'])) ||
+        // 작성자 수정: 본문 관련 필드만 (공유 게시글은 tag 없이 title/content/updatedAt만 보냄). 길이 상한은 생성과 같다 (#624)
+        (isPostAuthor() && isNotHidden() && changedKeys().hasOnly(['title', 'content', 'tag', 'updatedAt']) && isValidPostText(request.resource.data)) ||
         // 좋아요: 본인 게시글에는 추가 불가, 해제는 허용 (예전 데이터 정리용)
         (selfToggled('likedBy', 'likeCount') && (!isPostAuthor() || selfRemoved('likedBy'))) ||
         selfToggled('bookmarkedBy', 'bookmarkCount') ||
         // commentCount는 앱이 쓰지 않는다 — 댓글 생성·삭제 트리거(functions/index.js, Admin SDK라 규칙 무관)가 세어 저장 (#528)
-        // 신고: 작성자가 아닌 사용자가 신고 문서 생성과 함께 +1만 (#430 완료 후 클라이언트 쓰기 제거 예정)
+        // 신고: 작성자가 아닌 사용자가 신고 문서 생성과 함께 +1만. 함수(onReportWritten)가 신고 문서를 다시 세어 맞춘다 (#635)
         (!isPostAuthor() && onlyCountChangedBy('reportCount', 1) && reportCreatedInSameWrite(postId))
       );
 
@@ -698,14 +960,22 @@ service cloud.firestore {
 
         // 게시글이 있어야 한다 (#528): 예전에는 같은 batch의 commentCount +1이 없는 게시글에서 실패해
         // 삭제된 게시글에 댓글이 생기지 않았는데, 그 쓰기를 없애면서 규칙으로 막는다
+        // 작성 시각은 서버 시각만, 작성자 닉네임·프로필 이미지는 내 users 문서 값과 같아야 한다 (#624)
+        // (앱은 createdAt을 비워 보내 SDK가 serverTimestamp로 채운다, CommentDto @ServerTimestamp)
         allow create: if signedIn() &&
           request.resource.data.user.uid == request.auth.uid &&
+          request.resource.data.get('createdAt', null) == request.time &&
+          isValidCommentContent(request.resource.data.get('content', null)) &&
           hasInitialModeration() &&
-          exists(/databases/$(database)/documents/posts/$(postId));
+          isValidContentId(commentId) &&
+          // 숨긴 댓글을 같은 ID로 다시 만드는 것도 막는다 (게시글 생성 규칙과 같은 이유, #635)
+          !exists(/databases/$(database)/documents/moderation/$(postId)/hiddenComments/$(commentId)) &&
+          exists(/databases/$(database)/documents/posts/$(postId)) &&
+          matchesMyProfile(request.resource.data.user.get('nickname', null), request.resource.data.user.get('profileImg', null));
 
         // 회원탈퇴 시 댓글 익명화(content·user 변경)는 deleteAccount 함수가 처리한다 (#457)
         allow update: if signedIn() && (
-          (isCommentAuthor() && changedKeys().hasOnly(['content'])) ||
+          (isCommentAuthor() && isNotHidden() && changedKeys().hasOnly(['content']) && isValidCommentContent(request.resource.data.content)) ||
           (!isCommentAuthor() && onlyCountChangedBy('reportCount', 1) && reportCreatedInSameWrite(commentId))
         );
 
@@ -719,6 +989,22 @@ service cloud.firestore {
       // 좋아요는 likedBy 배열을 쓴다. 앱은 이 컬렉션을 읽지도 쓰지도 않으며, 탈퇴 시 남은 예전 문서는 deleteAccount 함수가 지운다
     }
 
+    // moderation/{postId}, moderation/{postId}/hiddenComments/{commentId}: 숨긴 게시글·댓글의 원래 내용 (#635)
+    // 작성자 본인만 읽는다 (상세 화면에서 "나에게만 보여요" 안내와 함께 표시). 쓰기 규칙 없음 = 거부 (함수와 콘솔만 쓴다)
+    // 목록 조회는 authorId == 내 uid 조건이 있어야 한다. 탈퇴로 익명화된 댓글은 authorId가 ''라 아무도 읽지 못한다
+    // ⚠️ 이 아래 하위 컬렉션 이름으로 comments를 쓰면 안 된다: 아래 컬렉션 그룹 규칙에 걸려 누구나 읽을 수 있다
+    match /moderation/{postId} {
+      function isHiddenContentAuthor() {
+        return isUid(resource.data.get('authorId', ''));
+      }
+
+      allow read: if isHiddenContentAuthor();
+
+      match /hiddenComments/{commentId} {
+        allow read: if isHiddenContentAuthor();
+      }
+    }
+
     // collectionGroup("comments") 쿼리 허용
     // /{path=**} 와일드카드는 이 위치(최상위)에 있어야 동작함
     // 쓰기 규칙은 /posts/{postId}/comments/{commentId} 한 곳에서만 관리한다
@@ -727,14 +1013,83 @@ service cloud.firestore {
       allow read: if signedIn();
     }
 
+    // 커뮤니티 > 내 활동 목록 (#625). 앱이 실제로 쓰는 경로는 CommunityRemoteDataSourceImpl뿐이다 (origin/OldPostRepository는 쓰지 않는 예전 코드)
+    // type 값은 앱 ActivityType과 같다 (게시물·댓글·좋아요·북마크)
     match /activities/{activityId} {
+      function postPath(postId) {
+        return /databases/$(database)/documents/posts/$(postId);
+      }
+
+      // 게시글 작성 batch(savePost): 쓰기가 끝난 뒤(getAfter) 내 게시글이 이 activity를 가리키고 제목이 같다 (앱은 같은 batch로 만든다)
+      // 게시글·댓글의 수정 규칙(작성자 수정·좋아요·북마크·신고)은 바꿀 수 있는 필드를 정해 두어 activityId를 바꿀 수 없고, 작성자도 확인한다.
+      // 그래서 남의 게시글·댓글이나 다른 activity가 가리키는 문서에는 붙일 수 없다 (posts·comments 수정 규칙에 activityId 변경을 넣으면 이 검사가 무력해진다)
+      function postCreatedWith(data) {
+        let post = getAfter(postPath(data.targetId)).data;
+        return data.comment == null &&
+          data.commentId == null &&
+          post.get('activityId', null) == activityId &&
+          post.author.id == request.auth.uid &&
+          post.get('title', null) == data.title;
+      }
+
+      // 댓글 작성 batch(addComment): 쓰기가 끝난 뒤(getAfter) 내 댓글이 이 activity를 가리키고 내용이 같다 (앱은 같은 batch로 만든다)
+      // 제목은 화면에 있던 게시글 제목이라 비교하지 않는다 (그사이 작성자가 제목을 바꿨을 수 있다)
+      function commentCreatedWith(data) {
+        let comment = getAfter(/databases/$(database)/documents/posts/$(data.targetId)/comments/$(data.commentId)).data;
+        return isValidCommentContent(data.comment) &&
+          data.commentId is string &&
+          comment.get('activityId', null) == activityId &&
+          comment.user.uid == request.auth.uid &&
+          comment.get('content', null) == data.comment;
+      }
+
+      // 좋아요·북마크(createActivity): 좋아요·북마크 처리가 끝난 뒤 따로 만든다. 게시글이 있어야 한다
+      // (게시글이 지워진 뒤에 만든 activity는 목록에서 열어도 갈 곳이 없다)
+      function reactionCreatedFor(data) {
+        return data.comment == null &&
+          data.commentId == null &&
+          exists(postPath(data.targetId));
+      }
+
+      // 필드는 앱 CommunityActivityDto가 보내는 7개 (id는 @DocumentId라 저장되지 않고, 게시글·좋아요·북마크의 comment·commentId는 null로 간다)
+      // 작성 시각은 서버 시각만: 앱은 createAt을 비워 보내 SDK가 serverTimestamp로 채운다 (CommunityActivityDto @ServerTimestamp)
+      // 기기 시각을 받으면 기기 시계가 틀린 사용자의 목록(createAt 내림차순) 순서가 어긋난다
+      function isValidNewActivity() {
+        let data = request.resource.data;
+        let fields = ['uid', 'type', 'title', 'targetId', 'comment', 'commentId', 'createAt'];
+        return data.keys().hasAll(fields) &&
+          data.keys().hasOnly(fields) &&
+          data.uid == request.auth.uid &&
+          data.createAt == request.time &&
+          data.title is string &&
+          data.title.size() <= maxPostTitleLength() &&
+          data.targetId is string &&
+          data.targetId != '' &&
+          (
+            (data.type == '게시물' && postCreatedWith(data)) ||
+            (data.type == '댓글' && commentCreatedWith(data)) ||
+            ((data.type == '좋아요' || data.type == '북마크') && reactionCreatedFor(data))
+          );
+      }
+
       allow read: if request.auth != null && (
         request.auth.uid == resource.data.uid ||
         (resource.data.targetId != '' &&
          request.auth.uid == get(/databases/$(database)/documents/posts/$(resource.data.targetId)).data.author.id)
       );
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.uid;
-      allow update: if request.auth != null && request.auth.uid == resource.data.uid;
+      allow create: if signedIn() && isValidNewActivity();
+      // 수정은 앱이 하는 두 가지만 (uid 등 나머지 필드는 바꿀 수 없다)
+      // - 댓글 수정 batch(updateComment): 댓글 activity의 comment
+      // - 게시글 제목 수정 뒤(updateActivityTitle): 게시글 activity의 title
+      allow update: if isUid(resource.data.uid) && (
+        (resource.data.type == '댓글' &&
+          changedKeys().hasOnly(['comment']) &&
+          isValidCommentContent(request.resource.data.comment)) ||
+        (resource.data.type == '게시물' &&
+          changedKeys().hasOnly(['title']) &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() <= maxPostTitleLength())
+      );
       allow delete: if request.auth != null && (
         request.auth.uid == resource.data.uid ||
         (resource.data.targetId != '' &&
@@ -756,6 +1111,7 @@ service cloud.firestore {
 
     // "공부 중" 표시 (#525) — 앱은 문서 전체를 set으로 쓰고(StudyingRemoteDataSourceImpl.saveStudyingUser)
     // updatedAt = serverTimestamp()를 함께 보낸다. 예약 함수(cleanUpStaleStudying)가 updatedAt이 오래된 문서를 지운다
+    // 닉네임·프로필 이미지는 내 users 문서 값과 같아야 하고(matchesMyProfile), 학습 시간은 세션 최대 시간(24시간) 이하 (#624)
     function validStudyingUser() {
       let data = request.resource.data;
       let fields = ['nickname', 'profileImg', 'tag', 'studyingTime', 'updatedAt'];
@@ -766,9 +1122,13 @@ service cloud.firestore {
         data.tag is string &&
         data.studyingTime is int &&
         data.studyingTime >= 0 &&
-        data.updatedAt == request.time;
+        data.studyingTime <= maxStudyingTimeMs() &&
+        data.updatedAt == request.time &&
+        matchesMyProfile(data.nickname, data.profileImg);
     }
 
+    // 이전 값보다 얼마나 늘었는지는 검사하지 않는다 (#624): 지우고 다시 만들면 피할 수 있어 막는 효과가 없고,
+    // 오프라인 동안 쌓인 쓰기는 늦게 반영된 시각으로 저장돼 그 뒤 정상 갱신까지 거부하게 된다
     match /studying/{studyingId} {
       allow read: if signedIn();
       allow create, update: if isUid(studyingId) && validStudyingUser();
@@ -843,21 +1203,27 @@ service cloud.firestore {
     }
 
     // 닉네임 선점 문서: 소유자 uid를 함께 저장하고, 소유자만 삭제 가능
-    // 삭제는 소유자이면서, 쓰기 후 내 users 문서가 없거나 users.nickname이 그 닉네임이 아닐 때만 허용 (nicknameReleasedAfterWrite, #549)
+    // 문서 ID는 중복 확인용 키 (asciiLower, #875): 영문 대소문자만 다른 닉네임은 같은 문서라 함께 등록할 수 없다
+    // nickname 필드는 등록한 표기 그대로 저장한다 (대소문자만 바꾸는 닉네임 변경은 이 문서를 다시 쓰지 않아 처음 표기로 남는다)
+    // 삭제는 소유자이면서, 쓰기 후 내 users 문서가 없거나 users.nickname의 키가 이 문서 ID가 아닐 때만 허용 (nicknameReleasedAfterWrite, #549)
     // 이미 있는 문서에 set()하면 update로 평가되어 거부됨 (덮어쓰기 방지)
     // 없는 문서 삭제는 허용 (users와 nicknames가 어긋나도 닉네임 변경이 막히지 않게)
     // 회원탈퇴 시 닉네임 문서 삭제는 deleteAccount 함수가 처리한다 (#457)
     // 형식 검사(isValidNickname)는 생성에만 적용 — 규칙 이전에 만들어진 형식 위반 문서도 삭제는 같은 조건으로 허용
-    match /nicknames/{nickname} {
+    // (#875 이전에 닉네임 그대로를 ID로 만든 문서도 같은 조건으로 지울 수 있다. 대문자가 든 ID는 키와 달라 사용 중이어도 지울 수 있지만,
+    //  이 규칙과 #875 이후 앱의 중복 확인에는 쓰이지 않는다. #875 이전 앱은 이 ID로 중복을 확인하고,
+    //  이전 스크립트 functions/scripts/migrateNicknameKeys.js는 쓰는 중인 문서 중 먼저 만든 것을 키 문서로 옮긴다)
+    match /nicknames/{nicknameKey} {
       allow read: if signedIn();
       allow create: if signedIn() &&
         request.resource.data.keys().hasOnly(['nickname', 'uid']) &&
-        request.resource.data.nickname == nickname &&
-        isValidNickname(nickname) &&
+        request.resource.data.nickname is string &&
+        asciiLower(request.resource.data.nickname) == nicknameKey &&
+        isValidNickname(request.resource.data.nickname) &&
         request.resource.data.uid == request.auth.uid;
       allow delete: if signedIn() && (
         resource == null ||
-        (resource.data.get('uid', '') == request.auth.uid && nicknameReleasedAfterWrite(nickname))
+        (resource.data.get('uid', '') == request.auth.uid && nicknameReleasedAfterWrite(nicknameKey))
       );
     }
   }

@@ -6,8 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
@@ -28,6 +31,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.a32b.plant.domain.community.PostUpdate
 import com.a32b.plant.domain.community.PostUpdateNotifier
 import com.a32b.plant.domain.model.CommunityActivity
+import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.repository.CommunityRepository
 import com.a32b.plant.domain.repository.UserRepository
 import com.a32b.plant.domain.result.Result
@@ -48,6 +52,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,6 +69,7 @@ import org.junit.runner.RunWith
  *   (삭제 중에는 접근성 노드가 없어 글자로 찾을 수 없으므로, 덮기 전에 좌표를 잡아 둔다)
  * - 접근성: 삭제 중에는 덮개 아래 버튼·태그·목록이 접근성 트리에서 빠지는지 (TalkBack 실행 경로 차단)
  * - 시스템 뒤로가기는 막히지 않는지 (#748: 처음엔 선택 모드 해제, 다음엔 화면 나감)
+ * - 삭제·좋아요 취소·북마크 취소가 진행 중임을 TalkBack에 알리는지 (#768)
  * - 덮개가 상단바까지 scrim 한 겹으로 덮는지, 로딩 표시가 하나뿐인지 (라이트·다크)
  */
 @RunWith(AndroidJUnit4::class)
@@ -78,9 +84,12 @@ class CommunityActivityDeleteBlockTest {
         repository = repository,
         deleteActivitiesUseCase = DeleteActivitiesUseCase(
             repository = repository,
-            // 게시글 삭제 경로는 현재 유저를 조회하지 않는다
+            // 게시글 삭제는 현재 유저를 조회하지 않고, 좋아요·북마크 취소만 조회한다
             ensureCurrentUserUseCase = EnsureCurrentUserUseCase(
-                unused<UserRepository>(),
+                object : UserRepository by unused() {
+                    override val currentUser: StateFlow<User?> =
+                        MutableStateFlow(User.create().copy(uid = "uid-1", nickname = "나"))
+                },
                 object : SessionExpiredNotifier {
                     override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
                 }
@@ -149,6 +158,38 @@ class CommunityActivityDeleteBlockTest {
         listOf("선택", "내 활동", ActivityType.COMMENT, "제목").forEach { text ->
             composeRule.onNode(hasText(text)).assertExists()
         }
+    }
+
+    @Test
+    fun deletingPost_announcesDeleting() = assertAnnounced(ActivityType.POST, "삭제하고 있어요")
+
+    @Test
+    fun cancelingLike_announcesCancelingLike() = assertAnnounced(ActivityType.LIKE, "좋아요를 취소하고 있어요")
+
+    @Test
+    fun cancelingBookmark_announcesCancelingBookmark() = assertAnnounced(ActivityType.BOOKMARK, "북마크를 취소하고 있어요")
+
+    // 실제로 소리 내어 읽는지는 계측 테스트로 볼 수 없어, TalkBack이 읽는 데 쓰는 정보(문구 + liveRegion)를 확인한다
+    private fun assertAnnounced(type: String, message: String) {
+        showScreen(darkTheme = false)
+        if (type != ActivityType.POST) composeRule.onNodeWithText(type).performClick()
+        enterSelection()
+        composeRule.onNode(hasContentDescription(message)).assertDoesNotExist()
+
+        composeRule.onNode(hasText("(1)")).performClick()
+        val confirm = if (type == ActivityType.POST) "삭제" else "예"
+        composeRule.onNode(hasText(confirm) and hasAnyAncestor(isDialog())).performClick()
+        composeRule.waitForIdle()
+        assertTrue("응답 대기 상태가 아님", viewModel.uiState.value.isDeleting)
+
+        composeRule.onNode(hasContentDescription(message))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+
+        gate.complete(Unit)
+        waitUntilDeleteEnds()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasContentDescription(message)).assertDoesNotExist()
     }
 
     @Test
@@ -271,22 +312,22 @@ class CommunityActivityDeleteBlockTest {
 
     private fun hex(color: Int) = String.format("#%06X", color and 0xFFFFFF)
 
-    /** 게시글 1개짜리 '게시물' 탭. 게시글 삭제는 gate가 열릴 때까지 응답하지 않는다 */
+    /** '게시물'·'좋아요'·'북마크' 탭에 1개씩, '댓글' 탭은 비어 있음. 삭제·취소는 gate가 열릴 때까지 응답하지 않는다 */
     private class GatedCommunityRepository(
         private val gate: CompletableDeferred<Unit>
     ) : CommunityRepository by unused() {
-        private val activities = MutableStateFlow(
-            listOf(
+        private fun activityOf(type: String) = MutableStateFlow(
+            Result.Success(listOf(
                 CommunityActivity(
-                    id = "a1", uid = "uid-1", type = ActivityType.POST, title = "제목",
+                    id = "a1", uid = "uid-1", type = type, title = "제목",
                     targetId = "post-1", comment = null, commentId = null, createAt = null
                 )
-            )
+            ))
         )
         val deletedPostIds = mutableListOf<String>()
 
-        override fun observeActivity(selected: String): Flow<List<CommunityActivity>> =
-            if (selected == ActivityType.POST) activities else MutableStateFlow(emptyList())
+        override fun observeActivity(selected: String): Flow<Result<List<CommunityActivity>>> =
+            if (selected == ActivityType.COMMENT) MutableStateFlow(Result.Success(emptyList())) else activityOf(selected)
 
         override suspend fun isPostExist(postId: String): Result<Boolean> = Result.Success(true)
 
@@ -294,6 +335,16 @@ class CommunityActivityDeleteBlockTest {
             deletedPostIds += postId
             gate.await()
             return Result.Success(Unit)
+        }
+
+        override suspend fun removeLike(postId: String, uid: String): Result<Int?> {
+            gate.await()
+            return Result.Success(0)
+        }
+
+        override suspend fun removeBookmark(postId: String, uid: String): Result<Int?> {
+            gate.await()
+            return Result.Success(0)
         }
     }
 }

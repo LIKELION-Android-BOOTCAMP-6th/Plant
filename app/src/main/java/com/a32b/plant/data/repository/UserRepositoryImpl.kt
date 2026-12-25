@@ -1,8 +1,11 @@
 package com.a32b.plant.data.repository
 
 import android.util.Log
+import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.error.toFunctionsAppError
+import com.a32b.plant.data.firestore.WriteResult
+import com.a32b.plant.data.firestore.awaitServerWrite
 import com.a32b.plant.data.mapper.toDomain
 import com.a32b.plant.data.mapper.toDto
 import com.a32b.plant.data.source.local.SettingsLocalDataSource
@@ -13,6 +16,7 @@ import com.a32b.plant.data.source.remote.user.UserRemoteDataSource
 import com.a32b.plant.di.qualifier.ApplicationScope
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.AttendanceDecision
+import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.User
 import com.a32b.plant.domain.model.UserSnapshot
 import com.a32b.plant.domain.repository.UserRepository
@@ -20,7 +24,6 @@ import com.a32b.plant.domain.result.Result
 import com.a32b.plant.domain.session.SessionExpiredNotifier
 import com.a32b.plant.domain.session.SessionExpiredReason
 import com.google.firebase.FirebaseNetworkException
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CoroutineScope
@@ -36,15 +39,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
 
 private const val COMPLETE_FIRST_LOGIN_TIMEOUT_MS = 10_000L
 private const val UPDATE_PROFILE_TIMEOUT_MS = 10_000L
 private const val GET_USER_SERVER_TIMEOUT_MS = 2_000L
 private const val SESSION_TOKEN_WRITE_TIMEOUT_MS = 1_500L
+// 화분 쓰기(PotRepositoryImpl.WRITE_TIMEOUT)와 같은 5초
+private val LAST_SELECTED_POT_WRITE_TIMEOUT = 5.seconds
 
 // 출석 함수가 users 문서가 없을 때 보내는 details.reason (functions/index.js checkAttendance)
 private const val ATTENDANCE_USER_NOT_FOUND_REASON = "USER_NOT_FOUND"
@@ -55,7 +60,7 @@ class UserRepositoryImpl @Inject constructor(
     private val authRemoteDataSource: AuthRemoteDataSource,
     private val settingsLocalDataSource: SettingsLocalDataSource,
     private val sessionExpiredNotifier: SessionExpiredNotifier,
-    private val db: FirebaseFirestore,
+    private val serverDateTracker: ServerDateTracker,
     @param:ApplicationScope private val scope: CoroutineScope
 ) : UserRepository {
     private val _currentUser = MutableStateFlow<User?>(null)
@@ -195,11 +200,22 @@ class UserRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun updateLastSelectedPot(uid: String, potId: String) {
-        db.collection("users").document(uid)
-            .update("lastSelectedPotId", potId)
-            .await() // Firebase 확장 함수 사용
-    }
+    override suspend fun updateLastSelectedPot(uid: String, potId: String): Result<SaveResult> =
+        safeRunCatching {
+            // 오프라인이면 응답이 오지 않으므로 제한 시간만큼만 기다린다 (#627).
+            // 시간 초과(Pending)여도 쓰기는 대기열에 남아 연결되면 전송되므로, 같은 쓰기를 다시 보내지 않는다.
+            userRemoteDataSource.updateLastSelectedPot(uid, potId)
+                .awaitServerWrite(LAST_SELECTED_POT_WRITE_TIMEOUT)
+        }.fold(
+            onSuccess = { write ->
+                when (write) {
+                    WriteResult.Confirmed -> Result.Success(SaveResult.Saved)
+                    WriteResult.Pending -> Result.Success(SaveResult.Pending)
+                    is WriteResult.Rejected -> Result.Failure(handleError(write.error, "대표 화분 저장 거부"))
+                }
+            },
+            onFailure = { e -> Result.Failure(handleError(e, "대표 화분 저장 실패")) }
+        )
 
     override suspend fun getUser(uid: String): Result<User?> = safeRunCatching {
         userRemoteDataSource.getUser(uid)?.toDomain()
@@ -279,7 +295,7 @@ class UserRepositoryImpl @Inject constructor(
     }.fold(
         onSuccess = { Result.Success(Unit) },
         onFailure = { e ->
-            Result.Failure(handleLocalError(e, "다크모드 설정을 저장하지 못했어요."))
+            Result.Failure(handleLocalError(e, "다크 모드 설정을 저장하지 못했어요."))
         }
     )
 
@@ -310,25 +326,32 @@ class UserRepositoryImpl @Inject constructor(
         onFailure = { e -> Result.Failure(handleUpdateProfileError(e)) }
     )
 
-    override suspend fun checkAttendance(): Result<AttendanceDecision.Success> = safeRunCatching {
+    override suspend fun checkAttendance(): Result<AttendanceDecision> = safeRunCatching {
         userRemoteDataSource.checkAttendance()
     }.fold(
         onSuccess = { dto ->
-            when (val decision = dto.toDomain()) {
-                is AttendanceDecision.Success -> Result.Success(decision)
-                AttendanceDecision.AlreadyChecked ->
-                    Result.Failure(AppError.Custom("이미 오늘 출석했어요."))
-                AttendanceDecision.MonthCompleted ->
-                    Result.Failure(AppError.Custom("이번 달 출석을 모두 완료했어요."))
-                null -> {
-                    Log.e("UserRepository", "출석 함수 응답을 해석할 수 없음: $dto")
-                    Result.Failure(AppError.Server())
-                }
+            // 결과를 돌려주기 전에 저장해, 화면이 결과를 반영할 때부터 서버 날짜로 판단하게 한다 (#882)
+            dto.serverTimeMs?.let(serverDateTracker::onServerTime)
+            val decision = dto.toDomain()
+            if (decision != null) {
+                Result.Success(decision)
+            } else {
+                Log.e("UserRepository", "출석 함수 응답을 해석할 수 없음: $dto")
+                Result.Failure(AppError.Server())
             }
         },
         onFailure = { e -> Result.Failure(handleAttendanceError(e)) }
     )
 
+    override suspend fun warmUpAttendance(): Result<Unit> = safeRunCatching {
+        userRemoteDataSource.warmUpAttendance()
+    }.fold(
+        onSuccess = { Result.Success(Unit) },
+        onFailure = { e ->
+            Log.w("UserRepository", "출석 준비 요청 실패: ${e.message}")
+            Result.Failure(e.toFunctionsAppError())
+        }
+    )
 
     private fun handleLocalError(e: Throwable, message: String): AppError {
         Log.e("UserRepository", "$message: ${e.message}", e)

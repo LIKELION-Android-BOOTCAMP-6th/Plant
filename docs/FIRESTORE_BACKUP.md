@@ -16,7 +16,7 @@
 | 예약 백업 | 매일 (`DAILY`), 보관 7일 (`604800s`) | 하루 1번 백업이 생기고 7일 지난 백업은 자동 삭제 |
 | 백업 일정 ID | `ec797685-86af-442d-83f7-85d68028162f` | 일정 수정·삭제 시 사용 |
 | PITR (특정 시점 복구) | 켬 (`POINT_IN_TIME_RECOVERY_ENABLED`), 보관 7일 (`604800s`) | 최근 7일 안의 시점(분 단위)으로 새 DB를 만들 수 있음 |
-| PITR 시작 시점 | `2026-11-18T14:00:00Z` (한국 시간 11-18 23:00) | 켠 직후 조회한 값 (켠 시각은 14:59Z). 이 시각 이전으로는 돌아갈 수 없음. 켠 지 7일이 지나면 "지금부터 7일 전"으로 계속 바뀔 것으로 예상한다 (아직 확인 전, 실제 값은 "설정 확인"으로 본다) |
+| PITR 시작 시점 | `2026-11-18T14:00:00Z` (한국 시간 11-18 23:00) | 켠 직후 조회한 값 (켠 시각은 14:59Z). 이 시각 이전으로는 돌아갈 수 없음. 켠 지 7일이 지난 뒤로는 "지금부터 약 7일 전"으로 계속 바뀐다 (2026-12-24 03:52Z에 조회한 값 `2026-12-17T03:53:00Z`). 지금 값은 "설정 확인"으로 본다 |
 | 위치 | `asia-northeast3` (서울) | 복원한 DB도 같은 위치에 생김 |
 | 삭제 보호 | 켬 (`DELETE_PROTECTION_ENABLED`, 2026-11-19 15:05Z) | `(default)` DB를 지우는 명령이 거부됨 (운영 DB에는 실행해 보지 않았고, 삭제 보호가 켜진 복제 DB로 `Cannot delete the database because delete protection state is set to DELETE_PROTECTION_ENABLED` 거부를 확인함). 복원 DB 삭제 단계에서 이름을 잘못 적어도 운영 DB가 지워지지 않게 켬 |
 
@@ -62,7 +62,7 @@ DB 크기별 월 추정 (백업 + PITR만, 원래 저장 요금 제외):
 | `gcloud` (Google Cloud CLI) | 컬렉션 옮기기 (내보내기·가져오기) | PC에 설치하지 않아도 [Cloud Shell](https://shell.cloud.google.com/?project=plant-82b09)(브라우저)에 들어 있음 |
 | Node.js + `firebase-admin` | 문서 수 대조, 데이터 초기화 직전 `Tags` 개수 | Cloud Shell에 Node.js가 들어 있고, Cloud Shell에서는 로그인한 계정 권한으로 Admin SDK가 동작 |
 
-모든 명령에 `--project plant-82b09`를 붙인다. firebase 명령을 이 레포 폴더에서 `--project` 없이 실행하면 `firebase use`로 고른 프로젝트, 고른 적이 없으면 `.firebaserc`의 기본값에 실행된다. 기본값은 #846이 들어간 브랜치에서 **개발 프로젝트**(`plant-dev-9df02`), 그 전 브랜치(예: release 머지 전의 main)에서 운영이다. 레포 밖(Cloud Shell 등 `.firebaserc`가 없는 폴더)에서 고른 프로젝트도 없으면 `No currently active project`로 실패한다 (CLI 코드의 문구, 실행으로는 확인하지 않음). `gcloud` 명령은 `.firebaserc`를 읽지 않으므로 `--project=plant-82b09`를 따로 붙인다 (버킷 주소로 대상이 정해지는 `gcloud storage rm`은 제외).
+모든 명령에 `--project plant-82b09`를 붙인다. firebase 명령을 이 레포 폴더에서 `--project` 없이 실행하면 `firebase use`로 고른 프로젝트, 고른 적이 없으면 `.firebaserc`의 기본값에 실행된다. 기본값은 #846이 들어간 브랜치에서 **개발 프로젝트**(`plant-dev-9df02`), 그 전 브랜치(예: #846 전에 갈라져 develop을 받지 않은 작업 브랜치)에서 운영이다. 레포 밖(Cloud Shell 등 `.firebaserc`가 없는 폴더)에서 고른 프로젝트도 없으면 `No currently active project`로 실패한다 (CLI 코드의 문구, 실행으로는 확인하지 않음). `gcloud` 명령은 `.firebaserc`를 읽지 않으므로 `--project=plant-82b09`를 따로 붙인다 (버킷 주소로 대상이 정해지는 `gcloud storage rm`은 제외).
 
 ## 설정 확인
 
@@ -150,9 +150,10 @@ const {getFirestore} = require("firebase-admin/firestore");
 const app = initializeApp({projectId: "plant-82b09"});
 // 하위 컬렉션 포함, 경로와 관계없이 같은 ID의 컬렉션을 모두 센다 (collectionGroup)
 const COLLECTION_IDS = [
-  "users", "pots", "logs", "boxOpenings",
+  "users", "pots", "logs", "blocks", "boxOpenings", "shopPurchases",
   "posts", "comments", "likes", "activities",
   "studying", "Tags", "nicknames", "reports", "feedbacks",
+  "moderation", "hiddenComments", "config",
 ];
 
 async function countAll(databaseId) {
@@ -188,7 +189,8 @@ node count.js restore-20261118
 ```
 
 - 백업·복제 시점 이후 `(default)`에 쌓인 데이터만큼 수가 다를 수 있다. 테스트 사용자가 없는 시간에 하거나, 차이가 그 시간 동안의 활동으로 설명되는지 본다
-- 최상위 컬렉션 목록에 `COLLECTION_IDS`에 없는 이름이 보이면 (새 컬렉션이 생긴 것) 목록에 추가하고 이 문서도 고친다
+- 최상위 컬렉션 목록에 `COLLECTION_IDS`에 없는 이름이 보이면 (새 컬렉션이 생긴 것) 목록에 추가하고 이 문서도 고친다. **하위 컬렉션은 이 출력에 나오지 않으므로**, 새로 만들 때 직접 추가한다
+- `COLLECTION_IDS`는 `firestore.rules`의 컬렉션 15개에, 규칙에 없는 3개를 더한 것이다: `boxOpenings`·`shopPurchases`(함수만 씀), `likes`(예전 좋아요 방식). 2026-12-24에 `blocks`·`config`·`shopPurchases`를 추가했고, 추가한 뒤 `count.js`를 다시 실행해 보지는 않았다
 - `count()`는 문서를 다 읽지 않는 집계라 읽기 비용이 적다
 
 ## 지운 컬렉션만 다시 옮기기
@@ -214,6 +216,8 @@ gcloud storage rm --recursive gs://plant-82b09-restore-tmp
 - 가져오기는 **같은 문서 ID를 덮어쓰고**, `(default)`에만 있는 문서는 그대로 둔다. 지운 뒤 새로 생긴 문서가 있어도 지워지지 않는다
 - `--collection-ids`는 컬렉션 ID 기준이다. 하위 컬렉션까지 옮기려면 ID를 함께 적는다 (예: 모든 사용자의 화분이 통째로 지워졌다면 `--collection-ids=pots,logs`). 특정 컬렉션만 가져오려면 내보낼 때도 `--collection-ids`를 적어야 한다 (전체 내보내기에서 일부만 가져올 수 없음)
 - `pots`를 가져올 때는 `logs`도 함께 가져온다. 화분이 지워질 때 `onPotDeleted` 트리거가 그 화분의 `logs`도 이미 지웠기 때문이다
+- `posts`·`comments`를 가져올 때는 `moderation`·`hiddenComments`·`reports`도 함께 가져온다. 숨긴 글의 원래 내용은 `moderation`에만 있다 (#635)
+  - 스냅샷 뒤에 숨긴 글은 내용이 있고 `isHidden`이 `false`인 채로 돌아오는데 `(default)`의 보관 문서는 그대로 남는다. 이대로 두면 다음 신고 때 숨김을 푼 것으로 처리되어 신고가 모두 기각된다 → 가져온 뒤 `isHidden`이 `false`인데 보관 문서가 있는 글·댓글을 찾아, 보관 문서를 지우고 `isHidden`을 `true`로 바꾼다
 - [공식 문서](https://firebase.google.com/docs/firestore/manage-data/export-import) 기준으로 **가져오기는 Cloud Functions 트리거를 실행하지 않는다.** 그래서:
   - `logs`를 가져와도 `grantStudyReward`가 돌지 않아 보상이 다시 지급되지 않는다
     - 단, 가져온 `logs` 중 `rewardStatus`가 `"pending"`인 기록은 보정 예약 함수(`functions/index.js`의 `retryPendingStudyRewards`, 매일 04:00 KST)가 지급한다. 서버 생성 시각이 25시간 지난 뒤의 첫 실행에서 지급된다 (#609). 가져온 문서의 서버 생성 시각이 원본 값인지 가져온 시각인지는 **미확인**
@@ -237,20 +241,31 @@ gcloud storage rm --recursive gs://plant-82b09-restore-tmp
 
 | 지운 것 | 함께 되살릴 것 | 근거 |
 |---|---|---|
-| 화분 `users/{uid}/pots/{potId}` | 그 화분의 `logs` 문서들. `users/{uid}.totalStudyTime`에 되살린 `logs`의 `studyingTime` 합을 더함 (아래 "되살린 만큼" 참고). 완료된 화분(`isCompleted: true`)이면 `completedPotsCount`에 1을 더함 | `PotRemoteDataSourceImpl.deletePot`, `onPotDeleted`, `firestore.rules`의 화분 삭제 설명 |
-| 학습 기록 `.../pots/{potId}/logs/{logId}` | 그 화분의 `potTotalStudyingTime`과 `users/{uid}.totalStudyTime`에 기록의 `studyingTime`을 더함 | `StudyLogRemoteDataSourceImpl.deleteStudyLog`, `firestore.rules`의 기록 삭제 설명 |
-| 게시글 `posts/{postId}` | 그 게시글의 `comments` 문서들. 게시글과 각 댓글의 `activities` 문서 (`activityId`로 연결) | `CommunityRemoteDataSourceImpl.deletePost`, `CommunityRepositoryImpl.deletePost` |
-| 댓글 `posts/{postId}/comments/{commentId}` | 그 댓글의 `activities` 문서 (`activityId`) | `CommunityRemoteDataSourceImpl.deleteComment` |
+| 화분 `users/{uid}/pots/{potId}` | 그 화분의 `logs` 문서들. `users/{uid}.totalStudyTime`에 되살린 `logs`의 `studyingTime` 합을 더함 (아래 "되살린 만큼" 참고). 되살린 화분이 완료 상태(`isCompleted: true`)면 `completedPotsCount`에 1을 더함 (지울 때 상태가 아니라 되살린 상태 기준). `users/{uid}`의 표시 필드는 아래 "표시 필드"대로 비움 | `PotRemoteDataSourceImpl.deletePot`·`restorePot`, `onPotDeleted`, `firestore.rules`의 화분 삭제 설명·`userRestoreMarkedInThisWrite` |
+| 학습 기록 `.../pots/{potId}/logs/{logId}` | 그 화분의 `potTotalStudyingTime`과 `users/{uid}.totalStudyTime`에 기록의 `studyingTime`을 더함. 화분·유저의 표시 필드는 아래 "표시 필드"대로 비움 | `StudyLogRemoteDataSourceImpl.deleteStudyLog`, `firestore.rules`의 기록 삭제 설명 |
+| 게시글 `posts/{postId}` | 그 게시글의 `comments` 문서들. 그 게시글을 가리키는(`targetId`) `activities` 문서 전부: 작성자 본인의 게시물·댓글·좋아요·북마크 activity와 다른 사용자의 댓글·좋아요·북마크 activity (#980). 숨긴 글이거나 숨긴 댓글이 있었으면 `moderation/{postId}`와 그 아래 `hiddenComments`를 **게시글·댓글보다 먼저** 만든다 (아래 "숨긴 글" 참고, #635) | `CommunityRemoteDataSourceImpl.deletePost`, `CommunityRepositoryImpl.deletePost`, `onPostDeleted` |
+| 댓글 `posts/{postId}/comments/{commentId}` | 그 댓글의 `activities` 문서 (`activityId`). 숨긴 댓글이었으면 `moderation/{postId}/hiddenComments/{commentId}`를 **댓글보다 먼저** 만든다 (아래 "숨긴 글" 참고, #635) | `CommunityRemoteDataSourceImpl.deleteComment`, `cleanUpModerationOnCommentDelete` |
 
+- 숨긴 글: `isHidden`이 `true`인 게시글·댓글은 공개 문서의 내용이 비어 있고 원래 내용은 `moderation`에만 있다 (`docs/MODERATION.md`). 보관 문서 없이 되살리면 다음 신고 때 빈 내용이 원래 내용으로 보관되어, 숨김을 풀어도 빈 글이 된다
+  - 숨기기 전 시점의 데이터로 되살리면 다시 공개된다. 계속 숨겨야 하면 되살린 뒤 `isHidden`을 `true`로 바꾼다 (이때는 보관 문서를 만들지 않는다. 함수가 만든다)
 - 합계 값(`totalStudyTime`·`potTotalStudyingTime`·`completedPotsCount`)은 복원 DB 값을 그대로 복사하지 않는다. 그 뒤에 쌓인 학습 시간이 사라진다 → **지금 값에 되살린 만큼 더해서** 적는다 (통째로 되살린 화분 자체의 `potTotalStudyingTime`은 아래처럼 되살린 `logs` 합으로 둔다)
 - "되살린 만큼"은 되살린 `logs`의 `studyingTime` 합이다. 앱에서 화분의 `potTotalStudyingTime`은 만들 때 0이고, 학습 저장 때 더하고 기록 삭제 때 빼서 늘 그 화분 `logs`의 합과 같다 (`PotRemoteDataSourceImpl`·`StudyingRemoteDataSourceImpl.saveStudySession`·`StudyLogRemoteDataSourceImpl.deleteStudyLog`). 되살린 화분의 `potTotalStudyingTime`이 되살린 `logs` 합과 다르면 (예전 데이터) `logs` 합으로 맞춘다
 - 해당 사용자가 앱을 쓰지 않을 때 한다. 콘솔에서 고치는 동안 학습 저장이 들어오면 값이 엇갈릴 수 있다
-- 콘솔에서 쓰는 값은 보안 규칙을 거치지 않는다. 규칙이 쓰는 표시 필드(`lastDeletedPotId`·`lastDeletedLogId` 등)는 바꾸지 않아도 된다
+- 콘솔에서 쓰는 값은 보안 규칙을 거치지 않는다
+- 표시 필드: 삭제·완료·다시 키우기 규칙은 "이번 쓰기에서 표시가 이 문서로 바뀌었는지"를 쓰기 전 값과 비교해 본다. 되살린 문서의 ID가 표시 필드에 아래 조건대로 남아 있으면 그 문서의 다음 삭제·완료·다시 키우기가 규칙에서 거부된다. 되살린 뒤 아래에 해당하면 값을 `""`로 바꾼다 (쌍으로 적힌 것은 둘 다 바꾼다. 하나만 바꾸면 같은 화분이나 다른 화분의 다음 작업이 막힐 수 있음)
+  - 화분 P를 되살림: `users/{uid}`의 (`lastDeletedPotId`, `lastDeletedLogId`)가 (P, `""`)이면 둘 다 (그대로 두면 P를 다시 지울 수 없음, `userDeletionMarkedInThisWrite`)
+  - 화분 P를 완료 상태(`isCompleted: true`)로 되살림: `users/{uid}`의 (`lastRestoredPotId`, `lastCompletedPotId`)가 (P, `""`)이면 둘 다 (그대로 두면 P를 다시 키울 수 없음, `userRestoreMarkedInThisWrite`, #887)
+  - 화분 P를 미완료 상태로 되살림: `users/{uid}.lastCompletedPotId`가 P이면 `lastCompletedPotId`·`lastRestoredPotId` 둘 다 (그대로 두면 P를 완료할 수 없음, `potCompleted`. 완료한 뒤 지운 화분을 완료 전 매일 백업으로 되살릴 때 생김)
+  - 화분 P의 기록 L을 되살림: 화분 P의 `lastDeletedLogId`가 L이면 그 값, `users/{uid}`의 (`lastDeletedPotId`, `lastDeletedLogId`)가 (P, L)이면 둘 다 (그대로 두면 L을 다시 지울 수 없음, `studyLogDeletedWithTotals`)
+  - 학습 저장 표시(`lastStudySessionId` 등)는 학습 세션마다 새 ID(`StudyingSession.newSessionId`)를 쓰고, 레벨업 표시(`lastLevelUpPotId`)는 쓰기 전 값과 비교하지 않으므로 그대로 둬도 된다
 
 - 직접 쓰면 가져오기와 달리 트리거가 실행된다 (`functions/index.js` 기준):
   - `logs` 생성 → `grantStudyReward`: 보상은 `rewardStatus`가 `"pending"`일 때만 지급된다 (`functions/studyReward.js`의 `grantStudyReward`). 이미 처리된 기록(`"granted"`·`"none"`)은 다시 주지 않고 끝난다. 원본이 `"pending"`이었다면 그때 지급된다
+  - `reports` 생성·수정·삭제 → `onReportWritten`: 신고 수를 다시 세어 5건 이상이면 숨긴다. 대상 글이 없으면 보관 문서를 지우므로 `reports`는 게시글·댓글을 되살린 뒤에 고친다 (#635)
+  - 게시글·댓글의 `isHidden` 변경 → `onPostHiddenChanged`, `onCommentHiddenChanged`: 원래 내용을 옮기거나 되돌린다. 문서를 새로 만들 때는 실행되지 않는다 (#635)
   - 댓글 생성 → `syncCommentCountOnCreate`: 실제 댓글 수를 다시 세어 게시글 `commentCount`를 맞춘다
-  - 화분 생성, `users` 수정에 붙은 트리거는 없다. 화분 수정 트리거(`unlockProfileLevelOnPotLevelUp`)는 화분을 고칠 때마다 실행되지만, `potLevel`이 그대로면 아무것도 쓰지 않고 끝난다. 그래서 `potTotalStudyingTime`만 고치면 영향이 없다
+  - `users` 수정 → `syncProfileOnUserUpdate`: `nickname`·`profileImg`가 바뀌었을 때만 그 사용자의 글·댓글·공부 중 표시에 있는 닉네임·이미지를 지금 `users` 값으로 맞춘다 (#670). 합계 값이나 표시 필드만 고치면 아무것도 쓰지 않고 끝난다. 글·댓글을 되살리는 것만으로는 실행되지 않는다 → 작성자의 `users` 문서가 있고 되살린 글·댓글의 닉네임·이미지가 그 값과 다르면, 되살린 문서를 직접 `users` 값으로 고친다
+  - 화분 생성에 붙은 트리거는 없다. 화분 수정 트리거(`unlockProfileLevelOnPotLevelUp`)는 화분을 고칠 때마다 실행되지만, `potLevel`이 그대로면 아무것도 쓰지 않고 끝난다. 그래서 `potTotalStudyingTime`만 고치면 영향이 없다
 - 문서가 많으면 콘솔로 옮기기 어렵다. 그때는 복원 DB에서 해당 문서만 읽어 `(default)`에 쓰는 Admin SDK 스크립트가 필요하다 (아직 만들지 않음)
 - 이 방법도 아직 실제로 해 보지 않았다 (**미확인**)
 
@@ -274,12 +289,12 @@ firebase firestore:databases:delete restore-20261118 --project plant-82b09
 - 성공 메시지에는 DB 이름 대신 내부 ID(`.../databases/9d480eda-...` 같은 UUID)가 나온다. 이름이 안 보여도 정상이다
 - 지운 뒤 `firebase firestore:databases:list --project plant-82b09`에 `(default)`만 남았는지 확인한다
 
-## 데이터 초기화 직전 (#642)
+## 데이터 초기화 직전
 
-비공개 테스트 전 데이터 초기화(`Tags`만 남김)처럼 큰 삭제를 하기 전에:
+비공개 테스트 전 데이터 초기화(#642, 2026-11-30에 끝남. 아래 "실행 기록")처럼 큰 삭제를 하기 전에:
 
 1. `firebase firestore:backups:list --location asia-northeast3 --project plant-82b09`로 가장 최근 백업이 `READY`인지와 그 스냅샷 시각을 확인한다 (백업 시각이 매일 달라서 간격이 24시간을 넘을 수 있다. 실제 안전장치는 3단계의 PITR이다)
-2. 아래 명령으로 `Tags` 문서 수를 세어 적어 둔다 (2026-11-19 기준 32개). Cloud Shell의 `~/plant-restore-check` 폴더("문서 수 대조"에서 `firebase-admin`을 설치한 곳)에서 실행한다
+2. 아래 명령으로 `Tags` 문서 수를 세어 적어 둔다 (2026-12-18 #893으로 예전 문서 32개를 지우고 대분류를 넣은 뒤 10개). Cloud Shell의 `~/plant-restore-check` 폴더("문서 수 대조"에서 `firebase-admin`을 설치한 곳)에서 실행한다
 
    ```bash
    cd ~/plant-restore-check
@@ -290,6 +305,19 @@ firebase firestore:databases:delete restore-20261118 --project plant-82b09
 
 - `count.js`는 복원 DB와 비교하는 용도라 `(default)`만 세지 못한다 (DB 이름을 빠뜨리거나 `(default)`를 적으면 종료). 그래서 `Tags`는 위 명령으로 센다
 
+### 실행 기록: 비공개 테스트 전 초기화 (#642, 2026-11-30)
+
+| 항목 | 내용 |
+|---|---|
+| 직전 백업 | 스냅샷 `2026-11-29T15:19:52Z`, `READY` |
+| 시작 직전 시각 | `2026-11-30T13:02:23Z` (PITR로 되돌릴 때 쓸 시각은 `13:02:00Z`. 보관 7일이 지나 지금은 쓸 수 없음) |
+| 지운 컬렉션 | `users`, `posts`, `activities`, `nicknames`, `reports`, `feedbacks`, `studying` (하위 컬렉션 포함, `13:03:18Z`에 끝남) |
+| 남긴 컬렉션 | `Tags`, `config` |
+| `Tags` 문서 수 | 전후 모두 32개. 2단계의 Cloud Shell 명령이 아니라 Firestore REST API 집계로 셈 |
+| Auth 사용자 | 9명을 따로 삭제 (`13:05:46Z` 시작). Auth는 Firestore 백업·PITR로 되살릴 수 없음 |
+
+자세한 기록은 #642의 [Firestore 초기화 댓글](https://github.com/LIKELION-Android-BOOTCAMP-6th/Plant/issues/642#issuecomment-7279305852)과 [Auth 삭제 댓글](https://github.com/LIKELION-Android-BOOTCAMP-6th/Plant/issues/642#issuecomment-7279355978)에 있다. 앞 댓글의 "Auth 사용자 9명은 지우지 않음"은 삭제 전 상태다.
+
 ## 복원 테스트 기록
 
 | 날짜 | 방법 | 복원 DB | 문서 수 대조 | 삭제 | 비고 |
@@ -299,5 +327,5 @@ firebase firestore:databases:delete restore-20261118 --project plant-82b09
 
 - 2026-11-19 삭제 보호를 켠 뒤 임시 DB 3개(`restore-protect-test`, `clone-protect-test`, `clone-protect-test2`)로 "두 방법 공통"의 삭제 보호 표를 확인했다. 삭제 보호가 켜진 `clone-protect-test2`는 바로 지우면 거부되고, "복원 DB 삭제" 1~3단계대로 끈 뒤 지워졌다. 3개 모두 지우고 목록에 `(default)`만 남음 (문서 수 대조는 하지 않음)
 - 표의 두 테스트에서 문서 수는 위 `count.js`와 같은 `collectionGroup` 집계를 Firestore REST API(`runAggregationQuery`)로 실행해 셌다 (PC에 `gcloud`·Admin SDK 인증이 없어서 Firebase CLI 로그인 토큰을 씀)
-- `count.js` 자체는 Firestore 에뮬레이터에서 두 DB에 다른 개수의 문서를 넣고 실행해 확인했다: 하위 컬렉션(`pots`·`logs`) 포함 개수, 개수가 다를 때 "다름" 표시, 목록에 없는 최상위 컬렉션 표시, DB 이름을 빠뜨리거나 `(default)`를 적으면 안내 문구와 함께 종료 코드 1로 끝남. Cloud Shell에서는 아직 실행하지 않았다 (**미확인**)
-- "데이터 초기화 직전" 2단계의 `Tags` 개수 명령은 Firestore 에뮬레이터에서 실행해 개수 출력과 종료 코드 0을 확인했다. Cloud Shell에서는 아직 실행하지 않았다 (**미확인**)
+- `count.js` 자체는 Firestore 에뮬레이터에서 두 DB에 다른 개수의 문서를 넣고 실행해 확인했다: 하위 컬렉션(`pots`·`logs`) 포함 개수, 개수가 다를 때 "다름" 표시, 목록에 없는 최상위 컬렉션 표시, DB 이름을 빠뜨리거나 `(default)`를 적으면 안내 문구와 함께 종료 코드 1로 끝남. Cloud Shell에서 실행한 기록은 없다 (**미확인**)
+- "데이터 초기화 직전" 2단계의 `Tags` 개수 명령은 Firestore 에뮬레이터에서 실행해 개수 출력과 종료 코드 0을 확인했다. Cloud Shell에서 실행한 기록은 없다 (**미확인**. #642 초기화 때는 REST API로 셈)

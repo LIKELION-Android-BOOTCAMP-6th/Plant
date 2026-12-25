@@ -11,7 +11,7 @@
 | 패키지명 (`applicationId`) | `com.a32b.plant.dev` | `com.a32b.plant` |
 | 기기에 보이는 앱 이름 | Plant Dev | Plant |
 | `google-services.json` 위치 | `app/src/debug/google-services.json` | `app/src/release/google-services.json` |
-| CI 시크릿 | `GOOGLE_SERVICES_JSON_DEV` | 없음 (CI는 debug만 빌드. 예전 `GOOGLE_SERVICES_JSON`은 main 머지 뒤 삭제 예정, 아래 설정 현황) |
+| CI 시크릿 | `GOOGLE_SERVICES_JSON_DEV` | 없음 (CI는 debug만 빌드. 예전 `GOOGLE_SERVICES_JSON`은 삭제함, 아래 설정 현황) |
 
 - 패키지명이 달라서 한 기기에 두 앱을 같이 설치할 수 있다. 로그인 상태·로컬 백업(DataStore) 같은 앱 데이터도 따로 저장된다
 - `google-services.json`은 두 파일 모두 `.gitignore`(`app/src/*/google-services.json`)에 있어 커밋되지 않는다. 팀 채널로 받는다
@@ -39,7 +39,7 @@
 
 ### #846이 들어가지 않은 브랜치를 빌드할 때
 
-develop을 아직 받지 않은 작업 브랜치나 release 머지 전의 main처럼 이 변경이 없는 브랜치는 debug 패키지가 `com.a32b.plant`다.
+#846 전에 갈라져 develop을 아직 받지 않은 작업 브랜치는 debug 패키지가 `com.a32b.plant`다. (main에는 2026-12-17 #927로 들어갔다)
 - 위 절차대로 준비한 PC에서 그 브랜치를 debug로 빌드하면, 플러그인이 `app/src/debug/`의 개발용 파일을 먼저 집는데 그 파일에는 `com.a32b.plant.dev`만 있어 `No matching client found for package name 'com.a32b.plant'`로 실패한다 (빌드로 확인하지 않음. 플러그인이 빌드 타입 폴더 파일 하나만 쓰는 동작에서 나온 결과)
 - 작업 브랜치는 develop을 받으면(merge 또는 rebase) 해결된다
 - 그 브랜치의 `.gitignore`에는 `app/src/*/google-services.json`이 없어, 두 파일이 untracked로 보인다. 그 브랜치에서는 이 두 파일을 커밋하지 않는다 (`git add -A`·`git add .` 주의)
@@ -48,7 +48,7 @@ develop을 아직 받지 않은 작업 브랜치나 release 머지 전의 main�
 
 규칙·색인·함수는 **개발 프로젝트에 먼저 배포해 확인한 뒤** 운영에 배포한다.
 
-법률 문서 Hosting은 개발 프로젝트를 거치지 않고 [LEGAL_HOSTING.md](LEGAL_HOSTING.md) 절차대로 운영에 배포한다. 앱은 debug 빌드에서도 운영 Hosting 주소를 열어(`LegalUrls`) 개발 프로젝트에 올려도 앱으로 확인할 방법이 없기 때문이다 (이슈 #846의 "규칙·색인·Functions·Hosting은 dev에 먼저 배포해 확인"과 다르게 정함).
+법률 문서와 앱 이용 가이드 Hosting은 개발 프로젝트를 거치지 않고 [LEGAL_HOSTING.md](LEGAL_HOSTING.md) 절차대로 운영에 배포한다. 앱은 debug 빌드에서도 운영 Hosting 주소를 열어(`LegalUrls`, `GuideUrls`) 개발 프로젝트에 올려도 앱으로 확인할 방법이 없기 때문이다 (이슈 #846의 "규칙·색인·Functions·Hosting은 dev에 먼저 배포해 확인"과 다르게 정함).
 
 ```bash
 # 1) 지금 어느 프로젝트를 보고 있는지 확인 (배포 전 매번)
@@ -67,7 +67,7 @@ firebase deploy --only functions --project prod
 - `default`를 개발 프로젝트로 둔 이유: `--project` 없이 실수로 배포해도 운영이 아니라 개발 프로젝트에 가게 하려는 것이다. 단 아래 경우는 운영으로 갈 수 있어 1)의 확인이 필요하다
   - `firebase use prod`(또는 프로젝트 ID)를 실행한 적이 있는 레포: 선택은 실행한 폴더가 아니라 `firebase.json`이 있는 폴더(레포 루트) 기준으로 그 PC에 저장된다(`functions/` 안에서 실행해도 같다). 그래서 그 레포와 그 아래 폴더(예: 메인 폴더 안에 만든 worktree)에서 그 선택이 계속 남는다 (CLI가 상위 폴더로 올라가며 선택을 찾는다)
     - 운영 작업이 끝나면 고를 때와 같은 폴더(메인 폴더 또는 worktree)에서 `firebase use dev`로 되돌린다. worktree에도 `firebase.json`이 있어 worktree에서 고른 선택은 worktree 기준으로 따로 저장되므로, worktree에서 되돌려도 메인 폴더의 선택은 그대로다 (firebase-tools 15.34.0 `lib/detectProjectRoot.js`·`lib/commands/use.js`, 실행으로는 확인하지 않음)
-  - 이 변경이 들어가지 않은 브랜치(예: release 머지 전의 main): 그 브랜치의 `.firebaserc` 기본값은 운영(`plant-82b09`)이다
+  - 이 변경이 들어가지 않은 브랜치(예: #846 전에 갈라져 develop을 받지 않은 작업 브랜치): 그 브랜치의 `.firebaserc` 기본값은 운영(`plant-82b09`)이다
 - `functions/package.json`의 npm 스크립트 `deploy`(`firebase deploy --only functions`), `logs`(`firebase functions:log`), `shell`(`firebase functions:shell`, `start`도 이것을 실행), `serve`(`firebase emulators:start --only functions`)도 `--project`가 없어 위 규칙을 따른다. 예를 들어 고른 프로젝트가 없는 폴더에서 운영 함수 로그를 보려고 `npm run logs`를 실행하면 개발 프로젝트 로그가 나온다. 운영 로그는 `firebase functions:log --project prod`처럼 프로젝트를 붙여 본다. `serve`의 주의점은 [FIREBASE_EMULATOR.md](FIREBASE_EMULATOR.md)의 `--project demo-plant` 항목과 같다
 - 함수 배포에 `--force`를 기본으로 붙이지 않는다. `--force`는 **지금 폴더의 코드에 없는 함수를 묻지 않고 삭제**하기도 한다 (`firebase deploy --help`: "delete Cloud Functions missing from the current working directory and bypass interactive prompts"). 운영 배포는 배포할 함수가 모두 들어 있는 최신 브랜치에서 한다
   - 실패 시 재시도하는 트리거 함수를 **새로** 만들거나, 이미 있는 함수에 재시도를 **새로** 켜는 배포(프로젝트에 처음 배포할 때 등)에서는 CLI가 확인을 받는다. 이미 재시도로 배포된 함수만 있으면 묻지 않는다 (firebase-tools 15.34.0 `lib/deploy/functions/prompts.js`)
@@ -84,7 +84,7 @@ firebase deploy --only functions --project prod
 
 ## 개발 프로젝트 설정 현황
 
-2026-12-14 기준. 콘솔 작업은 프로젝트 소유자가 한다.
+날짜가 없는 항목은 2026-12-14 기준. 콘솔 작업은 프로젝트 소유자가 한다.
 
 | 항목 | 상태 | 비고 |
 |---|---|---|
@@ -97,11 +97,12 @@ firebase deploy --only functions --project prod
 | Firestore 생성 (`asia-northeast3`, Standard) | 완료 | 위치는 생성 후 바꿀 수 없다. 개발용이라 백업·PITR·삭제 보호는 꺼 둠 |
 | 규칙·색인 배포 | 완료 (2026-12-10) | `firebase deploy --only firestore:rules,firestore:indexes --project dev` |
 | Functions 배포 | 완료 (2026-12-10) | `firebase deploy --only functions --project dev --force`. 처음에 `--force` 없이 AI 에이전트의 셸 도구(입력을 받을 수 없는 실행)로 실행해 위 재시도 확인 오류로 함수를 만들기 전에 멈춤. `--force`로 처음 배포했을 때는 2개(`checkAttendance`, `deleteAccount`)만 성공하고 8개가 실패함: Firestore 트리거 5개는 Eventarc 서비스 에이전트 권한 오류(`Permission denied while using the Eventarc Service Agent`), `openBonusBoxes`와 예약 함수 2개는 `Build failed ... An unexpected error occurred`(원인 미확인). 4분 뒤 다시 배포해 8개 모두 성공. 이미지 정리 정책(1일)은 CLI가 자동 설정. 그런데 `openBonusBoxes`는 Cloud Run 공개 호출 권한(`allUsers` "Cloud Run 호출자")이 빠져 있어 앱 호출이 함수 전에 Cloud Run에서 거부되었다 (`The request was not authorized to invoke this service`). 2026-12-14 소유자가 콘솔에서 추가했다. 추가 직후 시도(08:52Z)는 아직 거부, 약 2분 뒤(08:54Z) 박스 열기 성공. 원인: 첫 배포(함수 로그 `CreateFunction`)가 빌드에서 실패해 권한을 넣는 단계 전에 멈췄고, 다시 배포는 `UpdateFunction`으로 갔고 firebase-tools 15.34.0은 고치는 배포에서 Callable 공개 호출 권한을 넣지 않는다(`fabricator.js`, 위 배포 안내). 첫 배포에 성공한 `checkAttendance`는 콘솔에 권한이 있었고, `deleteAccount`는 앱 호출이 성공했다. 2026-12-14 #608 함수 강제 배포: 위 "unexpected error" 멈춤 뒤 `FUNCTIONS_DISCOVERY_TIMEOUT=60`을 붙여 다시 실행해 10개 모두 성공 (`--force` 불필요. 변수와는 관계없는 오류로 본다, 위 배포 안내) |
-| 시작 데이터: `Tags` 컬렉션 | 완료 (2026-12-10) | 운영 `Tags` 32개를 같은 문서 ID로 복사 (Firestore REST API, Firebase CLI 로그인 계정). 운영에서 태그를 바꾸면 개발에도 따로 반영해야 한다 |
+| 시작 데이터: `Tags` 컬렉션 | 완료 (2026-12-10) | 운영 `Tags` 32개를 같은 문서 ID로 복사 (Firestore REST API, Firebase CLI 로그인 계정). 운영에서 태그를 바꾸면 개발에도 따로 반영해야 한다. 이후 #893으로 두 프로젝트 모두 대분류 10개로 바꿈 (운영 2026-12-18) |
 | 시작 데이터: `config/app` | 완료 (2026-12-11) | `minVersionCode` = 1 (number), `message` 없음. Firestore REST API로 새로 만듦. 강제 업데이트 설정 ([FORCE_UPDATE.md](FORCE_UPDATE.md)). 없어도 앱은 기존 흐름으로 동작. 강제 업데이트를 debug 빌드로 확인할 때는 운영이 아니라 이 프로젝트에 넣는다 |
 | App Check 디버그 토큰 | 완료 (2026-12-14) | Z Flip 3 포함 3개 등록 (팀원 토큰은 2026-12-14 소유자가 등록). Z Flip 3은 개발 함수 로그 `"app":"VALID"` 확인 (아래 "함수 App Check 강제 확인"). 팀원 기기는 로그로 확인하지 않음. 새 기기·재설치로 토큰이 바뀌면 다시 등록한다. 앱의 Play Integrity 제공자 등록 여부는 확인하지 않음 (debug 빌드는 디버그 토큰만 씀). Firestore 강제는 프로젝트마다 콘솔에서 켜지만, 함수 강제(`enforceAppCheck`, #608)는 코드라 이 프로젝트에도 같이 배포된다. 그래서 #608 함수 강제를 배포하기 **전에** 끝내야 debug 빌드의 Callable 함수가 거부되지 않는다 ([APP_CHECK.md](APP_CHECK.md)) |
+| Firestore App Check 강제 | 완료 (2026-12-16) | 소유자가 콘솔에서 켬 (App Check API `updateTime` 05:03:55Z). 이제 디버그 토큰을 등록하지 않은 debug 빌드는 Firestore 요청도 거부된다. 켠 뒤 지표와 Z Flip 3 확인은 [APP_CHECK.md](APP_CHECK.md#firestore-강제-진행) |
 | API 키 앱 제한 | 완료 (2026-12-11) | 개발 프로젝트의 Android 키에 `com.a32b.plant.dev` + 팀원 SHA-1 3개(Firebase 등록 SHA-1과 같음, 소유자가 콘솔에서 대조) ([API_KEY_OAUTH.md](API_KEY_OAUTH.md) 방식). 동작 확인은 Z Flip 3 1대: 저장 5분 뒤 debug를 새로 설치한 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없음. 새 PC SHA-1은 Firebase와 이 키 제한 두 곳에 추가 |
-| CI 시크릿 `GOOGLE_SERVICES_JSON_DEV` | 완료 | 예전 시크릿 `GOOGLE_SERVICES_JSON`은 이 변경이 main까지 머지된 뒤 삭제한다 (그 전까지 main의 워크플로가 씀) |
+| CI 시크릿 `GOOGLE_SERVICES_JSON_DEV` | 완료 | 예전 시크릿 `GOOGLE_SERVICES_JSON`은 이 변경이 main에 머지된 뒤(#927, 2026-12-17) 삭제함 (2026-12-24 확인: 남은 시크릿은 `GOOGLE_SERVICES_JSON_DEV` 하나) |
 
 ## 실기기 확인
 
@@ -156,6 +157,6 @@ develop(`bf26854a`, #916 머지 커밋)의 함수를 개발 프로젝트에 배�
 ## 운영 프로젝트에서 그대로인 것
 
 - release 빌드, Play 스토어 배포, Crashlytics(release에서만 수집), Play Integrity App Check
-- 법률 문서 주소(`https://plant-82b09.web.app/...`)는 debug 빌드에서도 운영 Hosting 주소를 연다 (`LegalUrls`)
+- 법률 문서와 앱 이용 가이드 주소(`https://plant-82b09.web.app/...`)는 debug 빌드에서도 운영 Hosting 주소를 연다 (`LegalUrls`, `GuideUrls`)
 - 운영 데이터를 다루는 문서([FIRESTORE_BACKUP.md](FIRESTORE_BACKUP.md), [ACCOUNT_DELETION_REQUEST.md](ACCOUNT_DELETION_REQUEST.md), [LEGAL_HOSTING.md](LEGAL_HOSTING.md))에서 운영을 대상으로 하는 명령(firebase 명령, 계정 삭제 스크립트 `deleteAccountByEmail.js`)은 `--project plant-82b09`를 명시한다. 에뮬레이터 명령은 `--project demo-plant`다. 그동안 `--project`가 빠져 있던 `FIRESTORE_BACKUP.md`의 `firestore:databases:list` 한 곳에 붙였고, "프로젝트가 하나뿐"·"`.firebaserc` 기본값이 운영"이라는 안내 문구를 고쳤다
 - 강제 업데이트(`config/app`)를 debug로 확인하는 절차는 개발 프로젝트 기준으로 바꿨다 ([FORCE_UPDATE.md](FORCE_UPDATE.md))

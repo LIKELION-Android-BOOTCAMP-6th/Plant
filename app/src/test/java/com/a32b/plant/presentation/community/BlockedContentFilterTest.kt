@@ -42,7 +42,7 @@ class BlockedContentFilterTest {
         val comments = listOf(
             comment("c1", "bad"),
             comment("c2", "me"),
-            Comment.createPending(CommentUser("me", "나", "0"), "등록 중", 0L)
+            Comment.createPending("pending1", CommentUser("me", "나", "0"), "등록 중", 0L)
         )
         val visible = BlockedContentFilter.visibleComments(comments, blocked)
         assertEquals(listOf("me", "me"), visible.map { it.user.uid })

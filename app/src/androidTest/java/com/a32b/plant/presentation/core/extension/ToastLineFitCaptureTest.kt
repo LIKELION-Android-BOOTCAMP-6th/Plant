@@ -32,10 +32,10 @@ class ToastLineFitCaptureTest {
     private val messages = listOf(
         // 대조군 (#531, 80029a18 이전 문구)
         "인터넷 연결이 원활하지 않아 출석 결과를 받지 못했어요. 출석판을 확인한 뒤 다시 시도해주세요.",
-        // StudyingRepositoryImpl — 사유를 찾지 못한 저장 거부 (UNRESOLVED_REJECTION_MESSAGE)
+        // StudySaveStateMapper — 사유를 찾지 못한 저장 거부 (UNRESOLVED_REJECTION_MESSAGE)
         "저장하지 못했어요. 기기 시간이 빠르면 잠시 후 다시 저장해 주세요.",
         // LevelUpPotUseCase — Lv.5에서 재료 5종이 모두 부족할 때 (가장 긴 경우, LevelUpCondition 순서)
-        "영양제, 비료, 물, 햇빛, 정성이(가) 부족해요.",
+        "정성, 햇빛, 물, 비료, 영양제이(가) 부족해요.",
         // SignInScreen
         "기기에 등록된 Google 계정이 없어요. 설정에서 계정을 추가해주세요.",
         // StudyingRepositoryImpl — 로컬 백업 실패
@@ -60,6 +60,7 @@ class ToastLineFitCaptureTest {
         "구글 로그인에 실패했어요.\n다시 시도해주세요.",
         // DeleteActivitiesUseCase — 개수가 큰 경우
         "100개 중 100개 삭제에 실패했어요.",
+        "100개 중 100개 좋아요 취소에 실패했어요.",
         // SignInViewModel — 닉네임 최대 10자
         "가나다라마바사아자차님 환영해요.",
     )

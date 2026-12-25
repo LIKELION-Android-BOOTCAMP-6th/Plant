@@ -61,6 +61,23 @@ function getTriggerFreeDb() {
 }
 
 /**
+ * 트랜잭션에서 읽기만 되고, 쓰려고 하면 실패하는 db를 돌려준다.
+ * "이미 처리됐으면 쓰지 않는다"를 확인할 때 쓴다.
+ * 문서의 updateTime 비교로는 확인할 수 없다: 같은 값을 다시 써도 updateTime이 그대로다
+ * (에뮬레이터에서 확인, #620)
+ * @return {Object} collection·runTransaction만 있는 db
+ */
+function getReadOnlyTransactionDb() {
+  return {
+    collection: (path) => db.collection(path),
+    runTransaction: (run) => db.runTransaction(
+        // update·set 등이 없어 부르면 TypeError로 실패한다
+        (transaction) => run({get: (target) => transaction.get(target)}),
+    ),
+  };
+}
+
+/**
  * Firestore 에뮬레이터의 모든 문서를 지운다.
  * @param {string} [databaseId] 지울 DB. 기본은 (default)
  * @return {Promise<void>}
@@ -94,7 +111,9 @@ async function clearAuth() {
 // 처음 실행되는 함수는 에뮬레이터가 코드를 불러오느라 몇 초 걸릴 수 있어 제한 시간을 넉넉히 둔다.
 // ⚠️ "아무것도 바뀌지 않음"(두 번째 실행은 지급하지 않음 등)은 이 방식으로 끝을 알 수 없다.
 //    그런 테스트는 트리거가 끝난 표시(rewardStatus 등)를 먼저 기다린 뒤 값을 비교한다.
-const DEFAULT_WAIT_TIMEOUT_MS = 20000;
+// 함수를 하나씩 실행하므로 앞 테스트 파일이 남긴 트리거도 먼저 끝나야 한다
+// (#635에서 트리거가 늘어 탈퇴 테스트 다음 파일의 첫 트리거가 20초를 넘겨 60초로 늘림)
+const DEFAULT_WAIT_TIMEOUT_MS = 60000;
 const DEFAULT_WAIT_INTERVAL_MS = 200;
 
 /**
@@ -266,6 +285,7 @@ module.exports = {
   clearFirestore,
   clearAuth,
   getTriggerFreeDb,
+  getReadOnlyTransactionDb,
   waitFor,
   waitForDoc,
   signIn,

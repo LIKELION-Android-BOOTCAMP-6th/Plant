@@ -11,13 +11,13 @@
 | 바뀌는 것 | 함께 확인할 곳 |
 |-----------|---------------|
 | 수집 항목·SDK 추가/설정 변경 | 처리방침(`docs/legal/privacy.md`), 이 문서 2절(데이터 보안), 4절(광고 ID). 2절 답변이 바뀌면 Play Console 데이터 보안 양식도 다시 입력해 저장하고, "CSV 파일로 내보내기"로 2절 "콘솔 입력 기록"처럼 다시 대조한다 (2026-12-01부터 콘솔에 값이 저장되어 있음) |
-| release 빌드에서 R8(`isMinifyEnabled`)을 켬 | 5절 "가독화 파일 없음" 경고 기록. 매핑 파일 업로드(Play Console 또는 Crashlytics 매핑 업로드)를 함께 확인 |
+| release 빌드의 R8 설정(`isMinifyEnabled`·`isShrinkResources`, #631에서 켬)이나 `app/proguard-rules.pro` 변경 | 5절 "R8과 매핑 파일". Firestore와 주고받는 클래스가 `data/model` 밖에 있으면 keep 규칙이 적용되지 않으므로 위치도 확인 |
 | SDK 추가·Firebase BoM 버전 변경 (광고 ID를 다시 수집하게 될 수 있음) | release 병합 매니페스트(`./gradlew :app:processReleaseMainManifest`, 결과 `app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml`)에 `AD_ID`·`ACCESS_ADSERVICES_*` 권한이 새로 생기지 않았는지, `AndroidManifest.xml`의 광고 ID 설정(#785)이 그대로인지 확인. 새 권한이 생기면 `tools:node="remove"`를 추가하고 4절 "광고 ID" 행 확인 |
 | Firebase BoM·Firebase SDK 버전 변경 | Firebase [Play 데이터 공개 안내](https://firebase.google.com/docs/android/play-data-disclosure)와 release 의존성을 다시 대조해 2절 "#781 확인 내용" 표 갱신 (예: `firebase-functions`가 끌어오는 `firebase-iid`가 빠지거나 바뀌면 처리방침 1절 사의 인스턴스 ID 토큰 문장 확인) |
 | 의존성 추가·버전 변경 (네이티브 라이브러리 `.so`가 새로 들어오거나 바뀔 수 있음), AGP 버전 변경 (번들 설정이 바뀔 수 있음) | 5절 "16KB 페이지 크기 지원"의 "다시 확인할 때" 절차대로 다시 확인 (#611) |
 | 탈퇴 처리(`functions/accountDeletion.js`의 `deleteUserData`), 계정 삭제 안내 1절이 인용하는 탈퇴 경로 문구(`BottomBar.kt` "마이페이지", `MypageScreen.kt` "계정 관리", `AccountManageScreen.kt` 회원탈퇴·확인 창 문구·버튼, `DeleteAccountViewModel.kt` 완료 안내) | 계정 삭제 안내(`docs/legal/account-deletion.md`), 처리방침 3절, 이 문서 3절 |
 | `StudyingTimerService`의 서비스 유형·서브타입, 서비스 동작(`onStartCommand`, `START_NOT_STICKY`, 알림 갱신·주기 저장 간격) | `AndroidManifest.xml`, 이 문서 1절 (1절 "녹화 기록"의 영상을 다시 찍을지 포함) |
-| 학습 타이머 서비스를 시작·중지하는 곳(`StudyingViewModel`의 `sendServiceIntent` 호출, `StudyingTimerServiceController.stop()` 호출, 알림을 눌렀을 때 여는 화면) | 이 문서 1절 실제 동작 표와 영어 설명, 1절 "녹화 기록"의 영상을 다시 찍을지 |
+| 학습 타이머 서비스를 시작·중지하는 곳(`StudySessionController`가 부르는 `StudyingTimerLauncher`, 알림의 일시정지·재생 버튼, 알림을 눌렀을 때 여는 화면) | 이 문서 1절 실제 동작 표와 영어 설명, 1절 "녹화 기록"의 영상을 다시 찍을지 |
 
 ## 1. 포그라운드 서비스 권한
 
@@ -27,20 +27,21 @@
 - 서비스: `StudyingTimerService`, `foregroundServiceType="specialUse"`
 - 서브타입(`PROPERTY_SPECIAL_USE_FGS_SUBTYPE`): "User-initiated study stopwatch that keeps counting elapsed time and shows it in an ongoing notification while the timer is running"
 
-### 실제 동작 (코드, `StudyingTimerService.kt`·`StudyingViewModel.kt`)
+### 실제 동작 (코드, `StudySessionController.kt`·`StudyingTimerService.kt`·`StudyingNotifications.kt`)
 
-서비스를 시작·중지하는 곳을 앱 전체에서 검색해 나열했다 (`ACTION_START`·`ACTION_PAUSE`·`ACTION_STOP`·`stopService`·`StudyingTimerServiceController.stop()`). 디버그 빌드 전용 경로는 따로 표시했다.
+서비스를 시작·중지하는 곳을 앱 전체에서 검색해 나열했다 (`ACTION_START`·`ACTION_PAUSE`·`ACTION_RESUME`·`ACTION_SYNC`·`stopService`). 화면 버튼과 알림 버튼은 모두 `StudySessionController`를 거친다 (#883). 디버그 빌드 전용 경로는 따로 표시했다.
 
 | 동작 | 코드 |
 |------|------|
-| 시작: 세션을 시작할 때 목표 입력 창을 닫으면("완료", 또는 "닫기" — 작성한 글이 있으면 "버리기"까지), 일시정지 뒤 "학습하기"를 누를 때, 공부 중에 연 종료 확인 창을 종료하지 않고 닫을 때, 학습 화면에 들어갈 때 같은 화분의 공부 중 백업이 남아 있을 때(일시정지 상태가 아니던 세션). 마지막 경우는 주로 시스템이 백그라운드에서 앱 프로세스를 끝낸 뒤 앱으로 돌아와 학습 화면이 복원될 때다. 앱을 새로 시작하면 보통은 홈의 복구 창이 먼저 떠서 이어서 공부하지 않지만, 쌓인 시간이 0인 백업은 복구 창 대상이 아니라(`isRecoverableBy`: `time > 0L`, 밀리초) 학습 화면에 들어가면 바로 이어짐(목표도 없는 0 백업은 목표 입력 창만 다시 띄움) | `startStopwatch()` → `ACTION_START` → `startForeground(...)` (목표 입력 창 닫기: `onStudyingStatusChange(restore)`, 종료 확인 창 닫기: `onStudyingStatusChange(true)`, 복원: `restoreFromLocalBackup`) |
-| 디버그 빌드 전용: 공부 중 "+1h" 버튼은 서비스에 늘어난 시간을 다시 보냄 | `addDebugTime()` → `ACTION_START` (develop 기준 `BuildConfig.DEBUG`일 때만 버튼 표시, #590) |
-| 실행 중 알림의 경과 시간을 1초마다 갱신 | `ms - lastNotificationMs >= 1_000L`일 때 `updateNotification(ms)` |
-| 실행 중 30초마다 기기에 학습 시간 백업 (강제 종료 뒤 복원용) | `ms - lastSaveMs >= LOCAL_BACKUP_INTERVAL_MS`(`30_000L`)일 때 `saveTime(ms)` |
-| 알림을 누르면 앱이 열림. 학습 화면이 남아 있으면 학습 화면으로 돌아오고, 최근 앱에서 밀어서 닫은 뒤라면 로그인 상태일 때 홈이 열려 아래 "홈 화면이 보일 때마다" 줄처럼 서비스가 정리되고 복구 창이 뜸 (세션 만료면 로그인 화면, 업데이트가 필요하면 업데이트 안내가 열리고 같은 줄의 다른 경로로 서비스가 정리됨. 자동 로그인 결과가 로그인 안 됨·실패면 로그인 화면이 열리지만 `SplashViewModel`이 `startSignIn()`만 불러 서비스·알림이 남고, 로그인해 홈이 보일 때 정리됨. 로그인하지 않고 나가면 계속 남음) | `setContentIntent(contentIntent)` (`MainActivity`를 `FLAG_ACTIVITY_SINGLE_TOP or FLAG_ACTIVITY_NEW_TASK`로 엶) |
-| 일시정지(일시정지 버튼, 공부 중에 종료 확인 창 열기: "학습종료" 버튼·뒤로 가기) → 서비스와 알림 종료 | `stopStopwatch()` → `ACTION_PAUSE` → `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(startId)` |
-| 학습 종료, 시작한 지 7일이 지난 세션(`stopIfSessionTooOld`), 오류 창 확인(`onErrorConfirmClicked`) → 서비스와 알림 종료 | `ACTION_STOP` → `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf()` |
-| 세션 만료, 업데이트 필요 화면, 홈 화면이 보일 때마다(처음 들어올 때 포함) → 남아 있는 서비스 정리. 예: 공부 중 최근 앱에서 밀어서 닫으면 프로세스·서비스·알림은 남고 화면만 사라지며, 그 뒤 알림을 누르면 홈이 열려 서비스·알림이 정리되고 복구 창("이전 학습 기록 발견")이 뜸. 복구 창의 시간은 마지막으로 백업한 시간이라 직전 알림 시간보다 짧을 수 있음 (이 경우 마지막 백업은 학습 화면이 가려질 때 `onScreenStopped`가 쓴 값이거나 그 뒤 서비스의 주기 저장 값) (2026-11-25 SM-N986N Android 13, develop `4d24fa5c` debug 빌드로 확인. 다른 기기·OS는 미확인) | `StudyingTimerServiceController.stop()` → `stopService(...)` (`MainActivity`, `HomeViewModel.onHomeResumed`) |
+| 시작: 세션을 시작할 때 목표 입력 창을 닫으면("완료", 또는 "닫기" — 작성한 글이 있으면 "버리기"까지), 일시정지 뒤 "학습하기"를 누를 때, 공부 중에 연 종료 확인 창을 종료하지 않고 닫을 때, 학습 화면에 들어갈 때 같은 화분의 공부 중 백업이 남아 있을 때(일시정지 상태가 아니던 세션). 마지막 경우는 주로 시스템이 백그라운드에서 앱 프로세스를 끝낸 뒤 앱으로 돌아와 학습 화면이 복원될 때다. 앱을 새로 시작하면 보통은 홈의 복구 창이 먼저 떠서 이어서 공부하지 않지만, 쌓인 시간이 0인 백업은 복구 창 대상이 아니라(`isRecoverableBy`: `time > 0L`, 밀리초) 학습 화면에 들어가면 바로 이어짐(목표도 없는 0 백업은 목표 입력 창만 다시 띄움) | `StudyingViewModel.startStopwatch()` → `StudySessionController.start()` → `ACTION_START` → `startForeground(...)` (목표 입력 창 닫기: `onStudyingStatusChange(restore)`, 종료 확인 창 닫기: `onStudyingStatusChange(true)`, 복원: `openSession`) |
+| 시작: 일시정지 알림의 재생 버튼을 누를 때. 앱 프로세스가 정리된 뒤 눌러도 기기 백업으로 이어짐. 이어갈 세션이 없으면(백업 없음, 다른 계정, 종료한 세션, 7일·24시간 초과) 서비스가 바로 멈추고 알림도 사라짐 | `PendingIntent.getForegroundService` → `ACTION_RESUME` → `startForeground(...)` → `resumeFromNotification()` |
+| 디버그 빌드 전용: 공부 중 "+1h" 버튼은 세션 시간만 늘리고 서비스에 요청을 보내지 않음 | `addDebugTime()` (`BuildConfig.DEBUG`일 때만 버튼 표시, #590) |
+| 실행 중 알림의 경과 시간을 초가 바뀔 때마다 갱신 | `StudyingTimerService.startTimer()` → `updateRunning(time)` |
+| 실행 중 30초마다, 그리고 최근 앱에서 밀어서 닫을 때 기기에 학습 시간 백업 (강제 종료 뒤 복원용) | `StudySessionController.tick()` → `LOCAL_BACKUP_INTERVAL_MS`(`30_000L`)마다 `saveTime()`, `onTaskRemoved` → `saveBackup()` |
+| 알림을 누르면 앱이 열리고 진행 중인 학습 화면으로 감. 최근 앱에서 밀어서 닫은 뒤라면 자동 로그인을 거쳐 학습 화면이 열림 (로그인이 안 되어 있거나 세션 만료면 로그인 화면, 업데이트가 필요하면 업데이트 안내). 자동 로그인이 유저 정보를 읽지 못해 로그인 화면이 열리면 로그아웃은 하지 않으므로 타이머와 알림이 남음: 같은 계정으로 로그인하면 이어지고, 다른 계정이면 정리됨 | `setContentIntent(...)` (`MainActivity`를 `ACTION_OPEN_STUDYING`, `FLAG_ACTIVITY_SINGLE_TOP or FLAG_ACTIVITY_CLEAR_TOP or FLAG_ACTIVITY_NEW_TASK`로 엶) → `requestOpen()` |
+| 일시정지(화면의 일시정지 버튼, 도는 중 알림의 일시정지 버튼, 공부 중에 종료 확인 창 열기: "학습 종료" 버튼·뒤로 가기) → 서비스와 도는 중 알림 종료. 대신 재생 버튼이 있는 일반 알림("학습 일시정지")을 남김: 밀어서 지울 수 있고 30분 뒤 사라짐 | `pause()` → `showPaused(...)`(`setTimeoutAfter`) + `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(lastStartId)` |
+| 학습 종료, 시작한 지 7일이 지난 세션(`stopIfTooOld`), 24시간 도달(버튼 없는 안내 알림을 띄움), 오류 창 확인(`onErrorConfirmClicked`) → 서비스와 알림 종료. 타이머가 이미 멈춰 있으면(종료는 보통 확인 창을 열 때, 오류 창 확인은 항상 이미 멈춰 있음) 서비스는 이미 꺼져 있어 남은 일시정지·24시간 안내 알림만 지움 | 도는 중이면 `ACTION_SYNC` → `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf(lastStartId)` |
+| 로그아웃, 탈퇴, 세션 만료, 업데이트 필요 화면 → 서비스와 알림 종료. 홈 화면이 보일 때는 도는 타이머를 끄지 않고, 복구 창 대신 진행 중인 학습으로 돌아가는 배너를 보여 줌 (#883) | `StudySessionController.close()`·`closeKeepingBackup()` (`MainActivity`, `MyPageViewModel`, `DeleteAccountViewModel`, 현재 유저 관찰, `tick()`의 계정 확인), 홈은 `onHomeShown()`. 홈 복구 창의 "저장"·"폐기"도 `close()`를 부름 (보통 타이머가 멈춘 상태라 일시정지 알림만 지움) |
 | 시스템이 서비스를 끝내도 다시 시작하지 않음 | `START_NOT_STICKY` |
 
 ### 콘솔 설명 초안 (영어)
@@ -55,13 +56,14 @@ Plant is a study app where users grow a virtual plant with the time they spend s
 ### 영상
 
 - 준비: Android 13 이상은 학습 화면에 처음 들어갈 때 알림 권한을 묻는다(`StudyingScreen`의 `POST_NOTIFICATIONS` 요청). 허용해야 알림이 보이므로, 녹화 전에 허용해 두거나 영상에서 허용하는 장면을 넣는다
-- 순서: 학습 화면에 들어가 목표 입력 창에서 "완료" → 타이머 시작 → 홈 버튼으로 앱 나가기 → 알림창에서 시간이 올라가는 것 보여 주기 → 알림 눌러 복귀 → "일시정지"를 누르면 알림이 사라지는 것 보여 주기 → "학습하기"로 다시 시작 → 종료. 녹화 중 최근 앱에서 Plant를 밀어서 닫지 않는다 (밀어서 닫은 뒤 알림을 누르면 학습 화면이 아니라 홈이 열림, 1절 실제 동작 표)
+- 순서: 학습 화면에 들어가 목표 입력 창에서 "완료" → 타이머 시작 → 홈 버튼으로 앱 나가기 → 알림창에서 시간이 올라가는 것 보여 주기 → 알림 눌러 복귀 → "일시정지"를 누르면 시간이 멈추고 알림이 "학습 일시정지"로 바뀌는 것 보여 주기 → 알림의 재생 버튼이나 "학습하기"로 다시 시작 → 종료
 - 링크: YouTube "일부 공개" 등 로그인 없이 볼 수 있는 링크 (2026-11-27 YouTube `watch?v=` 형식 주소로 콘솔에 저장됨. 심사에서 받아들여지는지는 심사 결과로 확인. 2026-12-01 이 링크가 들어간 제출이 거절 없이 "출시됨"으로 게시됨, 5절 "검토 결과")
-- 녹화 빌드: release 빌드로 찍는다 (debug 빌드는 학습 화면에 "+1h [DEBUG]" 버튼이 보임). 영상은 앱 동작이 선언과 같은지 보여 주는 용도라, 영상에 나온 동작과 화면 문구가 심사에 올릴 버전과 같으면 된다 (다시 찍는 기준과 비교할 경로는 아래 "녹화 기록"). 가장 확실한 건 올릴 AAB와 같은 커밋으로 만든 빌드
+- 녹화 빌드: release 빌드로 찍는다 (debug 빌드는 학습 화면에 "+1h [DEBUG]" 버튼이 보임). 영상은 앱 동작이 선언과 같은지 보여 주는 용도라, 영상에 나온 동작과 화면 문구가 심사에 올릴 버전과 같으면 된다 (다시 찍는 기준과 비교할 경로는 아래 "녹화 기록"). 가장 확실한 건 올릴 AAB와 같은 커밋으로 만든 빌드. 단 운영 App Check 강제(함수 2026-12-14, Firestore 2026-12-18) 뒤로는 Play에서 설치하지 않은 로컬 release 설치본의 함수·Firestore 요청이 거부될 것으로 보인다 (확인하지 않음, [APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 이런 설치본으로 찍을 때는 먼저 화면에 운영 데이터가 뜨는지 본다
 
 #### 녹화 기록 (2026-11-27)
 
-- 빌드: develop `4f3d5f28`의 `assembleRelease` (업로드 키 서명, versionName 1.0.0). 이 커밋 이후 영상에 나온 동작이나 화면 문구(아래 "장면 순서"의 버튼·창·알림, 서비스 시작·중지, 알림을 눌렀을 때 여는 화면, 서비스 유형 선언)가 바뀌면 다시 찍는다. 올릴 커밋과 비교할 때 주로 볼 경로: `git log --oneline 4f3d5f28..<올릴 커밋> -- app/src/main/java/com/a32b/plant/presentation/studying app/src/main/java/com/a32b/plant/presentation/home app/src/main/java/com/a32b/plant/presentation/MainActivity.kt app/src/main/java/com/a32b/plant/core/util/TimeFormatter.kt app/src/main/java/com/a32b/plant/core/navigation app/src/main/AndroidManifest.xml app/src/main/res/values/strings.xml app/src/main/res/drawable/ic_notification.xml` (목표 입력 창의 "삭제"·"닫기"와 종료 확인 창의 "취소"는 `strings.xml`의 `common_delete`·`common_close`·`common_cancel`이라, `strings.xml`·`core/navigation`이 결과에 나오면 이 값과 화면 연결이 바뀌었는지 본다. 목록 밖 파일도 화면을 바꿀 수 있어, 결과가 비어도 영상에 보이는 버튼·창·알림 문구는 한 번 대조한다)
+- **다시 찍어야 함**: #883으로 알림에 일시정지·재생 버튼이 생기고 일시정지 뒤에도 일반 알림이 남아, 아래 영상과 동작이 다르다. #883이 들어간 버전을 올리기 전에 다시 찍는다. 서비스 유형·서브타입 선언은 그대로 맞다 (서비스는 여전히 타이머가 도는 동안만 떠 있음). 위 영어 설명은 괄호 "the study screen if it is still open"만 지금 동작보다 좁다 (학습 화면이 닫혀 있어도 열림). 설명을 다시 낼 때 괄호를 뺀다
+- 빌드: develop `4f3d5f28`의 `assembleRelease` (업로드 키 서명, versionName 1.0.0). 이 커밋 이후 영상에 나온 동작이나 화면 문구(아래 "장면 순서"의 버튼·창·알림, 서비스 시작·중지, 알림을 눌렀을 때 여는 화면, 서비스 유형 선언)가 바뀌면 다시 찍는다. 올릴 커밋과 비교할 때 주로 볼 경로: `git log --oneline 4f3d5f28..<올릴 커밋> -- app/src/main/java/com/a32b/plant/presentation/studying app/src/main/java/com/a32b/plant/presentation/home app/src/main/java/com/a32b/plant/presentation/MainActivity.kt app/src/main/java/com/a32b/plant/core/util/TimeFormatter.kt app/src/main/java/com/a32b/plant/core/navigation app/src/main/AndroidManifest.xml app/src/main/res/values/strings.xml app/src/main/res/drawable/ic_notification.xml app/src/main/res/drawable/ic_notification_pause.xml app/src/main/res/drawable/ic_notification_play.xml app/src/main/res/layout/notification_studying_timer.xml` (목표 입력 창의 "삭제"·"닫기"와 종료 확인 창의 "취소"는 `strings.xml`의 `common_delete`·`common_close`·`common_cancel`이라, `strings.xml`·`core/navigation`이 결과에 나오면 이 값과 화면 연결이 바뀌었는지 본다. 목록 밖 파일도 화면을 바꿀 수 있어, 결과가 비어도 영상에 보이는 버튼·창·알림 문구는 한 번 대조한다)
 - 기기: SM-N986N (Android 13), `adb shell screenrecord`로 녹화, 터치 표시(`show_touches`) 켬, 기기 홈 화면은 아이콘 없이 비움, 목표 입력 자판은 영어. 길이 약 66초, 1080x2316, 소리 없음
 - 장면 순서: 홈 "공부 시작" → 알림 권한 창 "허용" → 목표 입력("Mock interview practice") 후 "완료" → 타이머 진행 → 홈 버튼으로 앱 나가기 → 알림창에서 "Plant 학습 중" 알림의 시간 증가 → 알림 눌러 학습 화면 복귀 → "일시정지" → 알림창에 알림 없음 → "학습하기"로 재개 → "학습종료" → 확인 창 "종료" → 결과 화면
 - 녹화 중 확인한 것 (adb): 알림을 누른 뒤 앞 화면이 `MainActivity`(앱 매니페스트의 Activity가 `MainActivity` 하나뿐이라 홈이 열려도 같게 나옴. 학습 화면으로 돌아온 것은 작성자가 영상 장면으로 확인), 일시정지 뒤 `dumpsys activity services`에 `StudyingTimerService` 없음, 재개 뒤 다시 있음
@@ -177,7 +179,7 @@ Google 계정 이름·사진 주소: 앱 코드는 읽지 않음(코드: `displa
 ## 3. 계정 삭제
 
 - 계정 삭제 URL: https://plant-82b09.web.app/account-deletion.html (원본 `docs/legal/account-deletion.md`, 배포 절차 `docs/LEGAL_HOSTING.md`)
-- 앱 안 경로: 마이페이지 > 계정 관리 > 회원탈퇴 → 확인 2번 → Google 계정 재확인 (코드: `AccountManageScreen.kt`)
+- 앱 안 경로: 마이페이지 > 계정 관리 > 회원 탈퇴 → 확인 2번 → Google 계정 재확인 (코드: `AccountManageScreen.kt`)
 - 앱 없이 요청: 문의 메일 (안내 페이지 2절). 운영자 처리 절차: `docs/ACCOUNT_DELETION_REQUEST.md` (#778)
 - 계정을 유지한 채 일부만 삭제: 앱에서 직접 지울 수 있는 것은 내 게시글·댓글, 좋아요·북마크(해제), 화분·학습 기록, 커뮤니티 활동 내역(선택 삭제), 차단(해제). 신고·제보 내용 속 개인정보는 메일로 요청 (안내 페이지 3절 나). 데이터 보안 양식의 "사용자가 계정을 삭제하지 않고도 데이터의 일부 또는 전체를 삭제하도록 요청할 수 있는 방법을 제공하나요?(선택사항)"에 "예"로 답하고, 데이터 삭제 URL에 계정 삭제 URL과 같은 주소를 넣음 (2026-12-01. 다른 선택지 "아니요(하지만 사용자 데이터가 90일 이내에 자동으로 삭제됨)"는 자동 삭제가 없어 해당 없음)
   - 코드: `CommunityDetailViewModel.deletePost`·`deleteComment`·`ToggleLikeUseCase`·`ToggleBookmarkUseCase`, `StudyPlanDetailViewModel`(`DeleteEntirePotUseCase`·`DeleteStudyLogUseCase`), `CommunityActivityViewModel.deleteSelected`, `BlockedUsersViewModel`(`UnblockUserUseCase`)
@@ -199,14 +201,36 @@ Google 계정 이름·사진 주소: 앱 코드는 읽지 않음(코드: `displa
 
 - 테스터 목록(이메일·Google 그룹), 국가, 스토어 등록 정보(앱 이름·설명·스크린샷·아이콘)
   - 2026-11-29 "비공개 테스트 - Alpha" 트랙에 테스터 목록(이메일 목록 14명, 팀원 계정 5개 포함)·의견 이메일·국가(대한민국) 저장함. 자세한 내용은 `docs/CLOSED_TEST_TESTER_GUIDE.md` 2부 "Play Console 설정"
+  - 2026-11-30 같은 목록을 전체 15명(팀원 계정 포함)으로 늘려 저장함 (#665)
 - 개발자 계정 종류: 개인 (2026-11-28 콘솔 "내 정보"에서 확인). 2023-11-13 이후 만든 개인 계정이라 프로덕션 신청 전에 비공개 테스트 12명·14일 조건이 붙음 (근거는 `docs/CLOSED_TEST_TESTER_GUIDE.md` 2부 "개발자 계정 종류 확인")
 - 올릴 파일: #621 서명 AAB
   - 2026-12-01 결정: 내부 테스트에 올린 versionCode 2(main `3d6c6e9e`)를 비공개 테스트 - Alpha 트랙에도 쓴다. `git log 3d6c6e9e..develop -- app/` 결과가 비어 있어(2026-12-01) 새로 만들 이유가 없음. 콘솔에서 Alpha 트랙 "새 버전 만들기" → "라이브러리에서 추가"로 versionCode 2를 고른다
-  - 2026-12-01 Alpha 버전 만들기: App Bundle `2 (1.0.0)`(API 26 이상, 타겟 SDK 36), 출시 노트 ko-KR 3줄(첫 버전 안내, 주요 기능, "마이페이지 > 버그 제보"). 미리보기의 경고 1개는 "가독화(deobfuscation) 파일 없음"인데, release가 `isMinifyEnabled = false`(`app/build.gradle.kts`)라 난독화된 코드가 없어 올릴 매핑 파일이 없으므로 무시함. 나중에 R8을 켜면 매핑 파일 업로드(또는 Crashlytics 매핑 업로드)를 함께 확인
+  - 2026-12-01 Alpha 버전 만들기: App Bundle `2 (1.0.0)`(API 26 이상, 타겟 SDK 36), 출시 노트 ko-KR 3줄(첫 버전 안내, 주요 기능, "마이페이지 > 버그 제보"). 미리보기의 경고 1개는 "가독화(deobfuscation) 파일 없음"인데, release가 `isMinifyEnabled = false`(`app/build.gradle.kts`)라 난독화된 코드가 없어 올릴 매핑 파일이 없으므로 무시함. 이후 #631에서 R8을 켰다 (아래 "R8과 매핑 파일")
   - 2026-12-01 검토 제출: 게시 개요에서 "검토를 위해 변경사항 14개 제출" (비공개 테스트 - Alpha 6개: `2 (1.0.0)` 전체 출시·대한민국·프로덕션과 동기화 해제·트랙 다시 시작·테스터 목록·의견 이메일 / 기본 스토어 등록정보 ko-KR / 앱 콘텐츠 6개: 콘텐츠 등급·타겟층·처리방침 URL·광고·데이터 보안·건강 앱 / 앱 카테고리 "생산성". "제출해 주신 내용"(화면 설명: 게시되지 않았지만 앱 검토 때 고려되는 항목): 로그인 세부정보·광고 ID·정부 앱·금융 기능·포그라운드 서비스). 관리형 게시는 꺼 둠(통과하면 바로 게시). 제출 직후 게시 개요가 "검토 중인 변경사항"으로 바뀌고 그 안에 "일반적으로 발견되는 문제에 대한 빠른 검사 실행 중(최대 12분 남음)"이 표시됨
   - 2026-12-01 검토 결과: 게시 개요 > 제출 활동 > "제출 1"(소스 Play Console, 변경사항 14개)의 상태가 "출시됨"으로 바뀜. 제출 시각 2026-12-01 오전 1:22, 출시됨 시각 같은 날 오전 1:33 (콘솔 화면 표시 시각, 화면에 시간대 표시는 없음). 앱 콘텐츠 변경(데이터 보안 등)과 "제출해 주신 내용"(포그라운드 서비스 선언 등)이 들어간 제출이 거절 없이 "출시됨"으로 게시됨. 항목별 승인 표시는 보지 않음. 게시 뒤에도 Play 정책 검토로 조치가 올 수 있으니 콘솔 알림·개발자 계정 메일을 계속 확인한다
   - 버전이 게시되어 테스터가 참여할 수 있게 됨. 프로덕션 신청 조건(5절 앞부분 "개발자 계정 종류")은 테스터 12명 이상이 14일 이상 계속 참여하는 것이고 참여 시작은 사람마다 다르다. 테스트 기간 날짜·참여 인원 확인은 `docs/CLOSED_TEST_TESTER_GUIDE.md`(#665)에서 정한다
+  - 2026-12-01 이후 올린 버전 (위 versionCode 2 재사용 결정은 그날 기준이고, 그 뒤 #867 등으로 `app/`이 바뀌어 새로 만들었다)
+
+    | 버전 | main 커밋 | 올린 날·트랙 | 기록 |
+    |------|-----------|--------------|------|
+    | 1.0.1 (`versionCode` 3) | `be390d0b` | 2026-12-10, 비공개 테스트 - Alpha·내부 테스트 | #907 |
+    | 1.0.2 (`versionCode` 4) | `9ab46f74` | 2026-12-17, 비공개 테스트 - Alpha·내부 테스트 | #925 |
+
+  - 프로덕션 신청: 2026-12-17 대시보드에서 조건 충족을 확인하고 2026-12-18 오전 12:01에 신청함 (`docs/CLOSED_TEST_FEEDBACK.md` 6절)
+  - 프로덕션 신청 검토 결과: 승인 (2026-12-24 계정 소유자가 알림. 결과 메일을 받은 날짜는 기록되지 않음, `docs/CLOSED_TEST_FEEDBACK.md` 6절 "프로덕션 신청 검토 결과")
   - 포그라운드 서비스 영상(1절 "녹화 기록", `4f3d5f28`)과 비교: `4f3d5f28..3d6c6e9e`에서 1절 비교 경로와, 경로 밖이지만 영상에 나오는 종료 확인 창(`presentation/core/component/ConfirmDialog.kt`)의 변경은 글자 스타일(#825, 버튼 글자와 일부 화면 글자의 typography 변경, 홈 화분 변경 창 취소 버튼의 글자색 지정 포함), 학습 화면 위 여백 배치(#847), 홈 업그레이드 진행도 줄(#843), 출석·레벨업 창 안내 줄 삭제와 출석판 다음 칸의 TalkBack 상태 설명 "다음 출석" 추가(#804·#805)뿐 (그 밖의 파일 변경은 주석뿐). 출석·레벨업 창은 영상 장면에 없고, 영상에 나오는 화면 문구(`strings.xml` 포함)·알림·서비스 시작·중지 동작은 그대로라 다시 찍지 않음 (2026-12-01, diff로 확인)
+
+### R8과 매핑 파일 (#631)
+
+release 빌드는 R8로 코드·리소스를 축소하고 클래스·함수 이름을 줄인다. 줄인 이름을 원래대로 되돌리려면 그 빌드의 매핑 파일이 필요하다.
+
+| 보는 곳 | 매핑 파일이 전달되는 방법 |
+|---------|--------------------------|
+| Play Console (비정상 종료·ANR) | AAB 안에 들어 있어 따로 올리지 않는다 (`BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`, 2026-12-24 로컬 `bundleRelease` 결과에서 확인) |
+| Crashlytics | release를 빌드할 때 Gradle 작업 `uploadCrashlyticsMappingFileRelease`가 운영 프로젝트로 올린다. 인터넷이 필요하다 |
+
+- 올리지 않을 release를 로컬에서 확인용으로 빌드할 때는 `-x uploadCrashlyticsMappingFileRelease`를 붙이면 매핑 파일을 올리지 않는다. **스토어에 올릴 빌드에는 붙이지 않는다**
+- 새 AAB를 올린 뒤 확인할 것: 미리보기에 "가독화 파일 없음" 경고가 없는지, Crashlytics 스택트레이스가 원래 클래스 이름과 줄 번호로 보이는지 (둘 다 아직 확인하지 않음)
 
 ### 16KB 페이지 크기 지원 (#611)
 
@@ -224,9 +248,10 @@ Google Play는 targetSdk 35 이상인 앱에 64비트 기기에서의 16KB 메�
 - 결론: 로컬 기준으로는 16KB 미지원 `.so`가 없다. 라이브러리 버전을 올릴 필요 없음
 - Play Console 확인 (2026-11-30): 내부 테스트에 올린 versionCode 2 번들의 **메모리 페이지 크기**가 "16KB 지원"으로 표시됨. 위치: "최신 버전 및 번들" 화면의 최신 App Bundle 표에서 해당 버전 코드 줄의 화살표(→)를 눌러 연 번들 세부정보
   - 콘솔 안내 문구: Google이 감지할 수 없는 라이브러리를 쓰거나 코드가 특정 페이지 크기를 가정하면 여전히 오류가 날 수 있음. 이 앱은 위 표의 `.so` 2종 외에 네이티브 코드가 없다
+- 2026-12-25 재확인 (#1044 1단계, 로컬 `bundleRelease` 결과): `datastore-core`가 1.2.1에서 1.3.0으로 바뀜. `.so`는 그대로 8개(같은 2종 × ABI 4개)이고, 모든 `LOAD` 세그먼트가 `0x4000`, `GNU_RELRO`는 `libdatastore_shared_counter.so` 4개의 끝 주소가 16KB 정렬(`0xC000`)이고, `libandroidx.graphics.path.so` 4개는 같은 `LOAD` 안에 뒤따르는 쓰기 데이터가 없음. AGP는 그대로라 번들 설정은 다시 보지 않았고, 이 AAB는 콘솔에 올리지 않음
 - 하지 않은 검사: bundletool로 APK를 직접 만들어 `zipalign -c -P 16`으로 보는 검사 (Gradle 캐시의 bundletool 1.18.3 jar는 `Main-Class`가 없어 단독 실행이 안 됨). 콘솔 표시로 대신함
 - 다시 확인할 때 (0절의 의존성·AGP 버전 변경 때)
-  1. `./gradlew :app:bundleRelease`로 AAB를 다시 만든다 (결과 `app/build/outputs/bundle/release/app-release.aab`. 서명 값이 없으면 서명 없이 만들어지지만 정렬 확인에는 상관없음)
+  1. `./gradlew :app:bundleRelease`로 AAB를 다시 만든다 (결과 `app/build/outputs/bundle/release/app-release.aab`. 서명 값이 없으면 서명 없이 만들어지지만 정렬 확인에는 상관없음). 스토어에 올리지 않을 빌드면 5절 "R8과 매핑 파일" 참고
   2. `unzip -q <AAB> -d <임시 폴더>`로 전부 푼다 (`unzip <AAB> 'base/lib/*'`처럼 경로 패턴을 주면 Git Bash의 unzip에서 `filename not matched`로 아무것도 꺼내지 못한 적이 있음)
   3. 그 안의 **모든** `.so`(새로 생긴 것만이 아니라 이름이 같은 것도. 버전이 바뀌면 내용만 바뀔 수 있음)를 `llvm-readelf -lW`로 열어 `LOAD` 정렬이 `0x4000` 이상인지 확인한다. 같은 출력에 `GNU_RELRO`가 있으면 위 개발자 문서의 "Check the RELRO security flag" 절 조건도 확인한다
   4. AGP를 바꿨으면 위 표 "번들 설정의 네이티브 라이브러리 처리" 행의 방법으로 `BundleConfig.pb`의 정렬 값도 확인한다. 단독 실행되는 bundletool이 있으면 `bundletool dump config --bundle=<AAB>` 결과에 `PAGE_ALIGNMENT_16K`가 있는지 보면 된다 (위 개발자 문서 기준, 이 명령은 직접 실행하지 않음). 콘솔 표시가 이 값까지 보는지는 미확인
@@ -237,17 +262,17 @@ Google Play는 targetSdk 35 이상인 앱에 64비트 기기에서의 16KB 메�
 체크한 줄은 괄호 안 확인 날짜 기준이다. 처리방침·계정 삭제 안내를 다시 배포하거나, 탈퇴 처리(`functions/accountDeletion.js`, `functions/index.js`의 `deleteAccount`)·`firestore.rules`·색인·스토어 등록정보의 앱 이름이나 개발자 이름·`docs/ACCOUNT_DELETION_REQUEST.md`를 바꾸면, 콘솔 입력 전에 해당 줄을 다시 확인한다.
 
 - [x] 계정 삭제 안내 페이지가 배포되어 로그인 없이 열린다 (2026-11-26 배포 확인, #632. 2026-11-30 로그인 없이 받은 `account-deletion.html`이 HTTP 200이고 develop 빌드와 같음)
-- [x] 운영 Firestore에 `users/{uid}/blocks` 규칙이 배포되어 있다 (사용자 차단 설명 전에) (지금 운영 규칙은 2026-11-27 #779 배포본. 2026-11-30 운영 규칙이 develop `firestore.rules`와 같음)
+- [x] 운영 Firestore에 `users/{uid}/blocks` 규칙이 배포되어 있다 (사용자 차단 설명 전에) (2026-11-30 확인: 그때 운영 규칙은 2026-11-27 #779 배포본이고 develop `firestore.rules`와 같음. 그 뒤 다시 배포해 2026-12-18에는 develop `ec675be5`의 규칙과 같았고, 여기에도 `blocks` 규칙이 있음. 다음 배포는 #939)
 - [x] 2절의 "(분류 미확인)"·"(목적 미확인)"·"미확인" 줄(IP 주소, 앱 무결성 확인 정보, Firebase 인스턴스 ID 토큰, Firebase 사용 환경 정보, Google 계정 프로필 사진 주소, Google 계정 이름의 목적 등)을 콘솔 도움말로 확인해 정했다 (괄호 안 항목은 #781에서 정하지 못하고 넘긴 것) (2026-12-01: 도움말 answer 10787469 기준으로 2절 "도움말 기준"·"수집 항목"·"넣지 않은 항목"에 정함)
 - [x] Firebase 콘솔 Authentication의 reCAPTCHA 설정이 꺼져 있다 (켜져 있으면 2절 "#781 확인 내용" `recaptcha` 행대로 처리방침 등을 먼저 고침) (2026-12-01: Authentication > 설정 > 사기 예방 > Fraud Defense 화면이 "먼저 reCAPTCHA를 설정하여 사이트 키를 만든 다음 여기로 돌아와 이 기능을 구성해야 합니다"로 나와 구성되지 않은 것으로 판단 (reCAPTCHA 키 목록은 직접 보지 않음). 2절 `recaptcha` 행의 "적지 않음" 유지)
 - [x] Google Analytics 관리 > 데이터 수집의 Google 신호(Google signals)가 꺼져 있다 (켜져 있으면 처리방침 1절 마를 먼저 고침. 2절 "#781 확인 내용" `firebase-analytics` 행) (2026-12-01: GA 속성 plant-82b09 > 관리 > 데이터 수집 및 수정 > 데이터 수집에서 "Google 신호 데이터 수집"에 켜는 "사용" 버튼만 보여 꺼진 상태)
 - [x] 최신 처리방침(#779·#785 반영본, 2026년 11월 27일 시행)이 배포되어 있다 (2026-11-27 Hosting 배포. 2026-11-30 운영 `privacy-policy.html`이 develop 빌드와 같음)
 - [x] 배포된 처리방침과 데이터 보안 답변의 항목이 같다 (데이터 보안 양식 입력 때 대조) (2026-12-01, 2절 "콘솔 입력 기록". 2절 "넣지 않은 항목"에 이유를 적은 항목은 제외)
-- [x] 광고 ID 선언을 "사용 안 함"으로 바꾸기 전에, 광고 ID 수집을 끈 AAB(#785)를 올렸다 (4절 "광고 ID" 행) (2026-11-30: Play에 올린 versionCode 2(#777, main `3d6c6e9e`, PR #795 포함. `docs/API_KEY_OAUTH.md` "다시 볼 때")를 Play 스토어로 설치한 SM-F711N(Android 15, 설치 시각 19:41)에서 요청 권한에 `AD_ID`·`ACCESS_ADSERVICES_*`가 없고, 20:54 Analytics 업로드 묶음 1개의 `resettable_device_id`가 빈 값(`app_instance_id`는 있음)임을 FA 로그로 확인. 그 뒤 콘솔 광고 ID 선언을 "아니요"로 저장. 그전에 콘솔에 저장되어 있던 값은 미확인. 데이터 보안 양식은 아직 입력 전이라 광고 ID를 뺄 것이 없고, 입력할 때 2절대로 광고 ID를 넣지 않는다. 2026-12-01 입력함: "기기 또는 기타 ID"에 광고 ID 없음, 2절 "콘솔 입력 기록")
+- [x] 광고 ID 선언을 "사용 안 함"으로 바꾸기 전에, 광고 ID 수집을 끈 AAB(#785)를 올렸다 (4절 "광고 ID" 행) (2026-11-30: Play에 올린 versionCode 2(#777, main `3d6c6e9e`, PR #795 포함. `docs/API_KEY_OAUTH.md` "다시 볼 때")를 Play 스토어로 설치한 SM-F711N(Android 15, 설치 시각 19:41)에서 요청 권한에 `AD_ID`·`ACCESS_ADSERVICES_*`가 없고, 20:54 Analytics 업로드 묶음 1개의 `resettable_device_id`가 빈 값(`app_instance_id`는 있음)임을 FA 로그로 확인. 그 뒤 콘솔 광고 ID 선언을 "아니요"로 저장. 그전에 콘솔에 저장되어 있던 값은 미확인. 그때는 데이터 보안 양식을 입력하기 전이라 광고 ID를 뺄 것이 없었다. 2026-12-01 입력함: "기기 또는 기타 ID"에 광고 ID 없음, 2절 "콘솔 입력 기록")
 - [x] 포그라운드 서비스 영상 링크가 로그인 없이 열린다 (2026-11-27, 1절 "녹화 기록")
 - [x] #781(IP 주소·App Check 토큰의 처리방침 반영)이 끝났다 (데이터 보안 양식 입력 전에) (2026-11-26 닫힘, PR #790. 반영한 문장이 운영 처리방침(11월 27일 시행본)에 들어 있음을 2026-11-30 확인)
 - [x] #778(메일로 받은 삭제 요청 처리 도구)이 준비되어 있다 (처리방침 9절이 2026년 11월 21일 시행본부터 가입을 마치지 않은 계정의 메일 삭제 요청을 안내하고, 11월 26일 시행본은 4절·6절에서 앱 없이 삭제하려는 경우까지 넓히며, 계정 삭제 URL을 등록하면 더 늘어남) (2026-11-26 닫힘, PR #789: `functions/scripts/deleteAccountByEmail.js`, 절차 `docs/ACCOUNT_DELETION_REQUEST.md`. 운영 서버에서 실행한 기록은 없음 (`docs/ACCOUNT_DELETION_REQUEST.md` 1절, 2026-11-30 기준))
 - [x] 계정 삭제 안내 페이지에 스토어 등록 정보의 앱 이름 또는 개발자 이름이 나온다 (Play 계정 삭제 요구사항 도움말(answer 13327111)은 웹 링크가 스토어 등록정보에 보이는 앱 이름이나 개발자 이름 중 하나를 언급하면 된다고 함, 2026-11-30 원문 확인) (2026-11-30: 앱 이름은 둘 다 `Plant`(#786, `docs/PLAY_STORE_LISTING.md` "앱 이름"). 개발자 이름은 안내 페이지 4절이 "김태환 (taehwan-dev)"이고, 스토어에 보이는 개발자 이름은 미확인(Play Console 첫 화면 머리글의 계정 이름은 "zickk"))
 - [x] #779(탈퇴 시 다른 이용자의 차단 목록에 있는 내 기록 삭제)의 함수·색인·규칙이 운영에 배포되어 있다 (처리방침·계정 삭제 안내 11월 27일 시행본이 "탈퇴 시 삭제"로 안내함) (함수·규칙은 2026-11-27 배포, 색인은 배포 시각을 조회하지 않음. 2026-11-30 확인: 운영 `deleteAccount` 갱신 시각이 PR #794 머지 뒤(2026-11-27 01:22 KST)이고 그 뒤 `functions/accountDeletion.js`와 `functions/index.js`의 `deleteAccount` 변경 없음(배포된 소스와 직접 비교하지는 않음), `blocks`의 `blockedUid` 컬렉션 그룹 색인 READY, 운영 규칙이 develop과 같음)
-- [x] 올린 AAB의 번들 세부정보("최신 버전 및 번들" 화면에서 해당 버전 코드 줄의 화살표)에 16KB 페이지 크기 경고 없이 "16KB 지원"으로 표시된다 (#611. 2026-11-30 versionCode 2 번들 "16KB 지원" 확인, 5절 "16KB 페이지 크기 지원". AAB를 새로 올리면 그 버전으로 다시 확인)
-- [x] #779의 앱 변경(차단할 때 `blockedUid`를 함께 저장)이 Play에 올라가 있다 (#777에서 main으로 만드는 AAB부터) (2026-11-30: Play에 올린 versionCode 2는 main `3d6c6e9e`로 만든 것이고(`docs/API_KEY_OAUTH.md` "다시 볼 때"), main에 차단 기능(#660, `da04dacc`)과 `BlockedUserDto`에 `blockedUid`를 넣은 #779 커밋 `5ad95508`이 들어 있음을 git으로 확인. Play 설치본에서 차단을 실행해 저장된 문서를 보지는 않음)
+- [x] 올린 AAB의 번들 세부정보("최신 버전 및 번들" 화면에서 해당 버전 코드 줄의 화살표)에 16KB 페이지 크기 경고 없이 "16KB 지원"으로 표시된다 (#611. 2026-11-30 versionCode 2 번들 "16KB 지원" 확인, 5절 "16KB 페이지 크기 지원". AAB를 새로 올리면 그 버전으로 다시 확인. versionCode 3·4 번들의 콘솔 표시를 본 기록은 없음 (미확인))
+- [x] #779의 앱 변경(차단할 때 `blockedUid`를 함께 저장)이 Play에 올라가 있다 (#777에서 main으로 만드는 AAB부터) (2026-11-30: Play에 올린 versionCode 2는 main `3d6c6e9e`로 만든 것이고(`docs/API_KEY_OAUTH.md` "다시 볼 때"), main에 차단 기능(#660, `da04dacc`)과 `BlockedUserDto`에 `blockedUid`를 넣은 #779 커밋 `5ad95508`이 들어 있음을 git으로 확인. Play 설치본에서 차단을 실행해 저장된 문서를 보지는 않음. 이후 올린 versionCode 3·4도 이 커밋이 든 main으로 만듦)

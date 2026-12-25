@@ -1,6 +1,6 @@
 package com.a32b.plant.presentation.home.viewmodel
 
-import android.content.ContextWrapper
+import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.model.Item
 import com.a32b.plant.domain.model.Pot
@@ -22,10 +22,11 @@ import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.domain.usecase.studying.FinishStudyingUseCase
 import com.a32b.plant.domain.usecase.studying.GetRecoverySessionUseCase
 import com.a32b.plant.domain.usecase.studying.RecoverStudySessionUseCase
+import com.a32b.plant.fake.FakeDeviceClock
 import com.a32b.plant.fake.FakePotRepository
 import com.a32b.plant.fake.FakeStudyingRepository
 import com.a32b.plant.fake.FakeUserRepository
-import com.a32b.plant.presentation.studying.service.StudyingTimerServiceController
+import com.a32b.plant.fake.createStudySessionController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -87,7 +88,7 @@ class HomeViewModelLevelUpTest {
             override fun notifySessionExpired(reason: SessionExpiredReason) = Unit
         })
         val viewModel = HomeViewModel(
-            getActivePotUseCase = GetActivePotUseCase(pots),
+            getActivePotUseCase = GetActivePotUseCase(),
             getPotListUseCase = GetPotListUseCase(pots),
             userRepository = users,
             ensureCurrentUserUseCase = ensureUser,
@@ -100,12 +101,14 @@ class HomeViewModelLevelUpTest {
             }, ensureUser),
             checkLevelUpConditionUseCase = CheckLevelUpConditionUseCase(),
             levelUpPotUseCase = LevelUpPotUseCase(pots, ensureUser),
-            // 이 테스트에서는 타이머 서비스를 멈추는 onHomeResumed를 부르지 않으므로 Context는 쓰이지 않는다
-            studyingTimerServiceController = StudyingTimerServiceController(ContextWrapper(null)),
+            studySessionController = createStudySessionController(scope = backgroundScope),
             networkMonitor = object : NetworkMonitor {
                 override fun isOnline() = true
                 override fun observeIsOnline() = flowOf(true)
-            }
+            },
+            serverDateTracker = ServerDateTracker(FakeDeviceClock()),
+            appCheckTokenPrefetcher = {},
+            deviceClock = FakeDeviceClock()
         )
         val events = mutableListOf<HomeEvent>()
         backgroundScope.launch(dispatcher) { viewModel.events.collect { events += it } }

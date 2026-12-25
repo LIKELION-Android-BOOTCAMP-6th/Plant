@@ -5,12 +5,22 @@ import com.a32b.plant.data.model.StudyLogWithPotDto
 import com.a32b.plant.data.model.StudySaveStateDto
 import com.a32b.plant.data.model.StudyingUserDto
 import com.google.android.gms.tasks.Task
+import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.Flow
 
 interface StudyingRemoteDataSource {
 
-    /** 태그 기반 학습 중인 유저 구독*/
-    fun observeStudyingUser(tag: String) : Flow<List<StudyingUserDto>>
+    /** 같은 분류(tag)로 공부 중인 사람 구독 — 저장된 공부 시간 내림차순 [limit]명 */
+    fun observeStudyingUser(tag: String, limit: Long) : Flow<ObserveStudyingUsersResult>
+
+    /** 지금 로그인한 사용자가 있는지 — 끊긴 구독을 다시 붙일지 정할 때 쓴다 (#943) */
+    fun isSignedIn(): Boolean
+
+    /** 같은 분류(tag)로 공부 중인 사람 한 번 조회 — 서버에서만 읽는다 (오프라인이면 실패, #893 "더 보기") */
+    suspend fun getStudyingUsers(tag: String, limit: Long): List<StudyingUserDto>
+
+    /** 같은 분류(tag)에서 updatedAt이 [updatedAfter]보다 나중인 문서 개수 — 서버 집계 (#893) */
+    suspend fun countStudyingUsers(tag: String, updatedAfter: Timestamp): Long
 
     /**
      * "공부 중" 표시 등록·갱신 — 문서 전체를 덮어쓰고 updatedAt = 서버 시각

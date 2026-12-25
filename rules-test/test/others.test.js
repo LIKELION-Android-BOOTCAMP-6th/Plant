@@ -2,7 +2,7 @@
 const {describe, it, before, after, beforeEach} = require("node:test");
 const {assertFails, assertSucceeds} = require("@firebase/rules-unit-testing");
 const {deleteDoc, doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch} = require("firebase/firestore");
-const {ALICE, BOB, createTestEnv, seed} = require("../helpers");
+const {ALICE, BOB, createTestEnv, nicknameKey, seed} = require("../helpers");
 
 describe("기타 컬렉션", () => {
   let testEnv;
@@ -43,26 +43,70 @@ describe("기타 컬렉션", () => {
       await assertSucceeds(deleteDoc(doc(asAlice(), "nicknames", "앨리스")));
     });
 
+    // 문서 ID는 중복 확인용 키 (#875): 영문 대문자(A–Z)만 소문자로 바꾼 값
+    it("영문 대소문자만 다른 닉네임은 같은 키라 선점할 수 없다 (#875)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "nicknames", "tester001"), {nickname: "Tester001", uid: ALICE});
+      });
+      for (const nickname of ["tester001", "TESTER001", "Tester001"]) {
+        await assertFails(setDoc(doc(asBob(), "nicknames", "tester001"), {nickname, uid: BOB}));
+      }
+    });
+
+    it("문서 ID가 닉네임의 키와 같아야 선점할 수 있다 (#875)", async () => {
+      // 키가 아닌 ID(옛 앱처럼 닉네임 그대로)로는 거부 — 대문자를 넣어 중복 확인을 피하지 못하게
+      await assertFails(setDoc(doc(asBob(), "nicknames", "Tester002"), {nickname: "Tester002", uid: BOB}));
+      await assertFails(setDoc(doc(asBob(), "nicknames", "tester002"), {nickname: "Tester003", uid: BOB}));
+      await assertSucceeds(setDoc(doc(asBob(), "nicknames", "tester002"), {nickname: "Tester002", uid: BOB}));
+    });
+
+    it("영문 이외 글자는 키에서 바꾸지 않는다 (#875, 알려진 한계: É와 é는 다른 닉네임)", async () => {
+      await assertFails(setDoc(doc(asBob(), "nicknames", "école"), {nickname: "École", uid: BOB}));
+      await assertSucceeds(setDoc(doc(asBob(), "nicknames", "École"), {nickname: "École", uid: BOB}));
+      await assertSucceeds(setDoc(doc(asBob(), "nicknames", "straße"), {nickname: "STRAßE", uid: BOB}));
+    });
+
+    it("nickname 필드가 문자열이 아니면 거부 (#875)", async () => {
+      await assertFails(setDoc(doc(asBob(), "nicknames", "123"), {nickname: 123, uid: BOB}));
+    });
+
     // 닉네임 형식 검사 (#535) — 앱(NicknameRule)이 허용하는 닉네임은 규칙도 허용해야 한다
     // 허용·거부 값은 앱 유닛 테스트(app/src/test/.../domain/util/NicknameRuleTest.kt)와 같은 값을 쓴다. 한쪽을 바꾸면 함께 바꿀 것
     const register = (nickname) =>
-      setDoc(doc(asBob(), "nicknames", nickname), {nickname, uid: BOB});
+      setDoc(doc(asBob(), "nicknames", nicknameKey(nickname)), {nickname, uid: BOB});
 
-    it("정상 닉네임(공백 1칸, 키보드 자모, 이모지 조합 포함)은 선점할 수 있다", async () => {
+    it("정상 닉네임(공백 1칸, 키보드 자모, 숫자만, ASCII 기호 포함)은 선점할 수 있다", async () => {
       const allowed = [
         "새싹",
         "새 싹",
         "ㅋㅋ", // 키보드 자모 U+3131–318E
         "Plant_01",
-        "🌱새싹",
-        "❤️하트", // 모양 선택 문자 U+FE0F
-        "1️⃣번", // 키캡 (숫자 + U+FE0F + U+20E3)
-        "👍🏻좋아", // 피부색 변경 문자
-        "👨‍👩‍👧가족", // 결합 문자 ZWJ U+200D
-        "❤️‍🔥불꽃", // 모양 선택 문자 뒤 ZWJ
+        "123", // 숫자만
+        "^^하하", // ^는 수식 기호(\p{Sk})라 이모지로 보지 않음
       ];
       for (const nickname of allowed) {
         await assertSucceeds(register(nickname));
+      }
+    });
+
+    it("이모지·기타 기호가 하나라도 있으면 거부 (#738)", async () => {
+      const blocked = [
+        "🌱🌱", // 이모지만
+        "🌱새싹", // 글자와 섞인 이모지
+        "1🌱",
+        "❤️하트", // 기타 기호 + 모양 선택 문자 U+FE0F
+        "❤하트", // 모양 선택 문자 없는 기타 기호
+        "1️⃣번", // 키캡 (숫자 + U+FE0F + U+20E3)
+        "1⃣번", // 모양 선택 문자 없는 키캡
+        "👍🏻좋아", // 피부색 변경 문자
+        "👨‍👩‍👧가족", // 결합 문자 ZWJ U+200D
+        "❤️‍🔥불꽃", // 모양 선택 문자 뒤 ZWJ
+        "🇰🇷한국", // 국기 (지역 표시 문자 2개)
+        "별★", "하트♥", "©하나", "36.5°", "㉠하나", // 기타 기호
+        "‼️새싹", // 기타 기호가 아닌 이모지(문장 부호 U+203C) + 모양 선택 문자 U+FE0F
+      ];
+      for (const nickname of blocked) {
+        await assertFails(register(nickname));
       }
     });
 
@@ -108,11 +152,11 @@ describe("기타 컬렉션", () => {
       }
     });
 
-    // 알려진 한계: 결합 문자(ZWJ)·모양 선택 문자(VS)가 이모지 사이에 있는지는 규칙에서 판단하지 않는다
-    // (막으면 앱이 허용한 이모지 닉네임이 서버에서 거부됨). 이모지가 아닌 글자 사이의 ZWJ·VS는 앱(NicknameRule)이 막는다
-    it("[알려진 한계 - 앱이 막음] 이모지가 아닌 글자 사이의 ZWJ·VS는 규칙에서 통과", async () => {
-      await assertSucceeds(register("새‍싹"));
-      await assertSucceeds(register("새️싹"));
+    // 이모지를 허용하던 때는 이 값들을 규칙에서 통과시켰다. 이모지를 쓸 수 없게 되어 위치와 상관없이 막는다 (#738)
+    it("글자 사이의 결합 문자(ZWJ)·모양 선택 문자(VS)가 있으면 거부", async () => {
+      await assertFails(register("새‍싹"));
+      await assertFails(register("새️싹"));
+      await assertFails(register("새\u{E0100}싹")); // 보조 모양 선택 문자
     });
 
     it("규칙 이전에 만들어진 형식 위반 닉네임 문서도 소유자는 삭제할 수 있다 (users 문서 없음)", async () => {
@@ -185,6 +229,22 @@ describe("기타 컬렉션", () => {
         await setDoc(doc(db, "users", ALICE), {nickname: "유령", profileImg: "1"});
       });
       await assertSucceeds(deleteDoc(doc(asAlice(), "nicknames", "유령")));
+    });
+
+    it("users.nickname의 키가 그 문서 ID면 대소문자가 달라도 지울 수 없다 (#875)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "ALICE", profileImg: "1"});
+        await setDoc(doc(db, "nicknames", "alice"), {nickname: "Alice", uid: ALICE});
+      });
+      await assertFails(deleteDoc(doc(asAlice(), "nicknames", "alice")));
+    });
+
+    it("#875 이전 형식(대문자가 든 ID) 내 문서는 사용 중이어도 지울 수 있다 (키와 달라 새 규칙의 중복 확인에 쓰이지 않음)", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "Alice", profileImg: "1"});
+        await setDoc(doc(db, "nicknames", "Alice"), {nickname: "Alice", uid: ALICE});
+      });
+      await assertSucceeds(deleteDoc(doc(asAlice(), "nicknames", "Alice")));
     });
 
     it("다른 사람 소유 닉네임 문서는 내 users.nickname과 상관없이 거부", async () => {
@@ -267,6 +327,26 @@ describe("기타 컬렉션", () => {
       updatedAt: serverTimestamp(), ...overrides,
     });
     const aliceStudying = () => doc(asAlice(), "studying", ALICE);
+    const HOUR_MS = 60 * 60 * 1000;
+    const MINUTE_MS = 60 * 1000;
+    // 학습 기록 규칙(maxStudyingTimeMs)과 같은 세션 최대 시간
+    const MAX_STUDYING_TIME_MS = 24 * HOUR_MS;
+
+    // 닉네임·프로필 이미지는 users 문서 값과 같아야 한다 (#624)
+    beforeEach(async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "앨리스", profileImg: ""});
+      });
+    });
+
+    /** minutesAgo분 전에 studyingTime으로 갱신된 공부 중 표시를 미리 넣는다 */
+    async function seedStudying(studyingTime, minutesAgo) {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "studying", ALICE), {
+          ...studyingUser({studyingTime}), updatedAt: new Date(Date.now() - minutesAgo * MINUTE_MS),
+        });
+      });
+    }
 
     it("본인 문서만 쓸 수 있고, 로그인하면 누구나 읽을 수 있다", async () => {
       await assertSucceeds(setDoc(aliceStudying(), studyingUser()));
@@ -313,6 +393,64 @@ describe("기타 컬렉션", () => {
       });
       await assertFails(deleteDoc(doc(asBob(), "studying", ALICE)));
       await assertSucceeds(deleteDoc(aliceStudying()));
+    });
+
+    // ----- 표시용 필드 검증 (#624) -----
+
+    it("다른 사람 닉네임이나 내 것이 아닌 프로필 이미지로는 쓸 수 없다 (생성·갱신)", async () => {
+      await assertFails(setDoc(aliceStudying(), studyingUser({nickname: "밥"})));
+      await assertFails(setDoc(aliceStudying(), studyingUser({profileImg: "6"})));
+      await seedStudying(60000, 10);
+      await assertFails(setDoc(aliceStudying(), studyingUser({nickname: "밥"})));
+    });
+
+    it("닉네임을 바꾼 뒤에는 새 닉네임으로 쓸 수 있다", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "users", ALICE), {nickname: "새앨리스", profileImg: "2"});
+      });
+      await assertFails(setDoc(aliceStudying(), studyingUser()));
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({nickname: "새앨리스", profileImg: "2"})));
+    });
+
+    it("새로 만들 때 학습 시간은 24시간까지 허용 (일시정지 후 재개는 누적값으로 다시 만든다)", async () => {
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: MAX_STUDYING_TIME_MS})));
+    });
+
+    it("학습 시간이 24시간을 넘으면 거부 (생성·갱신)", async () => {
+      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: MAX_STUDYING_TIME_MS + 1})));
+      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: 1000 * HOUR_MS})));
+      // 이미 있는 문서를 갱신할 때도 24시간을 넘을 수 없다
+      await seedStudying(MAX_STUDYING_TIME_MS - MINUTE_MS, 30);
+      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: MAX_STUDYING_TIME_MS + 1})));
+    });
+
+    it("갱신은 10분 주기로 늘어난 학습 시간을 허용", async () => {
+      await seedStudying(HOUR_MS, 10);
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 10 * MINUTE_MS})));
+    });
+
+    it("오프라인 동안 쌓인 쓰기가 연결 뒤 이어서 도착해도 허용 (직전 쓰기가 방금 반영돼도)", async () => {
+      // 35분 끊긴 동안 앱이 10분마다 쌓아 둔 쓰기 3개가 연결 직후 순서대로 도착한다
+      await seedStudying(HOUR_MS, 35);
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 10 * MINUTE_MS})));
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 20 * MINUTE_MS})));
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 30 * MINUTE_MS})));
+      // 연결 5분 뒤 다음 주기 쓰기
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS + 40 * MINUTE_MS})));
+    });
+
+    it("시간이 그대로이거나 줄어드는 갱신은 허용 (일시정지 직후, 새 세션이 남은 문서를 덮어씀)", async () => {
+      await seedStudying(HOUR_MS, 0);
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: HOUR_MS})));
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: 0})));
+    });
+
+    it("updatedAt이 없는 예전 문서도 덮어쓸 수 있고, 24시간 상한은 적용", async () => {
+      await seed(testEnv, async (db) => {
+        await setDoc(doc(db, "studying", ALICE), {nickname: "앨리스", profileImg: "", tag: "공부", studyingTime: 0});
+      });
+      await assertSucceeds(setDoc(aliceStudying(), studyingUser({studyingTime: 5 * HOUR_MS})));
+      await assertFails(setDoc(aliceStudying(), studyingUser({studyingTime: MAX_STUDYING_TIME_MS + 1})));
     });
   });
 

@@ -3,6 +3,7 @@ package com.a32b.plant.data.repository
 import android.util.Log
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.data.firestore.WriteResult
+import com.a32b.plant.data.firestore.asLoadResult
 import com.a32b.plant.data.firestore.awaitServerWrite
 import com.a32b.plant.data.mapper.toDomain
 import com.a32b.plant.data.mapper.toDto
@@ -10,8 +11,10 @@ import com.a32b.plant.data.source.remote.community.CommunityRemoteDataSource
 import com.a32b.plant.data.source.remote.community.ReactionRemoval
 import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.error.COMMENT_ALREADY_DELETED_MESSAGE
+import com.a32b.plant.domain.model.AllPosts
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommunityActivity
+import com.a32b.plant.domain.model.HiddenPostContent
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.PostCreateResult
 import com.a32b.plant.domain.model.PostPage
@@ -28,7 +31,6 @@ import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -71,9 +73,12 @@ class CommunityRepositoryImpl @Inject constructor(
     override suspend fun getAllPosts(
         tagIds: List<String>,
         sharedOnly: Boolean
-    ): Result<List<Post>> = safeRunCatching {
-        communityRemoteDataSource.loadAllPosts(tagIds, sharedOnly)
-            .map { it.toDomain(currentUid, emptyList()) }
+    ): Result<AllPosts> = safeRunCatching {
+        val loaded = communityRemoteDataSource.loadAllPosts(tagIds, sharedOnly)
+        AllPosts(
+            posts = loaded.posts.map { it.toDomain(currentUid, emptyList()) },
+            isFromCache = loaded.isFromCache
+        )
     }.fold(
         onSuccess = { Result.Success(it) },
         onFailure = { e ->
@@ -102,13 +107,23 @@ class CommunityRepositoryImpl @Inject constructor(
         }
     )
 
-    override suspend fun getTags(): Result<List<Tag>> = safeRunCatching {
-        communityRemoteDataSource.getTags().map { it.toDomain() }
+    override suspend fun getMyHiddenPost(postId: String): Result<HiddenPostContent?> = safeRunCatching {
+        communityRemoteDataSource.getHiddenPost(postId)?.toDomain()
     }.fold(
         onSuccess = { Result.Success(it) },
         onFailure = { e ->
-            Log.e("Community", "태그 목록 조회 실패", e)
-            Result.Failure(handleError(e, "태그를 불러오지 못했어요."))
+            Log.e("Community", "숨긴 게시글 원문 조회 실패", e)
+            Result.Failure(handleError(e, "게시글을 불러오지 못했어요."))
+        }
+    )
+
+    override suspend fun getMyHiddenComments(postId: String): Result<Map<String, String>> = safeRunCatching {
+        communityRemoteDataSource.getHiddenComments(postId, currentUid).associate { it.commentId to it.original.content }
+    }.fold(
+        onSuccess = { Result.Success(it) },
+        onFailure = { e ->
+            Log.e("Community", "숨긴 댓글 원문 조회 실패", e)
+            Result.Failure(handleError(e, "댓글을 불러오지 못했어요."))
         }
     )
 
@@ -177,6 +192,9 @@ class CommunityRepositoryImpl @Inject constructor(
             }
         )
 
+        // 내 게시글·내 댓글 activity만 바로 지워 내 활동 목록에 바로 반영한다.
+        // 다른 사용자의 activity는 게시글이 지워진 뒤 보안 규칙상 지울 수 없어 함수 onPostDeleted가 지운다 (#980).
+        // 여기서 실패해도 그 함수가 다시 지우므로 게시글 삭제는 성공으로 둔다
         commentActivityIds.forEach { commentActivityId ->
             safeRunCatching { communityRemoteDataSource.deleteActivity(commentActivityId) }
                 .onFailure { Log.e("Community", "댓글 activity 삭제 실패 (게시글은 삭제됨): $commentActivityId", it) }
@@ -285,6 +303,8 @@ class CommunityRepositoryImpl @Inject constructor(
             )
     }
 
+    override fun newCommentId(postId: String): String = communityRemoteDataSource.newCommentId(postId)
+
     override suspend fun addComment(postId: String, comment: Comment, activity: CommunityActivity): Result<Unit> = safeRunCatching {
         communityRemoteDataSource.addComment(postId, comment, activity)
     }.fold(
@@ -381,14 +401,17 @@ class CommunityRepositoryImpl @Inject constructor(
         )
     }
 
-    override fun observeActivity(selected: String): Flow<List<CommunityActivity>> {
+    override fun observeActivity(selected: String): Flow<Result<List<CommunityActivity>>> {
         if (currentUid.isEmpty()) {
             Log.e("CommunityRepository", "UID가 비어있어 활동 구독을 시작하지 않습니다.")
-            return flowOf(emptyList())
+            return flowOf(Result.Failure(AppError.UnknownUser()))
         }
         return communityRemoteDataSource.observeActivity(uid = currentUid, selected)
             .map { dtos -> dtos.map { it.toDomain() } }
-            .catch { e -> Log.e("CommunityRepository", "활동 구독 실패: ${e.message}", e) }
+            .asLoadResult { e ->
+                Log.e("CommunityRepository", "활동 구독 실패: ${e.message}", e)
+                handleError(e, "활동 내역을 불러오지 못했어요.")
+            }
     }
 
     override suspend fun deleteActivity(activityId: String): Result<Unit> = safeRunCatching {

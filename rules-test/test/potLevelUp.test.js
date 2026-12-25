@@ -1,6 +1,6 @@
-// 화분 레벨업 검증 규칙 테스트 (#456)
+// 화분 레벨업 검증 규칙 테스트 (#456, 종류별 재료 개수 #1023)
 // 앱과 같은 batch(helpers.js의 levelUpBatch)로 허용·거부를 확인한다
-// 조건 표는 앱 파일(LevelUpCondition.kt)을 직접 읽어 레벨마다 경계값을 만든다 → 규칙의 표와 어긋나면 실패한다
+// 조건 표는 앱 파일(LevelUpCondition.kt)을 직접 읽어 화분 종류·레벨마다 경계값을 만든다 → 규칙의 표와 어긋나면 실패한다
 const {describe, it, before, after, beforeEach} = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -15,31 +15,45 @@ const HOUR = 60 * 60 * 1000;
 const ITEM_KEYS = ["heart", "sun", "water", "fertilizer", "nutrient"];
 const MAX_LEVEL = 6;
 
-const CONDITION_PATH = path.resolve(
-  __dirname, "../../app/src/main/java/com/a32b/plant/domain/model/LevelUpCondition.kt",
-);
+const APP_DOMAIN = path.resolve(__dirname, "../../app/src/main/java/com/a32b/plant/domain");
+const CONDITION_PATH = path.join(APP_DOMAIN, "model/LevelUpCondition.kt");
+const POT_TYPE_PATH = path.join(APP_DOMAIN, "type/PotType.kt");
 
 /**
- * 앱의 PotLevelConditions.table을 읽는다
- * @return {Map<number, {minHours: number, items: Object<string, number>}>}
+ * 앱 PotType의 이름 → Firestore에 저장하는 id (예: CACTUS1 → "cactus1")
+ * @return {Map<string, string>}
  */
-function readAppConditionTable() {
-  const source = fs.readFileSync(CONDITION_PATH, "utf8");
-  const entryPattern =
-    /(\d+)\s+to\s+LevelUpCondition\(\s*minHoursForLevelUp\s*=\s*(\d+)L,[\s\S]*?requiredItems\s*=\s*mapOf\(([\s\S]*?)\)\s*\)/g;
-  const table = new Map();
-  for (const [, level, minHours, itemsSource] of source.matchAll(entryPattern)) {
-    const items = {};
-    // ItemType.HEART → users.item.heart (ItemType.fieldKey는 이름의 소문자)
-    for (const [, type, count] of itemsSource.matchAll(/ItemType\.(\w+)\s+to\s+(\d+)/g)) {
-      items[type.toLowerCase()] = Number(count);
-    }
-    table.set(Number(level), {minHours: Number(minHours), items});
-  }
-  return table;
+function readAppPotTypeIds() {
+  const source = fs.readFileSync(POT_TYPE_PATH, "utf8");
+  return new Map([...source.matchAll(/^ {4}([A-Z][A-Z0-9_]*)\(\s*"([a-z0-9]+)"/gm)].map(([, name, id]) => [name, id]));
 }
 
-const CONDITIONS = readAppConditionTable();
+/**
+ * 앱의 PotLevelConditions를 읽는다. 바깥 키는 PotType 이름, 안쪽 키는 현재 레벨
+ * @return {Map<string, Map<number, {minHours: number, items: Object<string, number>}>>}
+ */
+function readAppConditionTables() {
+  const source = fs.readFileSync(CONDITION_PATH, "utf8");
+  const [, hoursSource] = source.match(/MIN_HOURS = listOf\(([^)]*)\)/);
+  const minHours = [...hoursSource.matchAll(/(\d+)L/g)].map(([, hours]) => Number(hours));
+  const tables = new Map();
+  for (const [, type, rows] of source.matchAll(/PotType\.(\w+) -> listOf\(((?:\s*items\([^)]*\),?)*)\s*\)/g)) {
+    const table = new Map();
+    [...rows.matchAll(/items\(([^)]*)\)/g)].forEach(([, itemsSource], level) => {
+      // items(heart = 5) → users.item.heart
+      const items = Object.fromEntries(
+        [...itemsSource.matchAll(/(\w+) = (\d+)/g)].map(([, key, count]) => [key, Number(count)]),
+      );
+      table.set(level, {minHours: minHours[level], items});
+    });
+    tables.set(type, table);
+  }
+  return tables;
+}
+
+const POT_TYPE_IDS = readAppPotTypeIds();
+const CONDITION_TABLES = readAppConditionTables();
+const CONDITIONS = CONDITION_TABLES.get("DEFAULT"); // 기본 화분
 
 /** 모든 성장 아이템을 count개로 채운 아이템 맵 */
 function itemsOf(count, overrides = {}) {
@@ -83,43 +97,91 @@ describe("화분 레벨업 (#456)", () => {
   }
 
   describe("조건 표 (앱 PotLevelConditions와 같은지 경계값으로 확인)", () => {
-    it("앱 조건 표를 읽었다 (LV0→1 ~ LV5→6)", () => {
-      assert.deepStrictEqual([...CONDITIONS.keys()], [0, 1, 2, 3, 4, 5]);
-      for (const {items} of CONDITIONS.values()) assert.ok(Object.keys(items).length > 0);
+    it("앱의 모든 화분 종류에서 조건 표를 읽었다 (LV0→1 ~ LV5→6)", () => {
+      assert.ok(POT_TYPE_IDS.size > 1);
+      assert.strictEqual(POT_TYPE_IDS.get("DEFAULT"), "default");
+      assert.deepStrictEqual([...CONDITION_TABLES.keys()].sort(), [...POT_TYPE_IDS.keys()].sort());
+      for (const table of CONDITION_TABLES.values()) {
+        assert.deepStrictEqual([...table.keys()], [0, 1, 2, 3, 4, 5]);
+        for (const {minHours, items} of table.values()) {
+          assert.ok(minHours > 0);
+          assert.ok(Object.keys(items).length > 0);
+          for (const key of Object.keys(items)) assert.ok(ITEM_KEYS.includes(key), key);
+        }
+      }
     });
 
-    for (const [level, {minHours, items}] of CONDITIONS) {
-      const exactTime = minHours * HOUR;
-      const exactItems = itemsOf(0, items);
+    for (const [typeName, table] of CONDITION_TABLES) {
+      const potType = POT_TYPE_IDS.get(typeName);
+      const pot = {potType};
 
-      describe(`LV${level} → LV${level + 1} (${minHours}시간, ${JSON.stringify(items)})`, () => {
-        it("조건 딱 맞음 → 허용, 아이템이 필요 개수만큼 줄어 0이 된다", async () => {
-          await setup({level, time: exactTime, items: exactItems});
-          await assertSucceeds(levelUpBatch(asAlice(), {newLevel: level + 1, items}));
-          assert.strictEqual((await read("users", ALICE, "pots", "pot1")).potLevel, level + 1);
-          assert.deepStrictEqual((await read("users", ALICE)).item, {...itemsOf(0), box: 0});
-        });
+      for (const [level, {minHours, items}] of table) {
+        const exactTime = minHours * HOUR;
+        const exactItems = itemsOf(0, items);
 
-        it("학습 시간 1ms 부족 → 거부", async () => {
-          await setup({level, time: exactTime - 1, items: exactItems});
-          await assertFails(levelUpBatch(asAlice(), {newLevel: level + 1, items}));
-        });
+        describe(`${potType} LV${level} → LV${level + 1} (${minHours}시간, ${JSON.stringify(items)})`, () => {
+          it("조건 딱 맞음 → 허용, 아이템이 필요 개수만큼 줄어 0이 된다", async () => {
+            await setup({level, time: exactTime, items: exactItems, pot});
+            await assertSucceeds(levelUpBatch(asAlice(), {newLevel: level + 1, items}));
+            assert.strictEqual((await read("users", ALICE, "pots", "pot1")).potLevel, level + 1);
+            assert.deepStrictEqual((await read("users", ALICE)).item, {...itemsOf(0), box: 0});
+          });
 
-        for (const key of Object.keys(items)) {
-          it(`${key} 1개 부족 → 거부 (차감 후 음수)`, async () => {
-            await setup({level, time: exactTime, items: {...exactItems, [key]: items[key] - 1}});
+          it("학습 시간 1ms 부족 → 거부", async () => {
+            await setup({level, time: exactTime - 1, items: exactItems, pot});
             await assertFails(levelUpBatch(asAlice(), {newLevel: level + 1, items}));
           });
 
-          it(`${key}을(를) 1개 덜 줄임 → 거부`, async () => {
-            await setup({level, time: exactTime, items: itemsOf(100)});
-            await assertFails(levelUpBatch(asAlice(), {
-              newLevel: level + 1, items: {...items, [key]: items[key] - 1},
-            }));
-          });
-        }
+          for (const key of Object.keys(items)) {
+            it(`${key} 1개 부족 → 거부 (차감 후 음수)`, async () => {
+              await setup({level, time: exactTime, items: {...exactItems, [key]: items[key] - 1}, pot});
+              await assertFails(levelUpBatch(asAlice(), {newLevel: level + 1, items}));
+            });
+
+            it(`${key}을(를) 1개 덜 줄임 → 거부`, async () => {
+              await setup({level, time: exactTime, items: itemsOf(100), pot});
+              await assertFails(levelUpBatch(asAlice(), {
+                newLevel: level + 1, items: {...items, [key]: items[key] - 1},
+              }));
+            });
+          }
+        });
+      }
+    }
+  });
+
+  describe("화분 종류별 재료 개수 (#1023)", () => {
+    const CACTUS = CONDITION_TABLES.get("CACTUS1").get(1);
+    const DEFAULT = CONDITIONS.get(1);
+    const ready = (pot) => ({level: 1, time: DEFAULT.minHours * HOUR, items: itemsOf(100), pot});
+
+    it("종류가 있는 화분을 기본 표나 다른 종류의 표로 레벨업 → 거부, 레벨·아이템은 그대로", async () => {
+      await setup(ready({potType: "cactus1"}));
+      const before = (await read("users", ALICE)).item;
+      await assertFails(levelUpBatch(asAlice(), {newLevel: 2, items: DEFAULT.items}));
+      await assertFails(levelUpBatch(asAlice(), {newLevel: 2, items: CONDITION_TABLES.get("BAMBOO1").get(1).items}));
+      assert.strictEqual((await read("users", ALICE, "pots", "pot1")).potLevel, 1);
+      assert.deepStrictEqual((await read("users", ALICE)).item, before);
+      await assertSucceeds(levelUpBatch(asAlice(), {newLevel: 2, items: CACTUS.items}));
+    });
+
+    for (const [name, pot] of [
+      ["필드 없음(예전 화분)", {}],
+      ["null", {potType: null}],
+      ["규칙이 모르는 종류", {potType: "cactus99"}],
+      ["문자열이 아님", {potType: 1}],
+    ]) {
+      it(`potType ${name} → 기본 표로만 허용`, async () => {
+        await setup(ready(pot));
+        await assertFails(levelUpBatch(asAlice(), {newLevel: 2, items: CACTUS.items}));
+        await assertSucceeds(levelUpBatch(asAlice(), {newLevel: 2, items: DEFAULT.items}));
       });
     }
+
+    it("레벨업 batch에서 potType을 함께 바꿔 다른 종류의 표를 씀 → 거부", async () => {
+      await setup(ready({potType: "default"}));
+      await assertFails(levelUpBatch(asAlice(), {newLevel: 2, items: CACTUS.items, pot: {potType: "cactus1"}}));
+    });
   });
 
   describe("레벨업 batch", () => {

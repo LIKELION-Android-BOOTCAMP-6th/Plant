@@ -11,5 +11,9 @@ data class StudyingSessionDto(
     var isPaused: Boolean = false,
     var status: String? = null, // 이전 버전 백업에는 값이 없음
     var sessionId: String? = null, // 이전 버전 백업에는 값이 없음 (#453)
-    var completed: List<Boolean>? = null // 이전 버전 백업에는 값이 없음 (#453)
+    var completed: List<Boolean>? = null, // 이전 버전 백업에는 값이 없음 (#453)
+    // 화분 정보 — 이전 버전 백업에는 값이 없음 (#883)
+    var tagId: String? = null,
+    var level: String? = null,
+    var potType: String? = null
 )

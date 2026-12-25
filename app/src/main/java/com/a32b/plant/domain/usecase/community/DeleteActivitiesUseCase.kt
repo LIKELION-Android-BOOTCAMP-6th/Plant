@@ -39,10 +39,15 @@ class DeleteActivitiesUseCase @Inject constructor(
             // 세션 만료 — 알림은 이미 발송됐으므로 삭제 실패 토스트 없이 UnknownUser만 전달
             Result.Failure(AppError.UnknownUser())
         } else {
+            // 좋아요·북마크만 처리했으면 "삭제"가 아니라 "취소"로 안내 (#1000). 유형이 섞이면 "삭제"로 안내 (화면에서는 한 유형만 넘어옴)
+            val action = when (val type = activities.map { it.type }.distinct().singleOrNull()) {
+                ActivityType.LIKE, ActivityType.BOOKMARK -> "$type 취소"
+                else -> "삭제"
+            }
             // 실패 로그는 각 Repository 메서드에서 이미 남김 (Domain 레이어는 Android 의존 없이 유지)
             Result.Failure(
                 AppError.Unknown(
-                    message = "${activities.size}개 중 ${failures.size}개 삭제에 실패했어요."
+                    message = "${activities.size}개 중 ${failures.size}개 ${action}에 실패했어요."
                 )
             )
         }
@@ -64,7 +69,7 @@ class DeleteActivitiesUseCase @Inject constructor(
         }
 
         // 모든 분기가 Result를 반환해야 결과에서 실패가 집계됨
-        // (when에 else가 없으면 문장으로 취급되어 값이 Unit이 되고, 실패가 "삭제되었어요."로 묻힘)
+        // (when에 else가 없으면 문장으로 취급되어 값이 Unit이 되고, 실패가 성공 안내로 묻힘)
         val result = when (activity.type) {
             ActivityType.POST -> repository.deletePost(activity.targetId, activity.id)
                 .onSuccess { postUpdateNotifier.notifyPostDeleted(activity.targetId) }

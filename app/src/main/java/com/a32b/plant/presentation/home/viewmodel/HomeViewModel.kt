@@ -2,8 +2,10 @@ package com.a32b.plant.presentation.home.viewmodel
 
 import android.util.Log
 import androidx.lifecycle.viewModelScope
+import com.a32b.plant.core.appcheck.AppCheckTokenPrefetcher
 import com.a32b.plant.core.base.BaseViewModel
-import com.a32b.plant.core.util.KST_ZONE_ID
+import com.a32b.plant.core.util.DeviceClock
+import com.a32b.plant.core.util.ServerDateTracker
 import com.a32b.plant.core.util.TimeFormatter
 import com.a32b.plant.core.util.safeRunCatching
 import com.a32b.plant.domain.error.AppError
@@ -12,6 +14,7 @@ import com.a32b.plant.domain.model.AttendanceDecision
 import com.a32b.plant.domain.model.AttendanceReward
 import com.a32b.plant.domain.model.DailyCheckThisMonth
 import com.a32b.plant.domain.model.Item
+import com.a32b.plant.domain.model.MONTHLY_ATTENDANCE_LIMIT
 import com.a32b.plant.domain.model.Pot
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.PotLevelConditions
@@ -22,6 +25,7 @@ import com.a32b.plant.domain.model.UnseenStudyReward
 import com.a32b.plant.domain.network.NetworkMonitor
 import com.a32b.plant.domain.repository.StudyingRepository
 import com.a32b.plant.domain.repository.UserRepository
+import com.a32b.plant.domain.result.getOrNull
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.type.ItemType
@@ -34,10 +38,11 @@ import com.a32b.plant.domain.usecase.pot.LevelUpPotUseCase
 import com.a32b.plant.domain.usecase.session.EnsureCurrentUserUseCase
 import com.a32b.plant.domain.usecase.studying.GetRecoverySessionUseCase
 import com.a32b.plant.domain.usecase.studying.RecoverStudySessionUseCase
-import com.a32b.plant.presentation.studying.service.StudyingTimerServiceController
+import com.a32b.plant.presentation.studying.session.StudySessionController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +56,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
 
@@ -61,6 +65,13 @@ data class AttendanceUiState(
     val isAttendanceCompleted: Boolean = false,
     val isChecking: Boolean = false,
     val reward: AttendanceReward? = null
+)
+
+/** 홈에서 돌아갈 수 있는 진행 중인 학습 (#883) */
+data class OngoingStudyUiState(
+    val title: String,
+    val timeText: String,
+    val isPaused: Boolean
 )
 
 data class HomeUiState(
@@ -84,16 +95,15 @@ sealed class HomeEvent {
     }
 }
 
-private fun DailyCheckThisMonth.toAttendanceUiState(): AttendanceUiState {
-    val nowKst = LocalDate.now(ZoneId.of("Asia/Seoul"))
-    val decision = decideNext(nowKst)
+private fun DailyCheckThisMonth.toAttendanceUiState(todayKst: LocalDate): AttendanceUiState {
+    val decision = decideNext(todayKst)
 
     // newCount == 1은 "이번이 이번 달 첫 체크가 될 것"이라는 뜻(신규 달 진입 포함).
     // 그 외에는 저장된 count를 쓰되, 손상된 값(28 초과)이 그대로 화면에 새지 않게 clamp한다.
     val displayCount = if (decision is AttendanceDecision.Success && decision.newCount == 1) {
         0
     } else {
-        count.coerceIn(0, 28)
+        count.coerceIn(0, MONTHLY_ATTENDANCE_LIMIT)
     }
 
     return when (decision) {
@@ -103,14 +113,14 @@ private fun DailyCheckThisMonth.toAttendanceUiState(): AttendanceUiState {
         AttendanceDecision.AlreadyChecked ->
             AttendanceUiState(
                 count = displayCount,
-                buttonText = "오늘 출석 완료",
+                buttonText = ATTENDANCE_TODAY_DONE_TEXT,
                 isAttendanceCompleted = true
             )
 
         AttendanceDecision.MonthCompleted ->
             AttendanceUiState(
                 count = displayCount,
-                buttonText = "이번 달 출석 완료",
+                buttonText = ATTENDANCE_MONTH_DONE_TEXT,
                 isAttendanceCompleted = true
             )
     }
@@ -118,16 +128,25 @@ private fun DailyCheckThisMonth.toAttendanceUiState(): AttendanceUiState {
 
 // 유저 정보로 출석 상태를 다시 계산하되, 진행 중인 보상 다이얼로그와 출석 처리 중 상태는 유지한다
 private fun DailyCheckThisMonth.toAttendanceUiStateKeeping(
-    current: AttendanceUiState
-): AttendanceUiState = toAttendanceUiState().copy(
+    current: AttendanceUiState,
+    todayKst: LocalDate
+): AttendanceUiState = toAttendanceUiState(todayKst).copy(
     reward = current.reward,
     isChecking = current.isChecking
 )
 
+private const val ATTENDANCE_TODAY_DONE_TEXT = "오늘 출석 완료"
+private const val ATTENDANCE_MONTH_DONE_TEXT = "이번 달 출석 완료"
+
 // 출석 안내 문구 (#531)
+internal const val ATTENDANCE_ALREADY_CHECKED_MESSAGE = "이미 오늘 출석했어요."
+internal const val ATTENDANCE_MONTH_COMPLETED_MESSAGE = "이번 달 출석을 모두 완료했어요."
 internal const val ATTENDANCE_OFFLINE_MESSAGE = "인터넷에 연결되면 출석할 수 있어요"
 // Android 12부터 텍스트 토스트는 두 줄까지만 보이므로(Android 13 실기기에서 이전 문구는 "출석판을 확인..."에서 잘림) 짧게 유지한다
 internal const val ATTENDANCE_NETWORK_ERROR_MESSAGE = "출석 결과를 받지 못했어요. 출석판을 확인해주세요."
+
+// 출석 준비 요청을 다시 보내지 않는 시간 (#1027). 출석 창을 닫았다가 바로 다시 열 때 겹쳐 보내지 않게 한다
+internal const val ATTENDANCE_WARM_UP_INTERVAL_MS = 60_000L
 
 // 보너스 박스가 없을 때 박스 칸을 누르면 보여주는 문구 (#678에서 화면에서 옮김)
 internal const val NO_BONUS_BOX_MESSAGE = "보유한 보너스 박스가 없어요."
@@ -151,8 +170,11 @@ class HomeViewModel @Inject constructor(
     private val openBonusBoxUseCase: OpenBonusBoxUseCase,
     private val checkLevelUpConditionUseCase: CheckLevelUpConditionUseCase,
     private val levelUpPotUseCase: LevelUpPotUseCase,
-    private val studyingTimerServiceController: StudyingTimerServiceController,
-    private val networkMonitor: NetworkMonitor
+    private val studySessionController: StudySessionController,
+    private val networkMonitor: NetworkMonitor,
+    private val serverDateTracker: ServerDateTracker,
+    private val appCheckTokenPrefetcher: AppCheckTokenPrefetcher,
+    private val deviceClock: DeviceClock
 ) : BaseViewModel() {
 
     private val _displayPot = MutableStateFlow(Pot.EMPTY)
@@ -165,13 +187,18 @@ class HomeViewModel @Inject constructor(
     private val _showPotChangeDialog = MutableStateFlow(false)
     val showPotChangeDialog = _showPotChangeDialog.asStateFlow()
 
-    // 팝업 리스트
-    private val _allPots = MutableStateFlow<List<Pot>>(emptyList())
-    val allPots = _allPots.asStateFlow()
+    // 화분 목록 미리 구독
+    private val _studyingPots = MutableStateFlow<List<Pot>>(emptyList())
+    val studyingPots = _studyingPots.asStateFlow()
 
-    //팝업 임시 선택
-    private val _tempSelectedPot = MutableStateFlow<Pot?>(null)
-    val tempSelectedPot = _tempSelectedPot.asStateFlow()
+    // 화분 목록을 한 번도 받지 못하고 실패함 (#873). 카드가 "화분 없음" 대신 실패 안내 + 다시 시도를 보여 준다
+    private val _isPotLoadFailed = MutableStateFlow(false)
+    val isPotLoadFailed = _isPotLoadFailed.asStateFlow()
+    // 이 화면에서 목록을 받은 적이 있는지 — 받은 뒤 끊기거나 다시 구독하다 실패하면 받은 목록을 그대로 둔다
+    private var hasReceivedPots = false
+
+    private var potsJob: Job? = null
+    private var saveLastPotJob: Job? = null
 
     //유저 이름 상태
     private val _userName = MutableStateFlow("")
@@ -188,6 +215,8 @@ class HomeViewModel @Inject constructor(
     private val _showAttendanceDialog = MutableStateFlow(false)
     val showAttendanceDialog = _showAttendanceDialog.asStateFlow()
     private var lastAutoAttendanceDate: LocalDate? = null
+    // 마지막 출석 준비 요청을 보낸 시점 (deviceClock.elapsedMs) — 보낸 적이 없으면 null
+    private var lastAttendanceWarmUpMs: Long? = null
 
     // 일회성 화면 이벤트
     private val _eventChannel = Channel<HomeEvent>(Channel.BUFFERED)
@@ -219,6 +248,17 @@ class HomeViewModel @Inject constructor(
     // 복구 처리 중 로딩
     private val _isRecovering = MutableStateFlow(false)
     val isRecovering = _isRecovering.asStateFlow()
+
+    // 이 홈이 열려 있는 동안 타이머가 돌던 세션 — 알림에서 일시정지해도 복구 창 대신 학습 화면으로 돌아갈 수 있게 한다 (#883)
+    private val ongoingSessionId = MutableStateFlow<String?>(null)
+
+    /** 진행 중인 학습. 없으면 null */
+    val ongoingStudy: StateFlow<OngoingStudyUiState?> =
+        combine(studySessionController.state, ongoingSessionId) { state, id ->
+            state?.takeIf { it.isActive && it.session.sessionId == id }?.session?.let {
+                OngoingStudyUiState(it.title, TimeFormatter.formatToDigitalClock(it.time), it.isPaused)
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // 진행 중인 홈 복귀 처리(복구 세션 확인 → 자동 출석 판단)
     // 새 복귀나 저장·폐기를 시작하면 취소해 늦게 끝난 확인이 지운 세션을 되살리지 않게 함
@@ -257,7 +297,26 @@ class HomeViewModel @Inject constructor(
         observeUserItem()
         observeUnseenStudyRewards()
         observeLevelUpDialog()
+        observeOngoingStudy()
     }
+
+    /** 타이머가 도는 세션을 기억하고, 복구 창이 떠 있는 동안 알림에서 재개하거나 알림을 눌러 학습 화면으로 가면 창을 닫는다 (#883) */
+    private fun observeOngoingStudy() {
+        viewModelScope.launch {
+            studySessionController.state.collect { state ->
+                if (state?.isRunning != true || _isRecovering.value) return@collect
+                ongoingSessionId.value = state.session.sessionId
+                _recoverySession.value = null
+            }
+        }
+        viewModelScope.launch {
+            studySessionController.isOpenRequested.collect { requested -> if (requested) _recoverySession.value = null }
+        }
+    }
+
+    /** 돌아갈 수 있는 진행 중인 학습 세션. 없으면 null */
+    fun findOngoingSession(): StudyingSession? =
+        studySessionController.activeSession?.takeIf { studySessionController.isRunning || it.sessionId == ongoingSessionId.value }
 
     /**
      * 서버 트리거가 지급한 학습 보상 중 아직 확인하지 않은 것을 구독 — 쌓인 보상은 HomeScreen이 합쳐서 한 번에 보여준다
@@ -290,7 +349,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             ensureCurrentUserUseCase { user ->
                 _userName.value = user.nickname
-                _attendanceUiState.value = user.monthCheck.toAttendanceUiState()
+                _attendanceUiState.value = user.monthCheck.toAttendanceUiState(serverDateTracker.today())
                 _userItem.value = user.item
 
                 selectedPotId.value = user.lastSelectedPotId
@@ -303,22 +362,33 @@ class HomeViewModel @Inject constructor(
     private fun maybeShowAutomaticAttendanceDialog() {
         if (_recoverySession.value != null) return
 
-        val today = LocalDate.now(KST_ZONE_ID)
+        val today = serverDateTracker.today()
         if (lastAutoAttendanceDate == today) return
 
         lastAutoAttendanceDate = today
         if (!_attendanceUiState.value.isAttendanceCompleted) {
             _showAttendanceDialog.value = true
+            warmUpAttendance()
         }
-    }
-
-    // 상점 화면 구현 전까지는 "준비 중" 토스트만 표시 (구현 후 네비게이션 이벤트로 교체)
-    fun onShopClick() {
-        sendToast("준비 중인 기능이에요")
     }
 
     fun openAttendanceDialog() {
         _showAttendanceDialog.value = true
+        warmUpAttendance()
+    }
+
+    /**
+     * 출석 창이 열릴 때 출석 함수를 미리 깨워, "출석하기"를 누른 뒤 기다리는 시간을 줄인다 (#1027)
+     * 결과를 기다리거나 화면에 알리지 않는다. 실패해도 "출석하기"는 그대로 동작한다 (실패 로그는 Repository가 남김)
+     */
+    private fun warmUpAttendance() {
+        if (_attendanceUiState.value.isAttendanceCompleted || !networkMonitor.isOnline()) return
+
+        val now = deviceClock.elapsedMs()
+        if (lastAttendanceWarmUpMs?.let { now - it < ATTENDANCE_WARM_UP_INTERVAL_MS } == true) return
+
+        lastAttendanceWarmUpMs = now
+        viewModelScope.launch { userRepository.warmUpAttendance() }
     }
 
     fun closeAttendanceDialog() {
@@ -332,18 +402,21 @@ class HomeViewModel @Inject constructor(
      * 복구 처리 중에는 지워지기 전의 백업을 다시 읽어 창이 되살아나지 않도록 건너뜀
      */
     fun onHomeResumed() {
-        // 학습 화면은 결과 화면 이동, 에러 확인 후 홈 이동, 저장 안 된 종료 기록 발견 시 홈 이동으로 떠나며
-        // 이 경로들은 타이머를 멈추거나 시작하지 않으므로 홈이 보이는 동안 돌아야 할 타이머는 없다.
-        // 세션 만료로 로그인 화면에 가는 경우는 MainActivity의 세션 만료 처리에서 타이머를 멈춘다 (#545)
-        // 학습 화면에 새 이탈 경로를 만들면 이 전제를 함께 확인할 것
-        // 학습 화면 없이 홈으로 들어온 경우(화면 상태 저장 전 프로세스 종료, 밀어서 종료 등) 남은 서비스와 알림을 정리 (#514, #509)
-        // 복구 창 처리보다 먼저 멈춰, 창을 처리하지 않고 나가도 알림이 남지 않게 함
-        studyingTimerServiceController.stop()
+        // 공부 중 최근 앱에서 밀어 닫은 뒤 다시 켜면 타이머가 도는 채로 홈이 열린다. 도는 타이머는 멈추지 않고
+        // 진행 중인 학습(ongoingStudy)으로 보여준다. 이미 끝난 세션과 24시간 안내만 정리한다 (#883)
+        studySessionController.onHomeShown()
+        // 출석 함수를 부를 때 토큰 발급을 기다리지 않게 미리 받아 둔다 (#882)
+        // 오프라인에서는 새로 발급받을 수 없으므로 건너뛴다
+        if (networkMonitor.isOnline()) appCheckTokenPrefetcher.prefetch()
+        // 알림을 눌러 학습 화면으로 가는 중 — 갈 세션이 없으면 MainActivity가 이 함수를 다시 부른다 (#883)
+        if (studySessionController.isOpenRequested.value) return
         if (_isRecovering.value) return
         recoveryCheckJob?.cancel()
         recoveryCheckJob = viewModelScope.launch {
-            getRecoverySessionUseCase()
-                .onSuccess { session ->
+            if (findOngoingSession() == null) getRecoverySessionUseCase()
+                .onSuccess { backup ->
+                    // 확인하는 사이 알림에서 재개했거나 알림을 눌렀으면 복구 창을 띄우지 않는다 (#883)
+                    val session = backup.takeIf { findOngoingSession() == null && !studySessionController.isOpenRequested.value }
                     // 창이 저장/폐기 모드로 먼저 그려지지 않도록 세션보다 먼저 바꾼다
                     // 기준은 FinishStudyingUseCase의 사전 검사와 같은 StudyLog.isTooOldToSave (기기 시계 기준, 시작 시각 0도 true)
                     _isRecoverySessionTooOld.value =
@@ -360,12 +433,12 @@ class HomeViewModel @Inject constructor(
 
     private fun decideAutomaticAttendance() {
         // 같은 날 복귀는 아직 갱신되지 않은 유저 정보가 방금 한 출석 상태를 덮어쓰지 않도록 건너뛴다
-        if (lastAutoAttendanceDate == LocalDate.now(KST_ZONE_ID)) return
+        if (lastAutoAttendanceDate == serverDateTracker.today()) return
 
         // 복구 세션 조회(getRecoverySessionUseCase)가 이미 ensureCurrentUserUseCase로 세션 만료를 알렸으므로
         // 이벤트 중복을 막기 위해 여기서는 현재 값을 직접 읽고, 값이 없으면 이벤트 없이 반환한다
         val user = userRepository.currentUser.value ?: return
-        _attendanceUiState.update { user.monthCheck.toAttendanceUiStateKeeping(it) }
+        _attendanceUiState.update { user.monthCheck.toAttendanceUiStateKeeping(it, serverDateTracker.today()) }
         maybeShowAutomaticAttendanceDialog()
     }
 
@@ -377,7 +450,7 @@ class HomeViewModel @Inject constructor(
                     _userName.value = it.nickname
 
                     _attendanceUiState.update { currentUiState ->
-                        it.monthCheck.toAttendanceUiStateKeeping(currentUiState)
+                        it.monthCheck.toAttendanceUiStateKeeping(currentUiState, serverDateTracker.today())
                     }
                 }
             }
@@ -396,6 +469,8 @@ class HomeViewModel @Inject constructor(
         if (_isRecovering.value) return
         recoveryCheckJob?.cancel()
         _isRecovering.value = true
+        // 저장하는 동안 알림에서 같은 세션을 다시 시작하지 않게 먼저 내려놓는다 (#883)
+        studySessionController.close()
         viewModelScope.launch {
             recoverStudySessionUseCase(session)
                 .onSuccess { result ->
@@ -425,6 +500,7 @@ class HomeViewModel @Inject constructor(
         if (_isRecovering.value) return
         recoveryCheckJob?.cancel()
         _isRecovering.value = true
+        studySessionController.close()
         viewModelScope.launch {
             studyingRepository.clearLocalSession()
                 .onSuccess {
@@ -446,16 +522,23 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * 대표 화분을 실시간으로 구독하고, 첫 화분(화분이 없으면 Pot.EMPTY)을 반영한 뒤 초기 로딩을 해제한다 (#487)
+     * 공부 중 화분 목록을 구독해 대표 화분을 고르고, 첫 화분(화분이 없으면 Pot.EMPTY)을 반영한 뒤 초기 로딩을 해제한다 (#487)
      * 실시간 구독이라 collect가 끝나지 않으므로 해제는 collect 안에서 한다.
-     * 조회 실패는 PotRepositoryImpl.getPots의 catch가 처리해 아무 값도 방출되지 않고 Flow가 끝날 수 있어,
-     * collect가 끝난 뒤에도 해제해 로딩에 갇히지 않게 한다.
+     * 조회에 실패하면 Flow가 끝나므로, collect가 끝난 뒤에도 해제해 로딩에 갇히지 않게 하고
+     * 받은 목록이 없으면 실패로 표시한다 (#873)
      */
     private fun loadActivePot(uid: String){
-        viewModelScope.launch {
+        potsJob?.cancel()
+        potsJob = viewModelScope.launch {
             safeRunCatching {
-                getActivePotUseCase(uid = uid, selectedPotId = selectedPotId)
-                    .collect { pot ->
+                getPotListUseCase.getStudyingPots(uid = uid)
+                    .collect { result ->
+                        val pots = result.getOrNull() ?: return@collect // 실패 로그는 Repository에서 남긴다
+                        hasReceivedPots = true
+                        _isPotLoadFailed.value = false
+                        _studyingPots.value = pots
+
+                        val pot = getActivePotUseCase(pots, selectedPotId.value)
                         val previousPotId = _displayPot.value.id
                         _displayPot.value = pot
                         updateProgressAndCondition(pot)
@@ -472,11 +555,19 @@ class HomeViewModel @Inject constructor(
                         loaded()
                     }
             }.onFailure { throwable ->
-                // 필요시 에러 핸들링
+                Log.e("HomeViewModel", "화분 목록 처리 실패", throwable)
             }
-            // 방출 없이 끝났거나(조회 실패, uid 없음) 예외로 끝난 경우의 해제
+            _isPotLoadFailed.value = !hasReceivedPots
+            // 목록을 받지 못하고 끝났거나(조회 실패, uid 없음) 예외로 끝난 경우의 해제
             loaded()
         }
+    }
+
+    /** 화분 카드 실패 안내의 "다시 시도" (#873). 결과가 올 때까지 첫 로딩과 같은 로딩 화면을 보여 준다 */
+    fun retryLoadPots() {
+        if (!_isPotLoadFailed.value || isLoading.value) return
+        _isLoading.value = true
+        ensureCurrentUserUseCase { user -> loadActivePot(user.uid) } ?: loaded()
     }
 
     private fun sendToast(message: String) {
@@ -505,65 +596,47 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun setTempSelectedPot(pot: Pot) {
-        _tempSelectedPot.value = pot
+    fun confirmPotChange(pot: Pot) {
+        if (pot.id.isEmpty() || pot == Pot.EMPTY) return
+
+        val isSamePot = pot.id == _displayPot.value.id
+        // 화분 목록이 다시 방출될 때도 이 화분을 고르도록 먼저 바꾼다 (#582)
+        selectedPotId.value = pot.id
+        _displayPot.value = pot
+
+        if (!isSamePot) {
+            // 다른 화분이면 새 화분 조회가 끝나기 전에 이전 화분의 시간이 보이지 않도록 조회 중으로 돌린다 (#584)
+            todayStudyTimeJob?.cancel()
+            _todayStudyTime.value = null
+        }
+
+        updateProgressAndCondition(pot)
+        _showPotChangeDialog.value = false
+
+        ensureCurrentUserUseCase { user ->
+            fetchTodayStudyTime(user.uid, pot.id, keepCurrent = isSamePot)
+            scheduleSaveLastSelectedPot(pot.id)
+        }
     }
 
-    fun confirmPotChange() {
-        _tempSelectedPot.value?.let { selected ->
-            // 다이얼로그는 지금 화분이 선택된 채 열리므로, 바로 선택 완료를 누르면 같은 화분이다
-            // _displayPot을 바꾸기 전에 비교해야 한다 (바꾼 뒤에는 항상 같음)
-            val isSamePot = selected.id == _displayPot.value.id
-            // 화분 목록이 다시 방출될 때도 이 화분을 고르도록 먼저 바꾼다 (#582)
-            selectedPotId.value = selected.id
-            _displayPot.value = selected
-            // 다른 화분이면 새 화분의 조회가 끝나기 전에 이전 화분의 시간이 보이지 않도록 바로 조회 중으로 돌린다 (#584)
-            // 같은 화분이면 지금 값이 그 화분의 값이므로 그대로 두고 다시 조회만 한다 (숨겼다 보이는 깜빡임 방지)
-            if (!isSamePot) {
-                todayStudyTimeJob?.cancel()
-                _todayStudyTime.value = null
-            }
-
-            updateProgressAndCondition(selected)
-
-            viewModelScope.launch {
-                safeRunCatching {
-                    ensureCurrentUserUseCase { user ->
-                        // 저장은 서버 응답까지 기다리므로(오프라인이면 연결될 때까지) 오늘 학습 시간을 먼저 조회한다
-                        // 같은 화분이어도 저장은 다시 한다 (이전 저장이 거부됐다면 다시 저장하는 경로가 됨)
-                        fetchTodayStudyTime(user.uid, selected.id, keepCurrent = isSamePot)
-                        userRepository.updateLastSelectedPot(user.uid, selected.id)
-                    }
-                }.onFailure { e ->
-                    // 화면은 selectedPotId로 선택한 화분을 유지한다. 저장이 거부되면 홈을 새로 만들 때(앱 재시작 등) 이전 화분으로 보일 수 있음
-                    Log.e("HomeViewModel", "대표 화분 저장 실패", e)
-                }
+    private fun scheduleSaveLastSelectedPot(potId: String) {
+        saveLastPotJob?.cancel()
+        saveLastPotJob = viewModelScope.launch {
+            delay(1_000L)
+            // 실패해도 화면은 selectedPotId로 선택한 화분을 유지하므로 결과를 따로 처리하지 않는다 (로그는 Repository가 남김)
+            ensureCurrentUserUseCase { user ->
+                userRepository.updateLastSelectedPot(user.uid, potId)
             }
         }
-        setShowPotChangeDialog(false)
     }
 
     fun setShowPotChangeDialog(show: Boolean) {
-        if (!show) _tempSelectedPot.value = null // 닫을 때 초기화
-        else {
-            _tempSelectedPot.value = _displayPot.value
-            fetchStudyingPotsForDialog()
-        }
-
-        _showPotChangeDialog.value = show
-    }
-
-    private fun fetchStudyingPotsForDialog() {
-        viewModelScope.launch {
-            safeRunCatching {
-                ensureCurrentUserUseCase { user ->
-                    val studyingPots = getPotListUseCase.getStudyingPots(uid = user.uid).first()
-                    _allPots.value = studyingPots
-                }
-            }.onFailure { throwable ->
-
+        if (show && potsJob?.isActive != true) {
+            ensureCurrentUserUseCase { user ->
+                loadActivePot(user.uid)
             }
         }
+        _showPotChangeDialog.value = show
     }
 
     fun checkAttendance() {
@@ -581,20 +654,7 @@ class HomeViewModel @Inject constructor(
                 ensureCurrentUserUseCase { user ->
                     // 사용자는 서버가 로그인 토큰으로 확인한다. 여기서는 세션 만료만 먼저 확인한다
                     userRepository.checkAttendance()
-                        .onSuccess { decision ->
-                            _attendanceUiState.update {
-                                it.copy(
-                                    count = decision.newCount,
-                                    buttonText = if (decision.isMonthCompleted) {
-                                        "이번 달 출석 완료"
-                                    } else {
-                                        "오늘 출석 완료"
-                                    },
-                                    isAttendanceCompleted = true,
-                                    reward = decision.reward
-                                )
-                            }
-                        }
+                        .onSuccess { decision -> applyAttendanceDecision(decision) }
                         .onFailure { error ->
                             when (error) {
                                 is AppError.UnknownUser -> ensureCurrentUserUseCase()
@@ -612,7 +672,63 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 서버가 판정한 출석 결과를 출석판에 반영한다.
+     * 이미 출석했거나 이번 달을 다 채운 경우도 버튼을 완료 상태로 바꾼다 (#882)
+     */
+    private fun applyAttendanceDecision(decision: AttendanceDecision) {
+        // 기기 날짜로 기억해 둔 자동 출석 판단 날짜를 서버 날짜로 맞춘다
+        // (기기 날짜가 하루 빨랐다면, 그대로 두면 실제 다음 날의 판단을 이미 한 것으로 보고 건너뛴다)
+        lastAutoAttendanceDate = serverDateTracker.today()
+
+        when (decision) {
+            is AttendanceDecision.Success -> _attendanceUiState.update {
+                it.copy(
+                    count = decision.newCount,
+                    buttonText = if (decision.isMonthCompleted) {
+                        ATTENDANCE_MONTH_DONE_TEXT
+                    } else {
+                        ATTENDANCE_TODAY_DONE_TEXT
+                    },
+                    isAttendanceCompleted = true,
+                    reward = decision.reward
+                )
+            }
+
+            AttendanceDecision.AlreadyChecked -> {
+                // 응답에는 횟수가 없어 저장된 출석 정보로 다시 계산한다 (기기 날짜가 다음 달이라 0칸으로 보이던 것도 바로잡는다)
+                // 유저 문서가 아직 갱신되지 않았으면 실제보다 적을 수 있고, 갱신되면 observeUserItem이 바로잡는다
+                val savedCount = userRepository.currentUser.value?.monthCheck
+                    ?.toAttendanceUiState(serverDateTracker.today())?.count
+                _attendanceUiState.update {
+                    it.copy(
+                        count = savedCount ?: it.count,
+                        buttonText = ATTENDANCE_TODAY_DONE_TEXT,
+                        isAttendanceCompleted = true
+                    )
+                }
+                sendToast(ATTENDANCE_ALREADY_CHECKED_MESSAGE)
+            }
+
+            AttendanceDecision.MonthCompleted -> {
+                _attendanceUiState.update {
+                    it.copy(
+                        count = MONTHLY_ATTENDANCE_LIMIT,
+                        buttonText = ATTENDANCE_MONTH_DONE_TEXT,
+                        isAttendanceCompleted = true
+                    )
+                }
+                sendToast(ATTENDANCE_MONTH_COMPLETED_MESSAGE)
+            }
+        }
+    }
+
+    /**
+     * 출석 보상 창을 닫는다. 오늘 출석이 끝났으면 뒤에 있는 출석 창도 함께 닫는다 (#882)
+     * 보상 창을 띄운 채 자정이 지나 새 날의 출석 창으로 바뀌었으면 출석할 수 있게 남겨 둔다
+     */
     fun dismissAttendanceReward() {
+        if (_attendanceUiState.value.isAttendanceCompleted) _showAttendanceDialog.value = false
         _attendanceUiState.update { it.copy(reward = null) }
     }
 
@@ -700,7 +816,7 @@ class HomeViewModel @Inject constructor(
         if (_uiState.value.isLoading) return
         when {
             pot.isCompleted -> sendToast(LevelUpPotUseCase.COMPLETED_POT_MESSAGE)
-            PotLevelConditions.getCondition(pot.potLevel) == null -> sendToast(LevelUpPotUseCase.MAX_LEVEL_MESSAGE)
+            PotLevelConditions.getMinHours(pot.potLevel) == null -> sendToast(LevelUpPotUseCase.MAX_LEVEL_MESSAGE)
             else -> levelUpDialogTarget.value = LevelUpDialogTarget(pot.id, pot.potLevel)
         }
     }

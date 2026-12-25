@@ -13,11 +13,15 @@ import com.a32b.plant.domain.error.AppError
 import com.a32b.plant.domain.error.COMMENT_ALREADY_DELETED_MESSAGE
 import com.a32b.plant.domain.model.Comment
 import com.a32b.plant.domain.model.CommentUser
+import com.a32b.plant.domain.model.HiddenPostContent
 import com.a32b.plant.domain.model.Post
 import com.a32b.plant.domain.model.SaveResult
 import com.a32b.plant.domain.model.StudyLog
 import com.a32b.plant.domain.network.NetworkMonitor
 import com.a32b.plant.domain.repository.CommunityRepository
+import com.a32b.plant.domain.result.Result
+import com.a32b.plant.domain.result.getOrNull
+import com.a32b.plant.domain.result.map
 import com.a32b.plant.domain.result.onFailure
 import com.a32b.plant.domain.result.onSuccess
 import com.a32b.plant.domain.type.ReportReason
@@ -47,7 +51,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -67,6 +70,11 @@ data class CommunityDetailUiState(
     val currentProfileImg: String = "",
     val isRefreshing: Boolean = false,
 
+    // 숨긴 내 글·댓글의 원래 내용 (#635) — 작성자 본인에게만 안내와 함께 보여 준다
+    // null이거나 댓글 ID가 없으면(내 것이 아님·조회 실패) 숨김 문구를 표시한다
+    val myHiddenPost: HiddenPostContent? = null,
+    val myHiddenComments: Map<String, String> = emptyMap(),
+
     // 댓글 수정 상태
     val editingCommentId: String? = null,
     val editingCommentText: String = "",
@@ -79,6 +87,10 @@ data class CommunityDetailUiState(
     val isPostNotFound: Boolean = false,
     // 최초 게시글 조회 실패 — 게시글이 없는 상태에서만 의미 있음 (refresh 실패로는 true가 되지 않음)
     val isLoadFailed: Boolean = false,
+    // 차단 목록을 한 번도 받지 못하고 실패함 (#873) — 차단한 사용자의 글·댓글을 가릴 수 없으므로 내용 대신 실패 안내를 보여 준다
+    val isBlockedUsersFailed: Boolean = false,
+    // 차단 목록을 다시 불러오는 중. 결과가 올 때까지 isBlockedUsersFailed도 true로 두어 내용을 계속 가린다
+    val isBlockedUsersRetrying: Boolean = false,
 
     // 신고 BottomSheet
     val showReportSheet: Boolean = false,
@@ -113,7 +125,7 @@ class CommunityDetailViewModel @Inject constructor(
     private val toggleBookmarkUseCase: ToggleBookmarkUseCase,
     private val createCommunityReportUseCase: CreateCommunityReportUseCase,
     private val blockUserUseCase: BlockUserUseCase,
-    observeBlockedUsersUseCase: ObserveBlockedUsersUseCase,
+    private val observeBlockedUsersUseCase: ObserveBlockedUsersUseCase,
     private val ensureCurrentUserUseCase: EnsureCurrentUserUseCase,
     private val postUpdateNotifier: PostUpdateNotifier,
     private val networkMonitor: NetworkMonitor,
@@ -127,6 +139,7 @@ class CommunityDetailViewModel @Inject constructor(
         private val COMMENT_TOAST_DEBOUNCE = 1000.milliseconds
         private const val BLANK_COMMENT_MESSAGE = "댓글 내용을 입력해주세요"
         private const val BLIND_POST_COMMENT_EDIT_BLOCKED_MESSAGE = "숨김 처리된 게시글의 댓글은 수정할 수 없어요"
+        private const val BLIND_COMMENT_EDIT_BLOCKED_MESSAGE = "숨김 처리된 댓글은 수정할 수 없어요"
         private const val BLOCKED_MESSAGE = "차단했어요"
         // 첫 로드에서 차단 목록을 기다리는 최대 시간 — 보통 기기 캐시에서 바로 오고, 못 받아도 도착하면 그때 숨겨진다
         private const val BLOCKED_USERS_WAIT_MS = 2_000L
@@ -152,20 +165,21 @@ class CommunityDetailViewModel @Inject constructor(
     val post: StateFlow<Post?> = _post.asStateFlow()
 
     // 차단한 사용자 uid (#660). null = 아직 차단 목록을 받지 못함
-    // Eagerly: 화면이 구독하기 전(loadInitial)부터 받아 첫 표시 전에 기다릴 수 있게 한다
-    private val blockedUids: StateFlow<Set<String>?> = observeBlockedUsersUseCase()
-        .map { users -> users.map { it.uid }.toSet() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    // init에서 화면이 구독하기 전(loadInitial)부터 받아 첫 표시 전에 기다릴 수 있게 한다
+    // 실패(Failure)면 누구를 차단했는지 알 수 없으므로 화면은 내용 대신 실패 안내를 표시한다 (#873)
+    private val blockedUids = MutableStateFlow<Result<Set<String>>?>(null)
+    private var blockedUsersJob: Job? = null
 
     // 화면에 보일 댓글 — 차단한 사용자의 댓글을 뺀다. commentList(전체)는 댓글 수 계산·임시 댓글 병합에 그대로 쓴다
     // 아래 두 값은 Eagerly: 화면이 구독하기 전부터 계산해, 첫 화면이 초기값(빈 댓글·차단 아님)으로 한 번 그려지지 않게 한다
     val visibleComments: StateFlow<List<Comment>> = combine(_uiState, blockedUids) { state, blocked ->
-        BlockedContentFilter.visibleComments(state.commentList, blocked.orEmpty())
+        if (blocked is Result.Failure) emptyList()
+        else BlockedContentFilter.visibleComments(state.commentList, blocked?.getOrNull().orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // 차단한 사용자의 글로 직접 들어온 경우(내 활동 등) — 화면은 내용 대신 안내를 표시한다
     val isPostAuthorBlocked: StateFlow<Boolean> = combine(_post, blockedUids) { post, blocked ->
-        post != null && BlockedContentFilter.isBlocked(post, blocked.orEmpty())
+        post != null && BlockedContentFilter.isBlocked(post, blocked?.getOrNull().orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     // 좋아요/북마크 디바운스 상태
@@ -201,7 +215,28 @@ class CommunityDetailViewModel @Inject constructor(
 
     init {
         ensureCurrentUserUseCase { user -> _uiState.update { it.copy(currentUid = user.uid, currentNickname = user.nickname, currentProfileImg = user.profileImg) } }
+        observeBlockedUsers()
         loadInitial()
+    }
+
+    private fun observeBlockedUsers() {
+        blockedUsersJob?.cancel()
+        blockedUsersJob = viewModelScope.launch {
+            observeBlockedUsersUseCase().collect { result ->
+                blockedUids.value = result.map { users -> users.map { it.uid }.toSet() }
+                _uiState.update {
+                    it.copy(isBlockedUsersFailed = result is Result.Failure, isBlockedUsersRetrying = false)
+                }
+            }
+        }
+    }
+
+    /** 차단 목록을 다시 불러온다 (#873) */
+    fun retryBlockedUsers() {
+        val state = _uiState.value
+        if (!state.isBlockedUsersFailed || state.isBlockedUsersRetrying) return
+        _uiState.update { it.copy(isBlockedUsersRetrying = true) }
+        observeBlockedUsers()
     }
 
     /** 첫 진입 시 데이터 로딩 — isRefreshing을 건드리지 않아 pull-to-refresh 인디케이터가 나타나지 않음 */
@@ -238,7 +273,32 @@ class CommunityDetailViewModel @Inject constructor(
                 }
                 .onFailure { e -> sendToast(e.message) }
 
+            loadMyHiddenContents()
+
             loaded() // BaseViewModel: 성공/실패 모두 최초 시도 후 LoadableScreen 해제
+        }
+    }
+
+    /**
+     * 숨긴 내 글·댓글이 있으면 원래 내용을 받는다 (#635). 없으면 조회하지 않고, 숨김이 풀렸으면 비운다.
+     * 실패하면 안내 없이 숨김 문구로 보여 준다 (이미 받은 내용은 유지)
+     */
+    private suspend fun loadMyHiddenContents() {
+        val uid = _uiState.value.currentUid
+        val post = _post.value
+
+        if (post != null && post.isBlind && post.author.id == uid) {
+            repository.getMyHiddenPost(postId)
+                .onSuccess { hidden -> _uiState.update { it.copy(myHiddenPost = hidden) } }
+        } else {
+            _uiState.update { it.copy(myHiddenPost = null) }
+        }
+
+        if (_uiState.value.commentList.any { it.isBlind && it.user.uid == uid }) {
+            repository.getMyHiddenComments(postId)
+                .onSuccess { hidden -> _uiState.update { it.copy(myHiddenComments = hidden) } }
+        } else {
+            _uiState.update { it.copy(myHiddenComments = emptyMap()) }
         }
     }
 
@@ -253,6 +313,7 @@ class CommunityDetailViewModel @Inject constructor(
         // 취소된 이전 새로고침은 마지막의 isRefreshing = false까지 가지 못하지만,
         // 아래 새 새로고침이 끝날 때 해제하므로 인디케이터가 계속 도는 상태로 남지 않음
         refreshJob?.cancel()
+        retryBlockedUsers() // 차단 목록도 실패한 상태면 함께 다시 받는다 (#873)
         refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true) }
 
@@ -320,7 +381,10 @@ class CommunityDetailViewModel @Inject constructor(
                 .onFailure { e -> sendToast(e.message) }
 
             // 댓글 작성/삭제/수정, 신고, 좋아요·북마크 보정 등 상호작용 결과를 목록 화면에 즉시 반영
+            // (아래 조회를 기다리는 동안 화면을 나가도 빠지지 않게 먼저 알린다)
             if (shouldNotifyPost) _post.value?.let { notifyPostChanged(it) }
+
+            loadMyHiddenContents()
 
             _uiState.update { it.copy(isRefreshing = false) }
         }
@@ -344,7 +408,7 @@ class CommunityDetailViewModel @Inject constructor(
     }
 
     fun addComment() {
-        // 블라인드 게시글에 댓글이 달리면 원래 제목이 activity에 복사돼 '내 활동'에서 다시 보이므로 차단
+        // 블라인드 게시글에는 새 댓글을 받지 않는다
         // 입력 중에 블라인드로 바뀐 경우에도 입력한 텍스트는 지우지 않음
         if (_post.value?.isBlind == true) {
             onBlockedCommentInputClick()
@@ -367,8 +431,10 @@ class CommunityDetailViewModel @Inject constructor(
         val user = ensureCurrentUserUseCase { it } ?: return
 
         // 낙관적 UI: 서버 응답을 기다리지 않고 입력창을 비우고 임시 댓글을 목록 맨 아래에 먼저 표시
+        // 임시 댓글은 저장할 댓글과 같은 ID를 쓴다 — 조회 결과에서 같은 댓글을 ID로 찾는다 (mergePendingComments, #624)
         val content = state.comment
         val pendingComment = Comment.createPending(
+            commentId = repository.newCommentId(postId),
             user = CommentUser(user.uid, user.nickname, user.profileImg),
             content = content,
             createdAt = System.currentTimeMillis()
@@ -387,7 +453,7 @@ class CommunityDetailViewModel @Inject constructor(
             withContext(NonCancellable) {
                 // 오프라인이면 쓰기는 로컬 큐에 남아 재연결 시 반영되므로 임시 댓글을 유지한 채 안내만 표시
                 withSlowNotice(onSlow = { sendSlowNoticeForPending() }) {
-                    addCommentUseCase(postId, _post.value?.title ?: "", content)
+                    addCommentUseCase(postId, pendingComment.commentId, _post.value?.title ?: "", content)
                 }
                     .onSuccess {
                         // 임시 댓글은 목록에 남겨 두고 병합 대상에서만 제외 → refresh() 결과(실제 댓글)로 자연스럽게 교체
@@ -402,8 +468,7 @@ class CommunityDetailViewModel @Inject constructor(
                             is AppError.UnknownUser -> Unit
                             else -> {
                                 sendToast(e.message)
-                                // 반영 전 refresh()로 임시 댓글이 로컬 쓰기 버전의 실제 댓글로 대체돼 있었다면
-                                // 임시 키로는 지워지지 않으므로, 거절된 쓰기가 빠진 서버 상태로 다시 맞춤
+                                // 거절된 쓰기가 빠진 서버 상태로 다시 맞춤 (목록의 같은 ID 댓글은 rollbackPendingComment가 이미 뺐다)
                                 refresh()
                             }
                         }
@@ -440,32 +505,18 @@ class CommunityDetailViewModel @Inject constructor(
 
     /**
      * 조회한 댓글 목록에 아직 등록 요청이 끝나지 않은 임시 댓글을 병합한다.
-     * Firestore 조회 결과에는 서버 반영 전 로컬 쓰기도 포함될 수 있어, 같은 작성자·내용이면서 임시 댓글 이후에
-     * 작성된 댓글이 이미 있으면 그 댓글을 실제 댓글로 보고 임시 댓글은 붙이지 않는다 (중복 표시 방지).
-     * 대신 그 댓글도 서버 반영 전이므로 isPending으로 표시해 수정/삭제/신고를 막는다.
-     * 실제 댓글 하나는 임시 댓글 하나에만 대응시켜 같은 내용을 연속 등록한 경우에도 개수가 맞게 한다.
+     * Firestore 조회 결과에는 서버 반영 전 로컬 쓰기도 포함될 수 있어, 임시 댓글과 같은 ID의 댓글이 이미 있으면
+     * 그 댓글을 실제 댓글로 보고 임시 댓글은 붙이지 않는다 (중복 표시 방지).
+     * 대신 요청이 끝나기 전이므로 isPending으로 표시해 수정/삭제/신고를 막는다.
+     * ID로 찾으므로 작성 시각(서버 시각)과 기기 시계가 달라도 맞고, 같은 내용을 연속 등록해도 하나씩 대응된다 (#624).
      * 짝이 없는 임시 댓글은 목록 맨 아래에 이어 붙인다.
      */
     private fun mergePendingComments(fetched: List<Comment>): List<Comment> {
         if (pendingComments.isEmpty()) return fetched
-        val merged = fetched.toMutableList()
-        val matchedIndices = mutableSetOf<Int>()
-        val unconfirmed = pendingComments.filter { pending ->
-            val pendingCreatedAt = pending.createdAt ?: 0L
-            val matchIndex = merged.indices.firstOrNull { index ->
-                val comment = merged[index]
-                index !in matchedIndices &&
-                    comment.user.uid == pending.user.uid &&
-                    comment.content == pending.content &&
-                    (comment.createdAt ?: 0L) >= pendingCreatedAt
-            }
-            if (matchIndex != null) {
-                matchedIndices += matchIndex
-                merged[matchIndex] = merged[matchIndex].copy(isPending = true)
-            }
-            matchIndex == null
-        }
-        return merged + unconfirmed
+        val pendingIds = pendingComments.map { it.commentId }.toSet()
+        val merged = fetched.map { comment -> if (comment.commentId in pendingIds) comment.copy(isPending = true) else comment }
+        val fetchedIds = fetched.map { it.commentId }.toSet()
+        return merged + pendingComments.filter { it.commentId !in fetchedIds }
     }
 
     fun deletePost() {
@@ -551,6 +602,9 @@ class CommunityDetailViewModel @Inject constructor(
         }
     }
 
+    // 내 활동에 남길 제목 — 숨긴 글은 서버가 제목을 비우므로(#635) 빈 줄로 보이지 않게 숨김 문구를 넣는다
+    private fun Post.activityTitle(): String = if (isBlind) CommunityConstants.BLIND_TITLE_MESSAGE else title
+
     private suspend fun commitBookmark() {
         val post = _post.value ?: return
         val localIsBookmarked = post.isBookmarked
@@ -558,7 +612,7 @@ class CommunityDetailViewModel @Inject constructor(
         try {
             // NonCancellable: viewModelScope 취소(화면 이탈) 후에도 Firestore 쓰기가 완료되도록 보장 (Case B)
             withContext(NonCancellable) {
-                toggleBookmarkUseCase(postId, post.title)
+                toggleBookmarkUseCase(postId, post.activityTitle())
             }.onSuccess { wasBookmarked ->
                     val serverFinal = !wasBookmarked
                     // 커밋 이후 사용자가 또 탭했다면(localIsBookmarked != 현재값) 덮어쓰지 않음
@@ -597,7 +651,7 @@ class CommunityDetailViewModel @Inject constructor(
         try {
             // NonCancellable: viewModelScope 취소(화면 이탈) 후에도 Firestore 쓰기가 완료되도록 보장 (Case B)
             withContext(NonCancellable) {
-                toggleLikeUseCase(postId, post.author.id, post.title)
+                toggleLikeUseCase(postId, post.author.id, post.activityTitle())
             }.onSuccess { wasLiked ->
                     // 서버가 실제로 반영한 최종 상태 (wasLiked=true이면 취소됐으니 최종은 false)
                     val serverFinal = !wasLiked
@@ -636,11 +690,16 @@ class CommunityDetailViewModel @Inject constructor(
 
     // 댓글 수정 관련 함수
     fun startEditComment(comment: Comment) {
-        // 서버 반영 전 임시 댓글은 실제 commentId가 없어 수정 불가 (화면에서도 아이콘을 숨김)
+        // 등록 요청이 끝나기 전 댓글(isPending)은 수정 불가 (화면에서도 아이콘을 숨김)
         if (comment.isPending) return
         // 블라인드 게시글의 댓글은 게시글 수정 차단과 같은 기준으로 수정 진입 차단 (삭제는 허용)
         if (_post.value?.isBlind == true) {
             sendToast(BLIND_POST_COMMENT_EDIT_BLOCKED_MESSAGE)
+            return
+        }
+        // 숨긴 댓글은 내용이 비워져 있고 규칙도 수정을 거부한다 (#635, 화면에서도 아이콘을 숨김)
+        if (comment.isBlind) {
+            sendToast(BLIND_COMMENT_EDIT_BLOCKED_MESSAGE)
             return
         }
         _uiState.update {

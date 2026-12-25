@@ -23,15 +23,15 @@ class LevelUpProgressTest {
         val expected = listOf(0L to 1L, 1L to 5L, 5L to 15L, 15L to 30L, 30L to 70L, 70L to 150L)
         expected.forEachIndexed { level, (start, end) ->
             assertEquals("Lv$level 시작", start, PotLevelConditions.getProgressStartHours(level))
-            assertEquals("Lv$level 끝", end, PotLevelConditions.getCondition(level)!!.minHoursForLevelUp)
+            assertEquals("Lv$level 끝", end, PotLevelConditions.getMinHours(level))
         }
     }
 
     @Test
     fun 모든_레벨에서_구간_길이가_0보다_크다() {
-        PotLevelConditions.table.keys.forEach { level ->
+        (0 until PotLevelConditions.MAX_LEVEL).forEach { level ->
             val start = PotLevelConditions.getProgressStartHours(level)!!
-            val end = PotLevelConditions.getCondition(level)!!.minHoursForLevelUp
+            val end = PotLevelConditions.getMinHours(level)!!
             assertTrue("Lv$level: $start < $end", start < end)
         }
     }
@@ -41,32 +41,32 @@ class LevelUpProgressTest {
         val result = buildLevelUpProgress(pot(1, 1 * HOUR))
 
         assertEquals(0f, result.progress, DELTA)
-        assertEquals("0% (0분/4시간)", result.text)
+        assertEquals("0%", result.text)
     }
 
     @Test
     fun 구간_중간이면_구간_기준으로_계산한다() {
-        // Lv1 구간 1~5시간, 누적 2시간 48분 → 1시간 48분/4시간 = 45%
+        // Lv1 구간 1~5시간, 누적 2시간 48분 → 45%
         val result = buildLevelUpProgress(pot(1, 2 * HOUR + 48 * MINUTE))
 
         assertEquals(0.45f, result.progress, DELTA)
-        assertEquals("45% (1시간 48분/4시간)", result.text)
+        assertEquals("45%", result.text)
     }
 
     @Test
     fun 모든_레벨에서_100퍼센트와_레벨업_가능_시점이_일치한다() {
-        PotLevelConditions.table.forEach { (level, condition) ->
-            val requiredMs = condition.minHoursForLevelUp * HOUR
+        (0 until PotLevelConditions.MAX_LEVEL).forEach { level ->
+            val requiredMs = PotLevelConditions.getMinHours(level)!! * HOUR
 
             val atRequired = buildLevelUpProgress(pot(level, requiredMs))
             assertEquals("Lv$level 기준 도달", 1f, atRequired.progress, DELTA)
-            assertTrue("Lv$level 기준 도달 문구", atRequired.text.startsWith("100% "))
+            assertEquals("Lv$level 기준 도달 문구", "100%", atRequired.text)
             assertTrue("Lv$level 기준 도달 레벨업", checkLevelUpCondition(level, requiredMs))
 
             // 1ms 모자라면 레벨업 불가 → 문구가 100%로 보이지 않는다 (퍼센트 버림)
             // (바 값은 Float 정밀도 때문에 1f로 반올림될 수 있어 문구로 확인한다)
             val justBefore = buildLevelUpProgress(pot(level, requiredMs - 1))
-            assertTrue("Lv$level 직전 문구", justBefore.text.startsWith("99% "))
+            assertEquals("Lv$level 직전 문구", "99%", justBefore.text)
             assertFalse("Lv$level 직전 레벨업", checkLevelUpCondition(level, requiredMs - 1))
         }
     }
@@ -77,7 +77,7 @@ class LevelUpProgressTest {
         val result = buildLevelUpProgress(pot(1, 3 * HOUR))
 
         assertEquals(0.5f, result.progress, DELTA)
-        assertEquals("50% (2시간/4시간)", result.text)
+        assertEquals("50%", result.text)
     }
 
     @Test
@@ -85,7 +85,7 @@ class LevelUpProgressTest {
         val result = buildLevelUpProgress(pot(1, 7 * HOUR))
 
         assertEquals(1f, result.progress, DELTA)
-        assertEquals("100% (4시간/4시간)", result.text)
+        assertEquals("100%", result.text)
     }
 
     @Test
@@ -94,7 +94,7 @@ class LevelUpProgressTest {
         val result = buildLevelUpProgress(pot(2, 3 * HOUR))
 
         assertEquals(0f, result.progress, DELTA)
-        assertEquals("0% (0분/10시간)", result.text)
+        assertEquals("0%", result.text)
     }
 
     @Test
@@ -114,11 +114,11 @@ class LevelUpProgressTest {
 
         val empty = buildLevelUpProgress(pot(0, 0L))
         assertEquals(0f, empty.progress, DELTA)
-        assertEquals("0% (0분/1시간)", empty.text)
+        assertEquals("0%", empty.text)
 
         val half = buildLevelUpProgress(pot(0, 30 * MINUTE))
         assertEquals(0.5f, half.progress, DELTA)
-        assertEquals("50% (30분/1시간)", half.text)
+        assertEquals("50%", half.text)
     }
 
     private companion object {

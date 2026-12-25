@@ -40,6 +40,7 @@ firebase emulators:start
 | Auth | 127.0.0.1:9099 | |
 | Functions | 127.0.0.1:5001 | 함수 코드(`functions/`)를 저장하면 자동으로 다시 불러옴 |
 | Firestore | 127.0.0.1:8080 | 규칙은 `firestore.rules`를 사용 (저장하면 자동 반영) |
+| Hosting | 127.0.0.1:5000 | `firebase.json`에 `hosting` 설정이 있어 `--only` 없이 실행하면 함께 켜짐. `emulators`에 포트를 적지 않아 기본값 5000을 씀 ([LEGAL_HOSTING.md](LEGAL_HOSTING.md#주의)) |
 
 포트는 `firebase.json`의 `emulators`에서 바꿀 수 있다. "port taken" 오류가 나면 해당 포트를 쓰는 다른 프로그램을 끄거나 포트를 바꾼다.
 
@@ -118,18 +119,26 @@ npm --prefix rules-test test
 
 | 파일 | 대상 |
 |---|---|
-| `test/users.test.js` | `users`, 하위 `pots`·`logs` |
+| `test/users.test.js` | `users`(닉네임, 첫 로그인 필수 동의), 하위 `pots`·`logs` |
+| `test/profileImg.test.js` | 프로필 이미지 해금 레벨 검사(`users.profileImg`), 화분 종류 프로필 (#602, #889) |
+| `test/rewardLock.test.js` | 서버만 쓰는 보상·재화·학습 시간 필드 잠금(`users`·`pots`의 생성·수정) (#532) |
+| `test/blocks.test.js` | `users/{uid}/blocks` 사용자 차단·해제 (#660) |
 | `test/studyLogs.test.js` | 학습 기록 저장 batch 검증(기록 생성 + 화분·유저 학습 시간), 보상 확인 표시, 쌓인 보상 조회 (#453) |
-| `test/potCompleteDelete.test.js` | 화분 완료·학습 기록 삭제·화분 삭제 batch 검증 (#455) |
-| `test/potLevelUp.test.js` | 화분 레벨업 batch 검증(레벨 +1, 학습 시간 조건, 아이템 차감량). 앱 `LevelUpCondition.kt`를 읽어 레벨마다 경계값을 확인하므로 조건 표가 앱과 규칙에서 다르면 실패 (#456) |
-| `test/posts.test.js` | `posts`(작성·수정·좋아요·신고), 하위 `comments`, `reports` |
+| `test/potName.test.js` | 화분 이름 검사(생성·이름 변경) (#561) |
+| `test/potType.test.js` | 화분 종류(`potType`): 산 종류만 만들기, 만든 뒤 변경 금지, 서버만 쓰는 필드 (#889) |
+| `test/potGoalPresets.test.js` | 화분별 자주 쓰는 목표(`goalPresets`) 개수·길이·중복 검사 (#895) |
+| `test/potCompleteDelete.test.js` | 화분 완료·완료 되돌리기·학습 기록 삭제·화분 삭제 batch 검증 (#455, #887) |
+| `test/potLevelUp.test.js` | 화분 레벨업 batch 검증(레벨 +1, 학습 시간 조건, 아이템 차감량). 앱 `LevelUpCondition.kt`를 읽어 화분 종류·레벨마다 경계값을 확인하므로 조건 표가 앱과 규칙에서 다르면 실패 (#456, #1023) |
+| `test/posts.test.js` | `posts`(작성·수정·좋아요·신고·숨김 글), 하위 `comments`, `reports`, `moderation`(하위 `hiddenComments`) |
+| `test/activities.test.js` | `activities` 내 활동 목록(게시글·댓글·좋아요·북마크) (#625) |
+| `test/config.test.js` | `config/app` 최소 지원 버전 설정 (#662) |
 | `test/others.test.js` | `nicknames`, `feedbacks`, `studying`, `Tags` |
 
 - 테스트 파일은 `test/` 폴더에 `*.test.js`로 만든다 (하위 폴더도 자동 포함)
 - ⚠️ `test/` 폴더 안의 `.js` 파일은 이름과 관계없이 **전부 테스트로 실행**된다 (Node 기본 규칙). 공통 함수 파일은 `helpers.js`처럼 `test/` **밖**에 둔다
 
 테스트 이름에 `[현재 허용 - #번호에서 ...]`가 붙은 것은 **알려진 구멍을 현재 동작 그대로 기록한 테스트**다.
-해당 이슈에서 규칙을 고치면 `assertSucceeds` → `assertFails`로 바꾼다.
+해당 이슈에서 규칙을 고치면 `assertSucceeds` → `assertFails`로 바꾸고 이름의 표시도 지운다. 2026-12-24 기준 이 표시가 붙은 테스트는 없다.
 
 ### CI에서도 실행됨 (#539)
 
@@ -145,7 +154,7 @@ GitHub Actions(`.github/workflows/rules-test.yml`)가 같은 명령(`npm --prefi
   - 브랜치 보호 규칙에 등록된 이름은 job 이름인 `rules-test`. **워크플로의 job 이름을 바꾸면 보호 규칙도 함께 바꿀 것** (안 바꾸면 모든 PR이 "Expected — Waiting for status"로 영원히 대기)
 - 머지 후 실행은 **각자는 통과했지만 합치면 깨지는 PR 조합**을 잡고, 캐시를 develop·main에 만들어 다른 PR도 재사용하게 한다 (PR에서 만든 캐시는 그 PR 안에서만 쓰임)
 - 앱 빌드(`android-build.yml`)와 **별도 워크플로**라 한쪽이 실패해도 다른 쪽 결과에 영향 없음
-- 경로 조건 없이 **모든 PR에서 실행**한다 (나중에 머지 필수 검사로 지정해도 건너뛴 PR이 대기 상태로 막히지 않도록)
+- 경로 조건 없이 **모든 PR에서 실행**한다 (머지 필수 검사라, 경로 조건으로 건너뛰면 그 PR이 대기 상태로 막힐 수 있다)
 - 10분 안에 끝나지 않으면(테스트·에뮬레이터 멈춤) 실패로 처리된다. 평소에는 2분 이내
 - CI 환경: JDK 21, Node 24, `firebase-tools@15`. 에뮬레이터 프로그램은 `~/.cache/firebase/emulators`로 캐시
 - 실패·시간 초과 시 에뮬레이터 로그(`rules-test/*.log`)가 실행 결과의 Artifacts(`rules-test-logs`)에 올라간다 (실행 결과 페이지 **Summary** 맨 아래)
@@ -182,7 +191,7 @@ npm --prefix functions test
 
 ### 테스트 작성 방법
 
-- 값만 계산하는 로직은 `index.js`가 아니라 `calculations.js`에 두고 `index.js`가 require한다
+- 값만 계산하는 로직은 `index.js`가 아니라 `calculations.js`에 두고 `index.js`나 본체 모듈(`studyReward.js` 등)이 require한다
   - `index.js`는 불러오는 순간 `initializeApp()`과 함수 등록을 하므로 테스트에서 직접 require하지 않는다
 - 통합 테스트는 `test/helpers/emulator.js`의 헬퍼를 쓴다
 
@@ -192,10 +201,12 @@ npm --prefix functions test
 | `uniqueId(prefix)` | 테스트마다 겹치지 않는 uid·문서 ID (앞 테스트의 늦은 트리거가 섞이지 않게) |
 | `clearFirestore()` / `clearAuth()` | 에뮬레이터 데이터 전체 삭제 (파일의 `before`·`beforeEach`에서 호출). `clearFirestore(TRIGGER_FREE_DATABASE_ID)`처럼 DB를 지정할 수 있다 |
 | `getTriggerFreeDb()` | 트리거가 붙지 않는 테스트용 DB(`TRIGGER_FREE_DATABASE_ID`). 트리거가 바로 처리해 버려 만들 수 없는 상태(지급 실패로 남은 `pending` 기록 등)를 만들 때 쓴다. 대상 함수가 `db`를 인자로 받아야 한다 (예: `studyReward.js`) (#609) |
-| `waitForDoc(ref, predicate)` | 트리거 결과가 반영될 때까지 기다림 (기본 20초, 0.2초 간격). 문서가 없으면 `undefined`를 넘긴다 |
+| `getReadOnlyTransactionDb()` | 트랜잭션에서 쓰려고 하면 실패하는 `db`. "이미 처리됐으면 쓰지 않는다"를 확인할 때 본체 함수에 넘긴다. 같은 값을 다시 써도 문서의 `updateTime`은 그대로라 `updateTime` 비교로는 확인할 수 없다 (#620) |
+| `waitForDoc(ref, predicate)` | 트리거 결과가 반영될 때까지 기다림 (기본 60초, 0.2초 간격). 문서가 없으면 `undefined`를 넘긴다 |
 | `waitFor(check)` | 문서 하나가 아닌 조건(쿼리 결과 개수 등)을 기다릴 때. `check`가 참인 값을 돌려줄 때까지 기다리며 `0`·`""`도 "아직"으로 보므로 boolean으로 돌려준다 (예: `async () => (await query.get()).size === 2`) |
 | `callFunction(name, data, {uid})` | Callable 호출. `uid`를 주면 Auth 에뮬레이터에서 그 uid로 로그인한 토큰으로 호출, 빼면 로그인 안 한 호출. Callable은 App Check 강제라(#608) 기본으로 가짜 App Check 토큰을 함께 보내고, `{appCheck: false}`면 토큰 없이 호출한다. ⚠️ `uid`로 부르면 **호출할 때마다 로그인하고 계정이 없으면 새로 만든다** → 계정 삭제 확인·삭제 뒤 재호출 테스트는 `signIn`으로 받은 토큰을 `{idToken}`으로 재사용 |
 | `signIn(uid)` | ID 토큰만 따로 받을 때 (`callFunction(..., {idToken})`에 넘김) |
+| `seedCompletedUser(uid, other)` / `assertCompletedUserDeleted(uid, other, refs)` | `test/helpers/accountSeed.js`. 탈퇴할 사용자의 화분·글·댓글·좋아요 등을 만들고, 탈퇴 뒤 지워짐·익명화를 확인한다 (앱 탈퇴와 운영자 스크립트 테스트가 함께 씀) |
 | `CallableError` | Callable 실패 시 던지는 오류. `code`는 HttpsError 코드 그대로(`"not-found"` 등), `details`도 담김 |
 
 ```js
@@ -211,9 +222,10 @@ await assert.rejects(callFunction("checkAttendance"), (e) => e.code === "unauthe
 
 - ⚠️ 트리거는 문서를 쓴 뒤 따로(비동기로) 실행된다. 쓰고 바로 읽지 말고 `waitForDoc`으로 기다린다
 - ⚠️ "아무것도 바뀌지 않음"(두 번째 실행은 지급 안 함 등)은 기다려도 끝을 알 수 없다. 트리거가 끝났다는 표시(`rewardStatus` 등)를 먼저 기다린 뒤 값을 비교한다
+  - 같은 이벤트로 두 번 실행되는 경우는 트리거가 부르는 본체 함수(`studyReward.js`, `commentCount.js`, `profileUnlock.js`)를 테스트에서 한 번 더 직접 불러 확인한다 (#620)
 - 함수별 첫 실행은 에뮬레이터가 함수를 준비하느라 몇 초 걸린다 (파일별 첫 테스트 측정 예: Windows PC 4~11초, CI 약 2초. 실행마다 달라진다)
 - 예약 함수(`cleanUpStaleStudying`, `retryPendingStudyRewards`)는 Pub/Sub 에뮬레이터를 켜지 않아 에뮬레이터에 등록되지 않는다 (실행 로그: `function ignored because the pubsub emulator does not exist or is not running`)
-  - 그래서 `retryPendingStudyRewards`는 본체 함수(`studyReward.js`)를 테스트에서 직접 부르고 기준 시각(`nowMs`)을 넣는다
+  - 그래서 본체 함수(`studyReward.js`, `studyingCleanup.js`)를 테스트에서 직접 부르고 기준 시각(`nowMs`)을 넣는다
 - ⚠️ 함수 에뮬레이터의 트리거 끄기·켜기(허브 `/functions/disableBackgroundTriggers`·`enableBackgroundTriggers`)는 쓰지 않는다. 켤 때 함수 코드를 다시 읽는데, Windows PC에서 그 순간 firebase CLI가 오류 메시지 없이 종료되는 일이 있었다 (2026-11-20, 끄고 켜는 테스트 파일을 4번 실행해 2번). 남은 Firestore 에뮬레이터가 포트 8080을 막아 다음 실행도 실패한다 → 트리거 없이 확인할 때는 `getTriggerFreeDb()`를 쓴다
 - ⚠️ 모든 테스트가 `... does not exist, valid functions are:`(404)나 대기 시간 초과로 실패하고, 실행 로그에 `Failed to load function definition ... Timeout after 10000`이 있으면 코드 문제가 아니라 **함수 목록을 불러오는 시간(기본 10초)이 모자란 것**이다
   - PC가 바쁠 때(Gradle 빌드 동시 실행 등) 생긴다. 다른 작업이 끝난 뒤 다시 돌리거나, 제한 시간(초)을 늘려 실행한다: PowerShell `$env:FUNCTIONS_DISCOVERY_TIMEOUT=60; npm --prefix functions test`
@@ -225,9 +237,9 @@ await assert.rejects(callFunction("checkAttendance"), (e) => e.code === "unauthe
 GitHub Actions(`.github/workflows/functions-test.yml`, job 이름 `functions-test`)가 `develop`·`main` 대상 PR과 머지 후에 lint → `npm --prefix functions test`를 실행한다.
 
 - 구성은 규칙 테스트 CI와 같다 (JDK 21, Node 24, `firebase-tools@15`, 에뮬레이터 캐시, 경로 조건 없이 항상 실행)
-- 10분 안에 끝나지 않으면 실패로 처리된다 (Windows PC에서 `npm --prefix functions test` 전체 약 37초, 1회 측정)
+- 10분 안에 끝나지 않으면 실패로 처리된다 (Windows PC에서 `npm --prefix functions test` 전체 약 2분 45초, 1회 측정)
 - 실패·시간 초과 시 에뮬레이터 로그(`functions/*.log`)가 Artifacts(`functions-test-logs`)에 올라간다
-- 머지 필수 검사로 지정할지는 별도로 정한다 (지정하면 job 이름을 바꿀 때 보호 규칙도 함께 바꿀 것)
+- **머지 필수 검사가 아니다** (2026-12-24 확인: `develop`의 필수 검사는 `build`, `rules-test` 둘). ❌여도 머지 버튼이 막히지 않으므로 직접 확인한다. 나중에 지정하면 job 이름을 바꿀 때 보호 규칙도 함께 바꿀 것
 
 ## 데이터를 남기고 싶을 때 (선택)
 

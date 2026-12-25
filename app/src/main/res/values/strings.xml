@@ -9,4 +9,10 @@
     <string name="common_save">저장</string>
     <string name="common_retry">다시 시도</string>
     <string name="common_yes">예</string>
+
+    <!-- 로딩 덮개가 떠 있는 동안 TalkBack에만 알리는 문구. 화면에는 보이지 않는다 (#768) -->
+    <string name="loading_in_progress">처리하고 있어요</string>
+    <string name="loading_deleting">삭제하고 있어요</string>
+    <string name="loading_canceling_like">좋아요를 취소하고 있어요</string>
+    <string name="loading_canceling_bookmark">북마크를 취소하고 있어요</string>
 </resources>

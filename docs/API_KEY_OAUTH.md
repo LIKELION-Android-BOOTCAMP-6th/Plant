@@ -1,7 +1,7 @@
 # Android API 키 앱 제한과 OAuth 동의 화면 (#664)
 
 > `google-services.json`에 들어 있는 Android API 키에 **앱 제한(패키지명 + SHA-1)** 을 건다. 등록하지 않은 서명의 빌드에서 Firebase Installations 요청이 `403 PERMISSION_DENIED`로 거부되는 것을 확인했다 (아래 "확인 결과"의 반대 확인. 키 제한 때문으로 본다. 다른 Firebase 요청은 미확인). 다만 Cloud 문서 기준으로 Android 앱 제한은 요청 헤더로 판정해 우회가 쉬우므로, 앱 밖 요청을 막는 장치로 보지 않는다.
-> 키 자체는 비밀이 아니다. Firebase 문서도 키를 Firebase 관련 API로 제한하고 보안 규칙·App Check로 보호하는 구성을 전제로, Firebase용 API 키는 코드나 설정 파일에 넣어도 된다고 한다. 실제 보호는 보안 규칙이 맡고, App Check([APP_CHECK.md](APP_CHECK.md))는 강제를 켠 뒤부터 Functions·Firestore 요청을 함께 막는다 (2026-12-14부터 함수(출석·박스·탈퇴)는 강제, Firestore는 아직 강제 전, #608). 앱 제한은 콘솔 설정만으로 거는 추가 방어다.
+> 키 자체는 비밀이 아니다. Firebase 문서도 키를 Firebase 관련 API로 제한하고 보안 규칙·App Check로 보호하는 구성을 전제로, Firebase용 API 키는 코드나 설정 파일에 넣어도 된다고 한다. 실제 보호는 보안 규칙이 맡고, App Check([APP_CHECK.md](APP_CHECK.md))는 강제를 켠 뒤부터 Functions·Firestore 요청을 함께 막는다 (운영 기준 2026-12-14부터 함수(출석·박스·탈퇴), 2026-12-18부터 Firestore 강제, #608). 앱 제한은 콘솔 설정만으로 거는 추가 방어다.
 > Google 로그인 동의 화면(Google 인증 플랫폼)이 팀원이 아닌 계정도 로그인할 수 있는 상태인지도 함께 점검한다.
 
 ## 현재 설정 (2026-11-25)
@@ -45,7 +45,7 @@ API 키 앱 제한에는 **Firebase 프로젝트 설정에 등록된 SHA-1을 �
 | 케이스 | 확인 방법 | 기대 동작 |
 |---|---|---|
 | 팀원 각자의 디버그 빌드 | 팀원마다 디버그 빌드로 실행 (키 제한은 표 아래의 Logcat 확인으로 본다) | 로그인·Firestore 읽기·쓰기 정상 |
-| 로컬 릴리스 빌드 (업로드 키 서명) | 아래 "로컬 릴리스 설치본 만들기"로 설치해 실행 | 정상 |
+| 로컬 릴리스 빌드 (업로드 키 서명) | 아래 "로컬 릴리스 설치본 만들기"로 설치해 실행 | 정상 (2026-11-25, App Check 강제 전). 운영 강제(함수 2026-12-14, Firestore 2026-12-18) 뒤로는 함수·Firestore 요청이 거부될 것으로 보인다 (확인하지 않음). 이때 키 제한은 Logcat의 Firebase Installations `403 PERMISSION_DENIED` 유무로 본다 |
 | 내부 테스트 트랙 설치본 (Play 앱 서명 키) | 내부 테스트 링크(또는 Play 스토어 앱 페이지)로 설치해 실행 | 정상 |
 | 팀원이 아닌 Google 계정 | 처음 쓰는 계정으로 로그인 | 로그인 성공, 닉네임 설정 화면으로 이동 |
 | 등록되지 않은 SHA-1로 서명한 빌드 | 아래 "확인 결과"의 반대 확인 | 그 빌드만 실패. 키 제한에 없으면 Firebase Installations 요청이 `403 PERMISSION_DENIED`를 받았다 (다른 Firebase 요청은 미확인). 그 SHA-1의 Android OAuth 클라이언트도 없으면 Google 로그인은 Firebase 로그인 요청 전 단계에서 `UNREGISTERED_ON_API_CONSOLE`로 실패했다 (반대 확인은 Firebase·키 제한 둘 다 없는 경우만 봤다). Firebase와 키 제한에 SHA-1을 추가하면 해결될 것으로 보인다 |
@@ -60,9 +60,10 @@ API 키 앱 제한에는 **Firebase 프로젝트 설정에 등록된 SHA-1을 �
    - 경로는 `/`로 쓴다. 이 파일에서 `\`는 특수문자라 `C:\...`로 쓰면 경로가 틀어진다. 대개 "파일 없음" 경고가 나지만, 경로에 `\u`로 시작하는 폴더(`\upload`, `\users` 등 소문자)가 있으면 `Malformed \uxxxx encoding` 오류가 나고, `local.properties`는 빌드할 때마다 읽으므로 디버그 빌드까지 멈춘다
    - 별칭은 `keytool -list -keystore <키 파일>`의 `PrivateKeyEntry` 줄 맨 앞 값이다
 2. `./gradlew :app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk` (이름에 `-unsigned`가 붙으면 서명이 빠진 것. Gradle 출력의 `릴리스 서명 설정이 불완전해 release 서명을 생략합니다. 확인할 항목: …` 경고에 빠진 값이나 `RELEASE_STORE_FILE(파일 없음)`이 나온다. 네 값이 하나도 읽히지 않으면(키 이름 오타 등) 경고 없이 `-unsigned`만 붙는다)
+   - 스토어에 올리지 않을 빌드의 매핑 파일을 운영 Crashlytics에 올리지 않으려면 [PLAY_CONSOLE.md](PLAY_CONSOLE.md#r8과-매핑-파일-631)의 "R8과 매핑 파일" 참고
 3. 기기에서 앱을 지운 뒤 `adb install app/build/outputs/apk/release/app-release.apk`
 
-- 이 설치본은 Play Integrity를 통과하지 못했다. Play에서 설치한 앱이 아니기 때문이거나, App Check에 업로드 키의 SHA-256이 없어(11-25 당시 등록값은 기록이 없고, 2026-11-30 확인 때도 없었다) 업로드 키로 서명한 이 설치본과 맞지 않기 때문으로 보인다 (어느 쪽인지 미확인). 2026-11-25 확인 때 Logcat에 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다. App Check 강제가 꺼져 있어 동작에는 영향이 없었지만, **강제가 켜지면 이 설치본은 서버 요청이 거부될 것**으로 보인다 ([APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 키 제한을 다시 확인할 일이 있으면 강제 전에 하거나, 실패 원인이 키 제한인지 App Check인지 Logcat으로 나눠 본다
+- 이 설치본은 Play Integrity를 통과하지 못했다. Play에서 설치한 앱이 아니기 때문이거나, App Check에 업로드 키의 SHA-256이 없어(11-25 당시 등록값은 기록이 없고, 2026-11-30 확인 때도 없었다) 업로드 키로 서명한 이 설치본과 맞지 않기 때문으로 보인다 (어느 쪽인지 미확인). 2026-11-25 확인 때 Logcat에 `Error getting App Check token; using placeholder token instead. ... 403 body: App attestation failed.`가 나왔다. 그때는 App Check 강제가 꺼져 있어 동작에는 영향이 없었지만, 운영 강제가 켜진 지금(함수 2026-12-14, Firestore 2026-12-18)은 **이 설치본의 서버 요청이 거부될 것**으로 보인다 (확인하지 않음, [APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 그래서 이런 설치본으로 키 제한을 다시 확인할 때는 실패 원인이 키 제한인지 App Check인지 Logcat으로 나눠 본다
 
 ### 확인 결과
 
@@ -172,8 +173,8 @@ Cloud 콘솔 → API 및 서비스 → **OAuth 동의 화면**을 누르면 Goog
 
 - 디버그 확인은 삭제 직후, 로컬 릴리스는 약 1시간 뒤, 내부 테스트는 약 2시간 뒤, 팀원 확인은 내부 테스트 확인 뒤에 요청해 받은 것이라, 모두 위 반영 시간(5분에서 몇 시간)이 다 지나기 전일 수 있다. 남긴 7개는 건드리지 않았으므로 반영 뒤에도 영향이 없을 것으로 본다 (미확인)
 - 나중에 어떤 빌드의 Google 로그인이 `UNREGISTERED_ON_API_CONSOLE`로 실패하면, 그 빌드의 서명 SHA-1을 확인하고(설치본은 `apksigner verify --print-certs`, 디버그 빌드는 `signingReport`) 먼저 계속 쓸 빌드인지 정한다
-  - 계속 쓸 빌드: 아래 "새 팀원·새 PC가 생기면" 2~4번(Firebase와 키 제한에 SHA-1 추가, 확인)을 한다. 디버그가 아닌 빌드는 4번의 "디버그 빌드"를 그 설치본으로 바꿔 읽고, Firebase와 키 제한 중 이미 SHA-1이 있는 곳의 단계(2번 또는 3번)는 건너뛴다. 키 제한에 없는 SHA-1이면, 클라이언트만 복원해도 Firebase Installations 요청이 막힌다 (위 "확인할 것" 마지막 행)
-  - 그다음 Google 인증 플랫폼 → 클라이언트에 그 SHA-1의 클라이언트가 있는지 본다. 없으면 "삭제된 사용자 인증 정보" 목록을 보고, 그 SHA-1의 클라이언트가 있으면 복원하고(2026-12-26 무렵까지), 목록에 없거나 기한이 지났으면 "클라이언트 만들기"로 새로 만든다. 클라이언트가 아직 없으면 4번 로그인은 실패하는 것이 정상이므로, 복원·생성한 뒤 반영(5분에서 몇 시간)을 기다려 4번 확인을 다시 한다
+  - 계속 쓸 빌드: 아래 "새 팀원·새 PC가 생기면" 2~5번(Firebase와 키 제한에 SHA-1 추가, 설치, 확인)을 한다. 디버그가 아닌 빌드는 4·5번의 "디버그 빌드"를 그 설치본으로 바꿔 읽고 디버그 토큰 등록은 건너뛴다(디버그 토큰은 디버그 빌드에서만 나온다). Play에서 설치하지 않은 release 설치본은 App Check 강제 때문에 로그인 직후 Firestore 요청이 거부될 것으로 보이므로(확인하지 않음), `UNREGISTERED_ON_API_CONSOLE`이 나오지 않는지까지만 본다. Firebase와 키 제한 중 이미 SHA-1이 있는 곳의 단계(2번 또는 3번)는 건너뛴다. 키 제한에 없는 SHA-1이면, 클라이언트만 복원해도 Firebase Installations 요청이 막힌다 (위 "확인할 것" 마지막 행)
+  - 그다음 Google 인증 플랫폼 → 클라이언트에 그 SHA-1의 클라이언트가 있는지 본다. 없으면 "삭제된 사용자 인증 정보" 목록을 보고, 그 SHA-1의 클라이언트가 있으면 복원하고(2026-12-26 무렵까지), 목록에 없거나 기한이 지났으면 "클라이언트 만들기"로 새로 만든다. 클라이언트가 아직 없으면 5번 로그인은 실패하는 것이 정상이므로, 복원·생성한 뒤 반영(5분에서 몇 시간)을 기다려 5번 확인을 다시 한다
   - 복원을 먼저 하면 Firebase 등록 때 같은 SHA-1의 클라이언트가 둘이 되거나, 등록·복원 중 하나가 거부될 수 있다 (어느 쪽인지, 등록하면 클라이언트가 생기는지 모두 미확인. 아래 "새 팀원·새 PC가 생기면" 2번)
   - 쓰지 않을 빌드(예전 팀원 PC 등): 로그인 실패가 이번 정리에서 의도한 결과다
 - 확인이 끝난 뒤 기기는 디버그 빌드로 되돌렸다
@@ -253,9 +254,14 @@ Google 인증 플랫폼 → 클라이언트 → 각 Android 클라이언트 상�
 
 ## 새 팀원·새 PC가 생기면
 
-> #846 이후 debug 빌드는 개발 프로젝트(`plant-dev-9df02`, 패키지 `com.a32b.plant.dev`)에 붙는다. 이 문서의 설정은 운영 프로젝트(`plant-82b09`) 기준이다. 새 PC의 debug SHA-1은 먼저 개발 프로젝트에 등록한다 ([FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#팀원이-처음-받을-때-pc마다-한-번)). 아래 절차(debug SHA-1을 운영에 등록)는 그 PC에서 #846이 들어가지 않은 브랜치(예: release 머지 전의 main)의 debug 빌드를 운영 프로젝트에 붙여 쓸 때만 해당한다. 그런 브랜치는 개발용 파일이 있는 PC에서 debug 빌드 자체가 실패하니(빌드로는 확인하지 않음) [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#846이-들어가지-않은-브랜치를-빌드할-때)를 먼저 본다. 로컬 release 빌드는 서명 값이 설정된 PC에서 debug 키가 아니라 이미 등록된 업로드 키로 서명된다 (위 "등록해야 하는 SHA-1" 표).
+> **보통은 이 절차를 하지 않는다.** develop과 main 모두 #846이 들어 있어(2026-12-24 확인) debug 빌드는 개발 프로젝트(`plant-dev-9df02`, 패키지 `com.a32b.plant.dev`)에 붙는다. 새 PC는 [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#팀원이-처음-받을-때-pc마다-한-번)대로 **개발 프로젝트**에 등록하면 끝난다.
+>
+> 아래 절차는 debug SHA-1을 **운영 프로젝트**(`plant-82b09`)에 등록하는 것이다. #846이 들어가지 않은 브랜치의 debug 빌드를 운영에 붙여 써야 할 때만 한다. 그런 작업 브랜치는 develop을 받으면(merge 또는 rebase) 이 절차가 필요 없고, 받지 않으면 개발용 파일이 있는 PC에서 debug 빌드 자체가 실패한다 (빌드로는 확인하지 않음, [FIREBASE_PROJECTS.md](FIREBASE_PROJECTS.md#846이-들어가지-않은-브랜치를-빌드할-때)).
+>
+> 로컬 release 빌드는 서명 값이 설정된 PC에서 이미 등록된 업로드 키로 서명되므로, 새 PC라도 SHA-1을 더 등록하지 않는다 (위 "등록해야 하는 SHA-1" 표).
 
-debug SHA-1은 PC마다 다르다. 아래 2·3번 두 곳 모두에 있어야 한다 (둘 다 없으면 실패하는 것은 반대 확인으로 봤고, 추가한 뒤 풀리는지는 확인하지 않았다). 5번은 기기마다 하는 작업이다. 운영 프로젝트는 2026-12-14부터 함수 강제가 켜져 있어, 하지 않으면 출석·박스·탈퇴가 거부된다 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)).
+debug SHA-1은 PC마다 다르다. 아래 2·3번 두 곳 모두에 있어야 한다 (둘 다 없으면 실패하는 것은 반대 확인으로 봤고, 추가한 뒤 풀리는지는 확인하지 않았다).
+운영 프로젝트는 App Check 강제가 켜져 있다 (함수 2026-12-14, Firestore 2026-12-18). 디버그 토큰을 등록하지 않으면 로그인 직후 유저 문서 읽기부터 거부될 것으로 보이므로 (Firestore 거부는 확인하지 않음), 토큰 등록(4번)을 로그인 확인(5번)보다 먼저 한다. 이 순서로 실제로 해 본 적은 없다 (미확인).
 Firebase SHA-1과 Cloud 키는 프로젝트 설정을 바꿀 권한이 있는 사람이 등록한다.
 
 1. `./gradlew :app:signingReport` → `Variant: debug`의 `SHA1` 확인
@@ -264,14 +270,18 @@ Firebase SHA-1과 Cloud 키는 프로젝트 설정을 바꿀 권한이 있는 �
    - 그 PC의 디버그 빌드에서 로그인이 `UNREGISTERED_ON_API_CONSOLE`로 실패하면 Google 인증 플랫폼 → 클라이언트에 그 SHA-1의 Android 클라이언트가 있는지 본다. 없으면 위 "정리 후 확인"의 복구 순서대로 복원하거나 "클라이언트 만들기"로 만든다
    - 앱이 로그인에 쓰는 값은 `google-services.json`의 웹 클라이언트 ID(`default_web_client_id`)이고, SHA-1 목록은 앱에 들어가지 않는다. 그래서 새 `google-services.json`을 받아 팀원 PC의 운영용 파일을 바꾸는 것은 필수가 아니다 (파일을 콘솔과 맞춰 두고 싶을 때만)
 3. Cloud 콘솔 → 사용자 인증 정보 → Android 키 → 애플리케이션 제한사항에 `com.a32b.plant` + 같은 SHA-1 추가 (**빠뜨리면 그 PC 디버그 빌드만 키가 막힌다**)
-4. 3번을 저장하고 최대 5분이 지난 뒤(위 "앱 제한 적용 절차" 5번. 2번 Firebase 등록이 반영되는 시간은 미확인), 기기의 앱을 지우고 그 PC의 디버그 빌드를 새로 설치한 뒤 로그인, 게시글 좋아요 → 취소로 확인하고, 설치 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없는지 본다 (위 "확인할 것"과 같은 방법. 좋아요는 Firestore 요청이라 키 제한을 빠뜨린 것은 Logcat으로 본다)
-5. App Check 디버그 토큰 등록 ([APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)) — 이건 SHA-1이 아니라 기기마다 한다. 이 절차에서는 **운영 프로젝트**(`plant-82b09`) App Check의 `com.a32b.plant` 앱에 등록한다 (APP_CHECK.md는 개발 프로젝트에 붙는 #846 이후 debug 기준이다). 앱을 지웠다 다시 설치하면 새 토큰이 나올 수 있으므로 4번 확인 뒤에 한다
+4. 3번을 저장하고 최대 5분이 지난 뒤(위 "앱 제한 적용 절차" 5번. 2번 Firebase 등록이 반영되는 시간은 미확인), 기기의 앱을 지우고 그 PC의 디버그 빌드를 새로 설치해 실행한다
+   - 설치 직후 Logcat에 Firebase Installations `403 PERMISSION_DENIED`가 없는지 본다 (위 "확인할 것"과 같은 방법. 키 제한을 빠뜨린 것은 여기서 보인다)
+   - 같은 Logcat에 나온 App Check 디버그 토큰을 **운영 프로젝트**(`plant-82b09`) App Check의 `com.a32b.plant` 앱에 등록하고, 앱을 강제 종료한 뒤 다시 실행한다. 방법은 [APP_CHECK.md](APP_CHECK.md#디버그-토큰-등록-팀원마다-기기마다)와 같다 (그 문서는 개발 프로젝트 기준이라 프로젝트와 앱만 바꿔 읽는다). SHA-1과 달리 기기마다 한다
+   - 이 뒤로는 앱을 지우지 않는다. 다시 설치하면 새 토큰이 나올 수 있어 다시 등록해야 한다
+5. 로그인, 게시글 좋아요 → 취소로 확인한다
+6. 운영에 붙이는 작업이 끝나면 4번에서 등록한 디버그 토큰을 운영 프로젝트 App Check에서 지운다 (다시 쓰려면 4번의 토큰 등록부터 한다)
 
-같은 PC라도 SHA-1이 바뀌는 경우가 있다. `~/.android/debug.keystore`가 새로 만들어지면(폴더를 지움, 새 OS 계정 등) 위 절차를 다시 한다. Play 앱 서명 키를 업그레이드하거나 업로드 키를 재설정해 새 SHA-1이 생겨도 Firebase와 키 제한에 함께 넣는다. 앱 서명 키를 업그레이드했다면 새로 생긴 키(Play App Signing 도움말 기준 하이브리드 서명 앱은 새 클래식 키·새 PQC 키 2개)의 SHA-256을 모두 App Check에 **추가**하고, 기존 값은 지우지 않는다 (App Check에는 Play 앱 서명 키의 SHA-256을 모두 등록한다, [APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 같은 도움말의 "Upgrade your app signing key" 절(위 "다시 볼 때")은 업그레이드가 Android 17 이상 설치본에 적용되고, Android 13~16은 최신 클래식 키를 강제하며 7~12는 최신 클래식 키를 계속 인정한다고 적지만, 이전 키 지문을 지울지는 적지 않는다. 업그레이드 뒤 Android 16 이하 기기가 어느 키로 검증하는지(`74:A7…`이 계속 쓰이는지)는 확인하지 않았으므로(미확인) 남겨 둔다.
+같은 PC라도 SHA-1이 바뀌는 경우가 있다. `~/.android/debug.keystore`가 새로 만들어지면(폴더를 지움, 새 OS 계정 등) 새 debug SHA-1을 개발 프로젝트에 다시 등록한다 (운영에도 등록해 쓰던 PC라면 위 절차도 다시 한다). Play 앱 서명 키를 업그레이드하거나 업로드 키를 재설정해 새 SHA-1이 생기면 **운영 프로젝트**의 Firebase와 키 제한에 함께 넣는다. 앱 서명 키를 업그레이드했다면 새로 생긴 키(Play App Signing 도움말 기준 하이브리드 서명 앱은 새 클래식 키·새 PQC 키 2개)의 SHA-256을 모두 App Check에 **추가**하고, 기존 값은 지우지 않는다 (App Check에는 Play 앱 서명 키의 SHA-256을 모두 등록한다, [APP_CHECK.md](APP_CHECK.md#콘솔play-console-설정-처음-한-번)). 같은 도움말의 "Upgrade your app signing key" 절(위 "다시 볼 때")은 업그레이드가 Android 17 이상 설치본에 적용되고, Android 13~16은 최신 클래식 키를 강제하며 7~12는 최신 클래식 키를 계속 인정한다고 적지만, 이전 키 지문을 지울지는 적지 않는다. 업그레이드 뒤 Android 16 이하 기기가 어느 키로 검증하는지(`74:A7…`이 계속 쓰이는지)는 확인하지 않았으므로(미확인) 남겨 둔다.
 
 Play **내부 앱 공유**(Internal app sharing)를 쓰게 되면, Play 문서 기준으로 그 설치본은 업로드 키나 앱 서명 키가 아니라 Google이 만든 내부 앱 공유 키로 다시 서명된다 (<https://support.google.com/googleplay/android-developer/answer/9844679>). 이 키의 SHA-1은 위 7개에 없으므로, 쓰기 전에 Play Console의 내부 앱 공유 화면의 "Internal test certificate"(내부 테스트 인증서) 항목에서 지문을 확인해 Firebase와 키 제한에 넣어야 할 것으로 보인다 (미확인. 이번에는 내부 앱 공유 설치본을 확인하지 않았다).
 
-팀원이 빠지면 Firebase SHA-1, 키 제한 SHA-1, 그 팀원의 App Check 디버그 토큰을 지운다. Google 인증 플랫폼 → 클라이언트에 그 SHA-1의 Android 클라이언트가 남아 있으면 #782와 같은 방법으로 정리한다.
+팀원이 빠지면 개발·운영 프로젝트 각각에서 그 팀원의 Firebase SHA-1, 키 제한 SHA-1, App Check 디버그 토큰을 지운다. Google 인증 플랫폼 → 클라이언트에 그 SHA-1의 Android 클라이언트가 남아 있으면 #782와 같은 방법으로 정리한다.
 
 ## 되돌리기
 

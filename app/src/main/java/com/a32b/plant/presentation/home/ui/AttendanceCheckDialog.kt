@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,6 +32,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextMeasurer
@@ -49,9 +49,11 @@ import com.a32b.plant.R
 import com.a32b.plant.domain.model.AttendanceReward
 import com.a32b.plant.domain.model.AttendanceRewardTable
 import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.hideFromAccessibilityWhileLoading
 import com.a32b.plant.presentation.core.extension.resId
 import com.a32b.plant.presentation.home.viewmodel.AttendanceUiState
 import com.a32b.plant.presentation.theme.PlantTheme
+import com.a32b.plant.presentation.theme.textColorOnPrimary
 
 @Composable
 fun AttendanceCheckDialog(
@@ -80,6 +82,8 @@ internal fun AttendanceDialogContent(
 ) {
     Surface(
         modifier = Modifier
+            // 이 창은 기본 폭 제한을 끄고 화면 폭에 맞추므로, 태블릿 등 넓은 화면에서 과하게 늘어나지 않게 한다 (#613)
+            .widthIn(max = DIALOG_BASE_MAX_WIDTH)
             .fillMaxWidth(0.92f)
             .padding(vertical = 24.dp),
         shape = RoundedCornerShape(24.dp),
@@ -87,11 +91,13 @@ internal fun AttendanceDialogContent(
     ) {
         Box {
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                modifier = Modifier
+                    .hideFromAccessibilityWhileLoading(uiState.isChecking)
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // weight(fill = false): 화면이 충분하면 내용 높이만큼만, 짧으면 버튼 두 개를 놓고 남은 높이까지만 차지해서
-                // 제목·출석판만 스크롤되고 출석하기·나가기 버튼은 항상 보이게 한다
+                // 제목·출석판만 스크롤되고 출석하기·취소(닫기) 버튼은 항상 보이게 한다
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -99,7 +105,7 @@ internal fun AttendanceDialogContent(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "출석체크",
+                        text = "출석 체크",
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
@@ -119,9 +125,10 @@ internal fun AttendanceDialogContent(
                 // enabled = false면 클릭 자체가 막혀 안내 토스트를 띄울 수 없으므로 alpha로 시각만 처리하고,
                 // 누르면 ViewModel이 요청 없이 안내한다
                 val isOfflineLooking = !isOnline && !uiState.isAttendanceCompleted
+                val isCheckEnabled = !uiState.isAttendanceCompleted && !uiState.isChecking
                 Button(
                     onClick = onCheckClick,
-                    enabled = !uiState.isAttendanceCompleted && !uiState.isChecking,
+                    enabled = isCheckEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 24.dp)
@@ -129,7 +136,7 @@ internal fun AttendanceDialogContent(
                         // alpha는 시각 표시뿐이라 TalkBack에 상태를 따로 알림
                         .semantics { if (isOfflineLooking) stateDescription = OFFLINE_STATE_DESCRIPTION }
                 ) {
-                    Text(uiState.buttonText, style = MaterialTheme.typography.titleMedium)
+                    Text(uiState.buttonText, style = MaterialTheme.typography.titleMedium, color = textColorOnPrimary(isPrimary = isCheckEnabled))
                 }
 
                 TextButton(
@@ -137,7 +144,13 @@ internal fun AttendanceDialogContent(
                     enabled = !uiState.isChecking,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("나가기", style = MaterialTheme.typography.titleMedium)
+                    // 이미 출석했으면 취소할 동작이 없어 "닫기"로 보인다 (#931)
+                    Text(
+                        text = stringResource(
+                            if (uiState.isAttendanceCompleted) R.string.common_close else R.string.common_cancel
+                        ),
+                        style = MaterialTheme.typography.titleMedium
+                    )
                 }
             }
             if (uiState.isChecking) {
@@ -178,6 +191,20 @@ private fun AttendanceDialogContentOfflinePreview() {
     }
 }
 
+@Preview(showBackground = true, name = "출석체크 다이얼로그 - 출석 완료", widthDp = 360)
+@Composable
+private fun AttendanceDialogContentCompletedPreview() {
+    PlantTheme {
+        AttendanceDialogContent(
+            uiState = AttendanceUiState(
+                count = 9,
+                buttonText = "오늘 출석 완료",
+                isAttendanceCompleted = true
+            )
+        )
+    }
+}
+
 @Composable
 private fun AttendanceBoard(
     checkedCount: Int,
@@ -194,51 +221,22 @@ private fun AttendanceBoard(
                 shape = RoundedCornerShape(20.dp)
             )
             .padding(horizontal = 16.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column {
-            Text(
-                text = "이번 달 출석판",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "${rewards.size}칸 중 ${checkedCount}칸 완료",
-                modifier = Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondary
-            )
-        }
-
-        LinearProgressIndicator(
-            progress = { checkedCount.toFloat() / rewards.size },
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp)),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            gapSize = 0.dp,
-            drawStopIndicator = {}
-        )
-
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            rewards.chunked(7).forEach { rowRewards ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    rowRewards.forEach { reward ->
-                        AttendanceRewardItem(
-                            reward = reward,
-                            isChecked = reward.day <= checkedCount,
-                            isNext = reward.day == checkedCount + 1,
-                            // weight(fill = false): 폭이 넉넉하면 지금처럼 SpaceBetween으로 벌어지고,
-                            // 좁으면(360dp 등) 7칸이 같은 폭으로 줄어 마지막 칸이 잘리지 않게 한다
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
+        rewards.chunked(7).forEach { rowRewards ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                rowRewards.forEach { reward ->
+                    AttendanceRewardItem(
+                        reward = reward,
+                        isChecked = reward.day <= checkedCount,
+                        isNext = reward.day == checkedCount + 1,
+                        // weight(fill = false): 폭이 넉넉하면 지금처럼 SpaceBetween으로 벌어지고,
+                        // 좁으면(360dp 등) 7칸이 같은 폭으로 줄어 마지막 칸이 잘리지 않게 한다
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
                 }
             }
         }
@@ -410,6 +408,9 @@ private data class AttendanceRewardUi(
     val showLabelBelow: Boolean = false
 )
 
+
+// 창 폭(92%)을 계산할 때 기준이 되는 최대 폭. 홈 본문 최대 폭과 같은 값 (#613)
+private val DIALOG_BASE_MAX_WIDTH = 480.dp
 
 // 홈 레벨업 버튼의 비활성처럼 보이기(alpha 0.38f)와 같은 값
 private const val OFFLINE_BUTTON_ALPHA = 0.38f

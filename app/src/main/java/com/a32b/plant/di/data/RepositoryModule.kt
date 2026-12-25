@@ -8,6 +8,7 @@ import com.a32b.plant.data.repository.CommunityReportRepositoryImpl
 import com.a32b.plant.data.repository.FeedbackRepositoryImpl
 import com.a32b.plant.data.repository.GalleryRepositoryImpl
 import com.a32b.plant.data.repository.ItemRepositoryImpl
+import com.a32b.plant.data.repository.ShopRepositoryImpl
 import com.a32b.plant.data.repository.PotRepositoryImpl
 import com.a32b.plant.data.repository.ReportRepositoryImpl
 import com.a32b.plant.data.repository.StudyLogRepositoryImpl
@@ -21,6 +22,7 @@ import com.a32b.plant.domain.repository.CommunityReportRepository
 import com.a32b.plant.domain.repository.FeedbackRepository
 import com.a32b.plant.domain.repository.GalleryRepository
 import com.a32b.plant.domain.repository.ItemRepository
+import com.a32b.plant.domain.repository.ShopRepository
 import com.a32b.plant.domain.repository.PotRepository
 import com.a32b.plant.domain.repository.ReportRepository
 import com.a32b.plant.domain.repository.StudyLogRepository
@@ -85,6 +87,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindItemRepository(impl: ItemRepositoryImpl) : ItemRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindShopRepository(impl: ShopRepositoryImpl) : ShopRepository
 
     @Binds
     @Singleton

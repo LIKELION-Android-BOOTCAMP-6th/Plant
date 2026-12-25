@@ -1,5 +1,6 @@
 package com.a32b.plant.data.source.remote.pot
 
+import com.a32b.plant.domain.type.PotType
 import com.a32b.plant.data.model.PotDto
 import com.a32b.plant.data.model.StudyLogDto
 import com.a32b.plant.domain.model.Tag
@@ -11,12 +12,18 @@ import java.util.Date
 interface PotRemoteDataSource {
     fun getPots(uid: String): Flow<List<PotDto>>
     /** 화분 생성 쓰기를 시작하고, 서버 반영을 나타내는 Task를 돌려준다. (오프라인이면 Task가 끝나지 않음, #640) */
-    fun addPot(uid: String, tag: Tag, name: String): Task<Void>
+    fun addPot(uid: String, tag: Tag, name: String, potType: PotType): Task<Void>
     suspend fun getPotsOnce(uid: String): GetPotsOnceResult
     suspend fun getTodayStudyLogs(uid: String, potId: String, startOfToday: Date): List<StudyLogDto>
 
     /** 화분 이름 변경 쓰기를 시작하고, 서버 반영을 나타내는 Task를 돌려준다. (오프라인이면 Task가 끝나지 않음) */
     fun updatePotName(uid: String, potId: String, name: String): Task<Void>
+
+    /**
+     * 자주 쓰는 목표 목록 전체를 [goalPresets]로 바꾸는 쓰기를 시작하고, 서버 반영을 나타내는 Task를 돌려준다 (#895).
+     * 비울 때도 빈 목록을 보낸다 (필드 삭제는 firestore.rules potGoalPresetsChanged가 거부)
+     */
+    fun updateGoalPresets(uid: String, potId: String, goalPresets: List<String>): Task<Void>
 
     /** 기기 캐시의 화분 (캐시에 없으면 기본 조회). 없는 화분이면 null (#455) */
     suspend fun getPotPreferringCache(uid: String, potId: String): PotDto?
@@ -29,6 +36,13 @@ interface PotRemoteDataSource {
      * 완료 상태·완료 시각 + 유저 완료 수 +1
      */
     fun completePot(uid: String, potId: String): Task<Void>
+
+    /**
+     * 화분 완료 되돌리기 batch를 시작하고 서버 반영 Task를 돌려준다 (#887, firestore.rules potRestored·userPotRestored).
+     * 미완료 상태·완료 시각 비우기 + 유저 완료 수 -1, lastCompletedPotId 비우기 (규칙 userPotRestored가 ''를 요구),
+     * lastRestoredPotId = potId (규칙이 완료 수 -1이 어느 화분 때문인지 확인)
+     */
+    fun restorePot(uid: String, potId: String): Task<Void>
 
     /**
      * 화분 삭제 batch를 시작하고 서버 반영 Task를 돌려준다 (#455, firestore.rules userPotDeleted).

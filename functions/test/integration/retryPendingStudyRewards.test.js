@@ -123,6 +123,25 @@ describe("retryPendingStudyRewards", () => {
     assert.deepStrictEqual((await read(userRef)).item, {heart: 1, box: 1});
   });
 
+  // 지급은 읽은 개수에 더한 값을 저장한다(#886). 같은 유저의 다른 기록을 동시에 지급해도
+  // 서로 덮어쓰지 않고 둘 다 반영되는지 본다 (덮어쓰면 하트·박스가 1로 남는다)
+  // retryPendingStudyRewards는 같은 유저 기록을 차례로 처리하므로 grantStudyReward를 직접 동시에 부른다
+  it("같은 유저의 다른 기록 2개를 동시에 지급해도 둘 다 반영된다", async () => {
+    const first = await seedPendingLog();
+    const second = await seedPendingLog({userRef: first.userRef});
+    const uid = first.userRef.id;
+
+    await Promise.all([first, second].map(({logRef}) => grantStudyReward(
+        retryDb, uid, logRef.parent.parent.id, logRef.id,
+    )));
+
+    assert.strictEqual((await read(first.logRef)).rewardStatus, "granted");
+    assert.strictEqual((await read(second.logRef)).rewardStatus, "granted");
+    assert.deepStrictEqual(
+        (await read(first.userRef)).item, {heart: 2, box: 2},
+    );
+  });
+
   it("유저 문서가 없으면(탈퇴) 지급하지 않고 실패로 세지 않는다", async () => {
     const {userRef, logRef} = await seedPendingLog({withUser: false});
 
@@ -316,5 +335,19 @@ describe("retryPendingStudyRewards", () => {
     assert.strictEqual(result.skippedPath, 1);
     assert.strictEqual(result.retried, 0);
     assert.strictEqual((await read(otherRef)).rewardStatus, "pending");
+  });
+
+  it("보정 지급에도 보유 상한 9,999개를 적용한다 (#886)", async () => {
+    const userRef = retryDb.collection("users").doc(uniqueId("user"));
+    await userRef.set({item: {heart: 9999, box: 9998}});
+    const {logRef} = await seedPendingLog({userRef});
+
+    const result = await retryPendingStudyRewards(retryDb, futureNowMs());
+
+    assert.strictEqual(result.retried, 1);
+    assert.strictEqual((await read(logRef)).rewardStatus, "granted");
+    assert.deepStrictEqual(
+        (await read(userRef)).item, {heart: 9999, box: 9999},
+    );
   });
 });

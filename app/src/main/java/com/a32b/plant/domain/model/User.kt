@@ -17,7 +17,7 @@ sealed interface AttendanceDecision {
     data object MonthCompleted : AttendanceDecision
 }
 
-private const val MONTHLY_ATTENDANCE_LIMIT = 28
+const val MONTHLY_ATTENDANCE_LIMIT = 28
 
 /**
  * 이번 달 출석 정보.
@@ -36,7 +36,8 @@ data class DailyCheckThisMonth(
     /**
      * 출석판 표시용으로, [todayKst]에 출석하면 어떤 결과가 될지 계산한다.
      * 서버 decideAttendance와 같은 기준(날짜 키 비교, 앞 7자리로 같은 달 확인)을 쓴다.
-     * 실제 결과는 서버가 서버 시각으로 정하므로, 기기 날짜가 틀리면 표시만 다를 수 있다.
+     * [todayKst]는 ServerDateTracker의 날짜를 넘긴다 (#882).
+     * 서버 응답을 받기 전에는 기기 날짜라서, 기기 날짜가 틀리면 첫 응답 전까지 표시가 실제와 다를 수 있다.
      */
     fun decideNext(todayKst: LocalDate): AttendanceDecision {
         val todayKey = todayKst.toString() // ISO-8601 "yyyy-MM-dd"
@@ -92,7 +93,14 @@ data class User(
     val monthCheck: DailyCheckThisMonth,
     val item: Item,
     val activeSessionToken: String?,
-    val unlockedProfileLevel: Int
+    // 기본 화분의 프로필 해금 레벨
+    val unlockedProfileLevel: Int,
+    // 산 화분 종류 id 목록 (#889, 서버만 씀). 기본 종류는 들어 있지 않다
+    val ownedPotTypes: List<String>,
+    // 기본 외 종류의 프로필 해금 레벨 (#889, 서버만 씀). 키가 없으면 0
+    val unlockedProfileLevels: Map<String, Int>,
+    // 상점 매일 골드를 마지막으로 받은 날 (#890, 서버만 씀). KST "yyyy-MM-dd", 받은 적 없으면 null
+    val dailyGoldClaimedDate: String?
 ) {
     companion object{
         fun create() = User(
@@ -110,7 +118,10 @@ data class User(
             ),
             item = Item(0,0,0,0,0,0),
             activeSessionToken = null,
-            unlockedProfileLevel = 0
+            unlockedProfileLevel = 0,
+            ownedPotTypes = emptyList(),
+            unlockedProfileLevels = emptyMap(),
+            dailyGoldClaimedDate = null
         )
     }
 }

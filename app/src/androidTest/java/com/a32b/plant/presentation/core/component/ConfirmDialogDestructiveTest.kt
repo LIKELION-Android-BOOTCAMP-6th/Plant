@@ -90,17 +90,17 @@ class ConfirmDialogDestructiveTest {
         expectedContainer = DarkColorScheme.error, expectedText = DarkColorScheme.onError
     )
 
-    // 기본값(isDestructive = false)은 바뀌기 전과 같이 primary 배경 + Type.kt 스타일 글자색(onSurface)
+    // 기본값(isDestructive = false)은 primary 배경. 글자는 라이트는 Type.kt 스타일 글자색(onSurface), 다크는 onPrimary (#676)
     @Test
-    fun defaultLight_unchanged() = assertConfirmButtonColors(
+    fun defaultLight_usesPrimaryAndOnSurface() = assertConfirmButtonColors(
         darkTheme = false, isDestructive = false, confirmText = "예",
         expectedContainer = LightColorScheme.primary, expectedText = LightColorScheme.onSurface
     )
 
     @Test
-    fun defaultDark_unchanged() = assertConfirmButtonColors(
+    fun defaultDark_usesPrimaryAndOnPrimary() = assertConfirmButtonColors(
         darkTheme = true, isDestructive = false, confirmText = "예",
-        expectedContainer = DarkColorScheme.primary, expectedText = DarkColorScheme.onSurface
+        expectedContainer = DarkColorScheme.primary, expectedText = DarkColorScheme.onPrimary
     )
 
     @Test
@@ -123,7 +123,8 @@ class ConfirmDialogDestructiveTest {
 
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertCountEquals(1)
 
-        composeRule.onNode(hasClickAction() and hasText("삭제")).performClick()
+        // 로딩 중에는 버튼이 접근성 트리에서 빠지므로(#767) 병합 전 트리에서 자리를 찾아 터치로 누른다
+        composeRule.onNode(hasText("삭제"), useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertEquals("로딩 중 확인 버튼이 눌림", 0, confirmCalls)
 

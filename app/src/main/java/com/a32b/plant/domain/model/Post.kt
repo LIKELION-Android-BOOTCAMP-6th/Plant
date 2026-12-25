@@ -1,7 +1,5 @@
 package com.a32b.plant.domain.model
 
-import java.util.UUID
-
 data class PostAuthor(
     val id: String,
     val nickname: String,
@@ -15,6 +13,7 @@ data class CommentUser(
 )
 
 // 게시글·댓글 자동 블라인드 기준 신고 횟수 (#308) — Post.isBlind / Comment.isBlind 공통
+// 서버(functions/moderation.js HIDE_REPORT_THRESHOLD)가 같은 기준으로 숨기고 내용을 비운다. 바꾸면 함께 바꾼다 (#635)
 private const val BLIND_REPORT_THRESHOLD = 5
 
 data class Post(
@@ -102,9 +101,10 @@ data class Comment(
     val isBlind: Boolean get() = isHidden || reportCount >= BLIND_REPORT_THRESHOLD
 
     companion object {
-        // commentId는 Firestore ID가 아니라 임시 댓글끼리 구분하기 위한 로컬 키 (서버 반영 전까지 수정/삭제/신고 불가)
-        fun createPending(user: CommentUser, content: String, createdAt: Long) = Comment(
-            commentId = "pending_${UUID.randomUUID()}",
+        // commentId는 저장할 댓글 문서 ID와 같은 값 (CommunityRepository.newCommentId) — 조회 결과에서 같은 댓글을 ID로 찾는다 (#624)
+        // 서버 반영 전까지 수정/삭제/신고 불가
+        fun createPending(commentId: String, user: CommentUser, content: String, createdAt: Long) = Comment(
+            commentId = commentId,
             user = user,
             content = content,
             activityId = "",

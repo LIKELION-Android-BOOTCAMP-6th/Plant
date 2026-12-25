@@ -18,25 +18,88 @@ import org.junit.Test
  */
 class NicknameRuleTest {
 
-    // rules-test: "정상 닉네임(공백 1칸, 키보드 자모, 이모지 조합 포함)은 선점할 수 있다"와 같은 값
+    // rules-test: "정상 닉네임(공백 1칸, 키보드 자모, 숫자만, ASCII 기호 포함)은 선점할 수 있다"와 같은 값
     private val allowed = listOf(
         "새싹",
         "새 싹",
         "ㅋㅋ", // 키보드 자모 U+3131–318E
         "Plant_01",
-        "🌱새싹",
-        "❤️하트", // 모양 선택 문자 U+FE0F
+        "123", // 숫자만
+        "^^하하", // ^는 수식 기호(MODIFIER_SYMBOL)라 이모지로 보지 않음
+    )
+
+    // rules-test: "이모지·기타 기호가 하나라도 있으면 거부 (#738)"와 같은 값
+    private val emojiNicknames = listOf(
+        "🌱🌱", // 이모지만
+        "🌱새싹", // 글자와 섞인 이모지
+        "1🌱",
+        "❤️하트", // 기타 기호 + 모양 선택 문자 U+FE0F
+        "❤하트", // 모양 선택 문자 없는 기타 기호
         "1️⃣번", // 키캡 (숫자 + U+FE0F + U+20E3)
+        "1⃣번", // 모양 선택 문자 없는 키캡
         "👍🏻좋아", // 피부색 변경 문자
         "👨‍👩‍👧가족", // 결합 문자 ZWJ U+200D
         "❤️‍🔥불꽃", // 모양 선택 문자 뒤 ZWJ
+        "🇰🇷한국", // 국기 (지역 표시 문자 2개)
+        "별★", "하트♥", "©하나", "36.5°", "㉠하나", // 기타 기호
+        "‼️새싹", // 기타 기호가 아닌 이모지(문장 부호 U+203C) + 모양 선택 문자 U+FE0F
     )
 
     @Test
     fun `nicknames allowed by the security rules are usable`() {
         allowed.forEach { nickname ->
             assertTrue("허용되어야 함: ${nickname.codePointsHex()}", NicknameRule.isUsable(nickname))
+            assertFalse("이모지가 아님: ${nickname.codePointsHex()}", NicknameRule.containsEmoji(nickname))
         }
+    }
+
+    @Test
+    fun `nicknames with emoji or other symbols contain emoji`() {
+        emojiNicknames.forEach { nickname ->
+            assertTrue("이모지로 걸려야 함: ${nickname.codePointsHex()}", NicknameRule.containsEmoji(nickname))
+        }
+    }
+
+    // 이모지 검사가 먼저라 validate로는 드러나지 않으므로, 이모지 조합에 쓰이는 결합 문자·모양 선택 문자를
+    // isUsable이 위치와 상관없이 막는지 따로 확인한다 (이모지 조합 안에서만 허용하던 예외가 되살아나면 실패)
+    @Test
+    fun `emoji sequences with joiner or variation selector are not usable`() {
+        listOf("👨‍👩‍👧가족", "❤️하트", "❤️‍🔥불꽃", "1️⃣번").forEach { nickname ->
+            assertFalse("거부되어야 함: ${nickname.codePointsHex()}", NicknameRule.isUsable(nickname))
+        }
+    }
+
+    @Test
+    fun `validate returns emoji message for nickname with emoji`() {
+        (emojiNicknames + listOf("ㅋㅋ🌱", "a🌱", "❤️❤️")).forEach { nickname ->
+            assertEquals("거부되어야 함: ${nickname.codePointsHex()}", NicknameRule.EMOJI_MESSAGE, NicknameRule.validate(nickname))
+        }
+    }
+
+    @Test
+    fun `validate returns no letter or digit message for symbol only nickname`() {
+        listOf("!!", "^^", "_._", "!?!?").forEach { nickname ->
+            assertEquals("거부되어야 함: $nickname", NicknameRule.NO_LETTER_OR_DIGIT_MESSAGE, NicknameRule.validate(nickname))
+        }
+    }
+
+    @Test
+    fun `validate checks emoji before usability and banned word`() {
+        // 금칙어 + 이모지 → 이모지 메시지
+        assertEquals(NicknameRule.EMOJI_MESSAGE, NicknameRule.validate("시🌱발"))
+        // 사칭 토큰 + 이모지 → 이모지 메시지
+        assertEquals(NicknameRule.EMOJI_MESSAGE, NicknameRule.validate("Plant🌱"))
+        // 이모지 + "/" → 이모지 메시지
+        assertEquals(NicknameRule.EMOJI_MESSAGE, NicknameRule.validate("🌱/새싹"))
+        // 이모지 + 길이 초과 → 길이 메시지 (길이가 가장 먼저, 🌱는 2칸)
+        assertEquals(NicknameRule.LENGTH_MESSAGE, NicknameRule.validate("🌱새싹새싹새싹새싹새"))
+    }
+
+    @Test
+    fun `validate checks usability before letter or digit`() {
+        // 글자·숫자가 없어도 사용할 수 없는 문자(보이지 않는 문자 U+200B, "/")가 있으면 사용 가능 여부를 먼저 봐서 UNUSABLE_MESSAGE
+        assertEquals(NicknameRule.UNUSABLE_MESSAGE, NicknameRule.validate("!\u200B!"))
+        assertEquals(NicknameRule.UNUSABLE_MESSAGE, NicknameRule.validate("!/!"))
     }
 
     // rules-test: "앞뒤 공백·연속 공백이 있으면 거부"와 같은 값
@@ -85,11 +148,10 @@ class NicknameRuleTest {
         }
     }
 
-    // rules-test의 "[알려진 한계 - 앱이 막음]" 테스트가 기대는 전제.
-    // 규칙은 결합 문자·모양 선택 문자의 위치를 판단하지 않으므로 이 값들은 앱에서만 막힌다
+    // rules-test: "글자 사이의 결합 문자(ZWJ)·모양 선택 문자(VS)가 있으면 거부"와 같은 값
     @Test
-    fun `joiner and variation selector between non-emoji letters are not usable`() {
-        listOf("새‍싹", "새️싹").forEach { nickname ->
+    fun `joiner and variation selector between letters are not usable`() {
+        listOf("새‍싹", "새️싹", "새${String(Character.toChars(0xE0100))}싹").forEach { nickname ->
             assertFalse("거부되어야 함: ${nickname.codePointsHex()}", NicknameRule.isUsable(nickname))
         }
     }
@@ -148,7 +210,9 @@ class NicknameRuleTest {
 
     @Test
     fun `validate rejects banned word mixed with spaces, symbols and emoji`() {
-        listOf("씨 발", "씨.발", "씨_발!", "시🌱발", "f u c k", "f.u.c.k", "ㅅ_ㅂ").forEach { nickname ->
+        // 이모지가 섞인 "시🌱발"은 validate에서 이모지 메시지가 먼저 나오므로 containsBannedWord로 따로 확인한다
+        assertTrue(NicknameRule.containsBannedWord("시🌱발"))
+        listOf("씨 발", "씨.발", "씨_발!", "f u c k", "f.u.c.k", "ㅅ_ㅂ").forEach { nickname ->
             assertEquals("거부되어야 함: $nickname", NicknameRule.BANNED_WORD_MESSAGE, NicknameRule.validate(nickname))
         }
     }
@@ -166,12 +230,14 @@ class NicknameRuleTest {
         listOf(
             "ｆｕｃｋ", // 전각
             "𝐟𝐮𝐜𝐤", // 수학용 굵은 글자 𝐟𝐮𝐜𝐤
-            "ⓕⓤⓒⓚ", // 원 문자
             "ADMİN", // 터키어 İ — 거른 뒤 소문자로 바꾸면 "i"+결합 점이 되어 빠져나감
             "ｐｌａｎｔ", // 전각 사칭 토큰
         ).forEach { nickname ->
             assertEquals("거부되어야 함: ${nickname.codePointsHex()}", NicknameRule.BANNED_WORD_MESSAGE, NicknameRule.validate(nickname))
         }
+        // 원 문자는 기타 기호라 validate에서는 이모지 메시지가 먼저 나온다. 금칙어 비교 자체가 되는지는 따로 확인한다
+        assertTrue(NicknameRule.containsBannedWord("ⓕⓤⓒⓚ"))
+        assertEquals(NicknameRule.EMOJI_MESSAGE, NicknameRule.validate("ⓕⓤⓒⓚ"))
     }
 
     @Test
@@ -245,7 +311,7 @@ class NicknameRuleTest {
             "고3수험생", "수학1등급", "Plant_01", // 숫자를 뺀 값으로 찾아도 정상 닉네임은 통과
             "엄창호", // "엄창"은 실명과 겹쳐 넣지 않음
             "애미", "애비로드", "애비뉴", // 단독 "애미"·"애비"는 영어 이름 표기와 겹쳐 넣지 않음
-            "ㅋㅋ", "❤️하트", // NFKC로 바꿔도 정상 닉네임은 그대로 통과
+            "ㅋㅋ", // NFKC로 바꿔도 정상 닉네임은 그대로 통과
             "시바견", // "시발"과 한 글자 다름
             "새끼고양이", // "새끼"만으로는 막지 않음
             "class", // "ass"는 목록에 넣지 않음
@@ -304,6 +370,31 @@ class NicknameRuleTest {
         NicknameBannedWords.allowedWords.forEach { word ->
             assertNull("통과해야 함: $word", NicknameRule.validate(word))
         }
+    }
+
+    // 중복 확인용 키 (#875). functions/test/unit/migrateNicknameKeys.test.js의 nicknameKey 테스트와 같은 값
+    @Test
+    fun `duplicate key lowercases only ASCII letters`() {
+        assertEquals("tester001", NicknameRule.toDuplicateKey("Tester001"))
+        assertEquals("tester001", NicknameRule.toDuplicateKey("TESTER001"))
+        assertEquals("plant_01", NicknameRule.toDuplicateKey("Plant_01"))
+        assertEquals("새싹 ab", NicknameRule.toDuplicateKey("새싹 AB"))
+    }
+
+    @Test
+    fun `duplicate key keeps non ASCII letters as typed`() {
+        // 알려진 한계: 영문이 아닌 대소문자·전각 영문은 바꾸지 않는다
+        assertEquals("École", NicknameRule.toDuplicateKey("École"))
+        assertEquals("straße", NicknameRule.toDuplicateKey("STRAßE"))
+        assertEquals("ΟΔΟΣ", NicknameRule.toDuplicateKey("ΟΔΟΣ"))
+        assertEquals("Ａb", NicknameRule.toDuplicateKey("ＡB"))
+        // 터키어 İ(U+0130)는 lowercase()처럼 두 글자로 늘지 않는다
+        assertEquals("İstanbul", NicknameRule.toDuplicateKey("İSTANBUL"))
+    }
+
+    @Test
+    fun `duplicate key keeps allowed nicknames usable as document id`() {
+        allowed.forEach { assertTrue(it, NicknameRule.isUsable(NicknameRule.toDuplicateKey(it))) }
     }
 
     private fun String.codePointsHex(): String =

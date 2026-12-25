@@ -1,5 +1,6 @@
 package com.a32b.plant.presentation.studying.viewmodel
 
+import com.a32b.plant.domain.type.PotType
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
@@ -59,7 +60,8 @@ data class StudyResultUiState(
     val log: List<String> = emptyList(),
     val completed: List<Boolean> = emptyList(),
     val time: Long = 0L,
-    val level: String = ""
+    val level: String = "",
+    val potType: PotType = PotType.DEFAULT
 )
 
 sealed class StudyResultEvent {
@@ -85,7 +87,8 @@ class StudyResultViewModel @Inject constructor(
             log = route.log,
             completed = route.completed,
             time = route.time,
-            level = route.level
+            level = route.level,
+            potType = PotType.fromId(route.potType)
         )
     )
     val uiState = _uiState.asStateFlow()

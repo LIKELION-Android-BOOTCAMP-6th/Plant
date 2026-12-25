@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -48,11 +47,13 @@ import com.a32b.plant.presentation.auth.viewmodel.SignInEvent
 import com.a32b.plant.presentation.auth.viewmodel.SignInViewModel
 import com.a32b.plant.presentation.auth.viewmodel.SignUpConsent
 import com.a32b.plant.presentation.core.component.LoadableScreen
-import com.a32b.plant.presentation.core.component.LoadingBox
+import com.a32b.plant.presentation.core.component.SCREEN_MAX_WIDTH
+import com.a32b.plant.presentation.core.component.announceLoading
 import com.a32b.plant.presentation.core.component.plantCheckboxColors
 import com.a32b.plant.presentation.core.extension.openUrl
 import com.a32b.plant.presentation.core.extension.showToast
 import com.a32b.plant.presentation.theme.LocalIsDarkTheme
+import com.a32b.plant.presentation.theme.PlantElevation
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
@@ -102,8 +103,11 @@ fun SignInScreen(navController: NavController, viewModel: SignInViewModel = hilt
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
-                elevation = CardDefaults.cardElevation(if (isDark) 0.dp else 8.dp)
+                // 다크는 다른 다이얼로그와 같은 배경색 (#676)
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background
+                ),
+                elevation = CardDefaults.cardElevation(PlantElevation.none)
             ) {
                 Column(
                     modifier = Modifier
@@ -183,35 +187,38 @@ fun SignInScreen(navController: NavController, viewModel: SignInViewModel = hilt
 
                     // 동의가 덜 됐으면 흐리게만 표시하고 누를 수는 있게 둔다 (누르면 ViewModel이 토스트로 안내)
                     // enabled = false로 막으면 onClick이 호출되지 않아 토스트를 띄울 수 없다
-                    Button(
-                        onClick = viewModel::confirmNickname,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .alpha(if (uiState.isAllConsented) 1f else DISABLED_LOOK_ALPHA),
-                        enabled = !uiState.isNicknameLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        elevation = ButtonDefaults.buttonElevation(
-                            defaultElevation = if (isDark) 0.dp else 4.dp,
-                            pressedElevation = if (isDark) 0.dp else 2.dp,
-                            disabledElevation = 0.dp
-                        )
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (uiState.isNicknameLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
+                        Button(
+                            onClick = viewModel::confirmNickname,
+                            modifier = Modifier.fillMaxSize(),
+                            enabled = !uiState.isNicknameLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
                             Text(
                                 "설정 완료",
                                 style = MaterialTheme.typography.titleMedium,
+                                // 처리 중에도 글자를 지우지 않고 투명하게만 해서 TalkBack에 버튼 이름이 남게 한다 (#1001)
+                                color = if (uiState.isNicknameLoading) Color.Transparent else MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                        // 버튼과 진행 안내가 따로 읽히게 버튼 위에 겹쳐 그린다 (#1001)
+                        if (uiState.isNicknameLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .announceLoading(stringResource(R.string.loading_in_progress)),
                                 color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
                             )
                         }
                     }
@@ -384,6 +391,7 @@ private fun SignInCard(
 ) {
     Surface(
         modifier = Modifier
+            .widthIn(max = SCREEN_MAX_WIDTH) // 태블릿 등 넓은 화면에서 카드가 과하게 늘어나지 않게 (#613)
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         shape = RoundedCornerShape(24.dp),
@@ -402,22 +410,14 @@ private fun SignInCard(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            Box(
+            // 로그인 중에는 버튼이 스피너만 보이고 눌리지 않는다 (중복 시작은 tryStartGoogleSignIn 가드로도 방지)
+            GoogleSignInButton(
+                onClick = onGoogleSignInClick,
                 modifier = Modifier
                     .widthIn(max = 400.dp) // fillMaxWidth보다 먼저 와야 최대 너비가 적용됨
-                    .fillMaxWidth()
-                    .clip(GoogleSignInButtonShape) // 로딩 오버레이가 버튼 모양 밖으로 나가지 않도록 버튼과 같은 모양 사용
-            ) {
-                GoogleSignInButton(
-                    onClick = onGoogleSignInClick,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // 로그인 진행 중: 버튼 위 로딩 + 터치 차단 (중복 탭은 tryStartGoogleSignIn 가드로도 방지)
-                if (isLoading) {
-                    LoadingBox(modifier = Modifier.matchParentSize())
-                }
-            }
+                    .fillMaxWidth(),
+                isLoading = isLoading
+            )
             // 약관·개인정보처리방침 동의는 첫 로그인 닉네임 설정 다이얼로그에서 직접 체크받는다 (#661)
         }
     }

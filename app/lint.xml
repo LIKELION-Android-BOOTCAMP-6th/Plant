@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- 화분 그림은 drawable-xhdpi 한 벌만 둔다. 크기는 그림을 쓰는 화면에서 정한다 (#630) -->
+    <issue id="IconMissingDensityFolder" severity="ignore" />
+</lint>
