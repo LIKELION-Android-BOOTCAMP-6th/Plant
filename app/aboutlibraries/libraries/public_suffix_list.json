@@ -1,0 +1,15 @@
+{
+  "uniqueId": "data:public-suffix-list",
+  "name": "Public Suffix List",
+  "description": "OkHttp에 들어 있는 인터넷 주소 목록 데이터예요.",
+  "website": "https://publicsuffix.org",
+  "developers": [
+    {
+      "name": "Mozilla",
+      "organisationUrl": "https://publicsuffix.org"
+    }
+  ],
+  "licenses": [
+    "public-suffix-list-mpl"
+  ]
+}
