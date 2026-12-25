@@ -1,0 +1,60 @@
+{
+ "mainPotId": "pot_toeic",
+ "studyingTag": "어학",
+ "me": {"nickname": "꾸준한새싹", "profileImg": "4"},
+ "users": [
+  {"uid": "u1", "nickname": "하루한장", "profileImg": "3"},
+  {"uid": "u2", "nickname": "토익뿌수기", "profileImg": "5"},
+  {"uid": "u3", "nickname": "오늘도열공", "profileImg": "2"},
+  {"uid": "u4", "nickname": "책읽는고양이", "profileImg": "4"},
+  {"uid": "u5", "nickname": "새벽네시", "profileImg": "1"},
+  {"uid": "u6", "nickname": "코딩하는곰", "profileImg": "6"},
+  {"uid": "u7", "nickname": "합격까지", "profileImg": "3"},
+  {"uid": "u8", "nickname": "공시생민트", "profileImg": "2"}
+ ],
+ "tags": {
+  "category_middle": ["중등", 0], "category_high": ["고등·입시", 1], "category_univ": ["대학·대학원", 2],
+  "category_job": ["취업준비", 3], "category_civil": ["공무원·고시", 4], "category_certificate": ["자격증", 5],
+  "category_language": ["어학", 6], "category_self": ["자기계발", 7], "category_hobby": ["취미", 8], "category_others": ["기타", 9]
+ },
+ "pots": [
+  {"id": "pot_toeic", "name": "토익 900점 도전", "tag": "category_language", "level": 4, "type": "default", "hours": 38.5, "created": "2026-10-05",
+   "presets": ["LC Part 3·4 받아쓰기", "RC 실전 모의고사 1회", "오답 노트 정리"],
+   "titles": ["LC 받아쓰기", "RC 실전 모의고사", "단어 암기와 오답 정리", "Part 5 문법 정리", "Part 7 독해 연습"]},
+  {"id": "pot_cert", "name": "정보처리기사 실기", "tag": "category_certificate", "level": 2, "type": "default", "hours": 8.2, "created": "2026-11-10",
+   "presets": [], "titles": ["기출 문제 풀이", "SQL 정리", "프로그래밍 언어 문제"]},
+  {"id": "pot_algo", "name": "알고리즘 문제 풀이", "tag": "category_job", "level": 2, "type": "cactus1", "hours": 6.4, "created": "2026-11-20",
+   "presets": [], "titles": ["그래프 탐색 문제", "동적 계획법 복습", "코딩 테스트 모의 풀이"]},
+  {"id": "pot_read", "name": "매일 독서 30분", "tag": "category_self", "level": 1, "type": "default", "hours": 2.3, "created": "2026-12-01",
+   "presets": [], "titles": ["아침 독서", "독서 노트 쓰기"]},
+  {"id": "pot_hist", "name": "한국사능력검정 1급", "tag": "category_certificate", "level": 6, "type": "default", "hours": 152.0, "created": "2026-06-01", "completed": "2026-11-28",
+   "presets": [], "titles": []}
+ ],
+ "today": [
+  {"start": "08:30", "min": 45, "title": "LC 받아쓰기", "goals": [["LC Part 3·4 받아쓰기", true], ["틀린 문장 따라 읽기", true]]},
+  {"start": "11:00", "min": 90, "title": "RC 실전 모의고사", "goals": [["RC 실전 모의고사 1회", true], ["Part 7 시간 재기", true], ["오답 노트 정리", false]]},
+  {"start": "15:10", "min": 35, "title": "단어 암기와 오답 정리", "goals": [["오늘의 단어 50개", true]]}
+ ],
+ "studying": [
+  {"uid": "u1", "min": 161}, {"uid": "u2", "min": 112}, {"uid": "u3", "min": 58}, {"uid": "u4", "min": 34}, {"uid": "u5", "min": 12}
+ ],
+ "posts": [
+  {"id": "p1", "by": "u2", "tag": "category_language", "shared": true, "minAgo": 25, "title": "토익 RC 3일 공부 기록 공유해요", "content": "RC가 늘 시간이 모자라서 3일 동안 Part 7만 집중해서 풀어 봤어요. 시간을 재면서 푸니까 확실히 속도가 붙네요. 같이 준비하시는 분들 힘내세요!", "like": 12, "bookmark": 5, "comment": 2,
+   "logs": [
+    {"title": "Part 7 독해 연습", "min": 95, "daysAgo": 2, "goals": [["이중 지문 5세트", true], ["시간 재며 풀기", true]]},
+    {"title": "RC 실전 모의고사", "min": 80, "daysAgo": 1, "goals": [["모의고사 1회", true], ["오답 노트 정리", true], ["모르는 단어 정리", false]]},
+    {"title": "Part 5 문법 정리", "min": 50, "daysAgo": 0, "goals": [["품사 문제 40개", true]]}
+   ],
+   "comments": [["u3", "저도 RC가 약한데 자극받고 가요!"], ["u1", "Part 7 시간 배분은 어떻게 하시나요?"]]},
+  {"id": "p2", "by": "u6", "tag": "category_job", "shared": false, "minAgo": 70, "title": "코딩 테스트 준비 어떻게 시작하셨나요?", "content": "비전공자라 어디서부터 해야 할지 막막해요. 처음에 어떤 유형부터 푸셨는지 궁금해요.", "like": 7, "bookmark": 2, "comment": 4},
+  {"id": "p3", "by": "u8", "tag": "category_civil", "shared": true, "minAgo": 180, "title": "이번 주 한국사 공부 기록", "content": "근현대사 위주로 정리했어요.", "like": 9, "bookmark": 3, "comment": 1,
+   "logs": [{"title": "근현대사 기출", "min": 120, "daysAgo": 1, "goals": [["기출 2회분", true]]}, {"title": "연표 암기", "min": 40, "daysAgo": 0, "goals": [["개항기 연표", true]]}]},
+  {"id": "p4", "by": "u7", "tag": "category_certificate", "shared": false, "minAgo": 320, "title": "정보처리기사 실기 합격 후기", "content": "기출 위주로 두 달 준비했어요. 매일 조금씩이라도 꾸준히 한 게 가장 도움이 됐어요.", "like": 23, "bookmark": 14, "comment": 6},
+  {"id": "p5", "by": "u4", "tag": "category_self", "shared": true, "minAgo": 600, "title": "아침 독서 30분 한 달째", "content": "출근 전에 30분씩 읽고 있어요.", "like": 15, "bookmark": 4, "comment": 2,
+   "logs": [{"title": "아침 독서", "min": 30, "daysAgo": 0, "goals": [["30쪽 읽기", true]]}]},
+  {"id": "p6", "by": "u5", "tag": "category_high", "shared": false, "minAgo": 1500, "title": "수학 오답 노트 정리 방법", "content": "틀린 이유를 한 줄로 적어 두니까 복습이 훨씬 빨라졌어요.", "like": 11, "bookmark": 8, "comment": 3},
+  {"id": "p7", "by": "u3", "tag": "category_univ", "shared": false, "minAgo": 2900, "title": "기말고사 끝! 다들 고생하셨어요", "content": "방학에는 전공 복습을 해 보려고요.", "like": 18, "bookmark": 1, "comment": 5},
+  {"id": "p8", "by": "u1", "tag": "category_language", "shared": true, "minAgo": 4400, "title": "JLPT N2 단어 암기 기록", "content": "하루 50개씩 외우는 중이에요.", "like": 6, "bookmark": 2, "comment": 0,
+   "logs": [{"title": "단어 암기", "min": 60, "daysAgo": 3, "goals": [["단어 50개", true]]}]}
+ ]
+}
