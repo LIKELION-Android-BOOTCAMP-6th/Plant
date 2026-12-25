@@ -22,6 +22,9 @@ const EMAIL = "me@shot.test";
 const PASSWORD = "shot1234";
 const DAY_MS = 86400000;
 const KST_OFFSET_MS = 9 * 3600000;
+// 촬영용 앱이 타이머를 시작할 때 더하는 시간 (1시간 23분 14초). 촬영용 앱 수정은 레포에 없으므로
+// docs/PLAY_STORE_LISTING.md 4절 "찍은 방법"의 StudyingViewModel.kt 줄과 같은 값으로 둔다
+const SHOT_ADDED_TIME_MS = 4994000;
 
 initializeApp({projectId: PROJECT_ID});
 const db = getFirestore();
@@ -51,14 +54,15 @@ async function writeStudying() {
 }
 
 async function writeLog(potId, id, title, goals, start, min) {
-  // 1시간 이상인 기록만 보상이 있다 (functions/calculations.js computeStudyReward)
+  // 1시간 이상인 기록만 보상이 있다 (functions/calculations.js computeStudyReward).
+  // 예시 기록은 모두 3시간 미만이라 1시간 단계의 보상(정성 1, 박스 1)만 넣는다
   const rewarded = min >= 60;
   const doc = {
     uid: "me", title, contents: goals.map((g) => g[0]), completedContents: goals.map((g) => g[1]),
     studyingTime: min * 60000, startedAt: ts(start), createAt: ts(new Date(start.getTime() + min * 60000)),
     rewardStatus: rewarded ? "granted" : "none", rewardSeen: true,
   };
-  if (rewarded) doc.reward = {items: ["heart"], box: 0};
+  if (rewarded) doc.reward = {items: ["heart"], box: 1};
   await db.doc(`users/me/pots/${potId}/logs/${id}`).set(doc);
 }
 
@@ -101,19 +105,29 @@ async function writeAll() {
       hour += 3 + Math.floor(rnd() * 2);
     }
   }
-  // 오늘 기록 (홈의 "오늘 학습 시간", 리포트 일간). 시각이 지금보다 뒤면 앱에서 새 기록 저장이 거부된다
+  // 오늘 기록 (홈의 "오늘 학습 시간", 리포트 일간). screenshot_data.json의 today는 시간 순서로 적는다
+  // (마지막 줄의 끝 시각을 lastStudyEndedAt으로 쓴다)
   let lastEnd = null;
   for (const t of D.today) {
     const start = kst(today, t.start);
     await writeLog(D.mainPotId, `seed${n++}`, t.title, t.goals, start, t.min);
     lastEnd = new Date(start.getTime() + t.min * 60000);
   }
-  if (lastEnd.getTime() > Date.now()) {
-    console.warn("오늘 기록의 끝 시각이 지금보다 늦어요. screenshot_data.json의 today를 앞당기거나 더 늦은 시각에 실행하세요.");
+  // 보안 규칙(firestore.rules userStudySaved)은 lastStudyEndedAt보다 먼저 시작한 기록을 거부한다.
+  // 촬영용 앱은 더한 시간만큼 시작 시각을 앞당기므로, 아래 시각 뒤에 "공부 시작"을 눌러야 저장된다
+  const studyStartAfter = new Date(lastEnd.getTime() + SHOT_ADDED_TIME_MS);
+  if (Date.now() < studyStartAfter.getTime()) {
+    // 초를 올림한 시:분 (17:08:14이면 17:09)
+    const hm = new Date(studyStartAfter.getTime() + KST_OFFSET_MS + 59999).toISOString().slice(11, 16);
+    console.warn(`주의: 학습 화면·결과 화면은 한국 시간 ${hm} 이후에 "공부 시작"을 눌러야 저장돼요. ` +
+        "그 전에 찍으려면 screenshot_data.json의 today를 앞당기세요.");
   }
 
   // 어제까지 출석한 상태라, 앱을 열면 출석 창이 "출석하기" 버튼과 함께 뜬다
   const yesterday = kstDate(1);
+  if (yesterday.slice(0, 7) !== today.slice(0, 7)) {
+    console.warn("주의: 오늘이 1일이라 출석판이 빈 판으로 나와요 (앱은 지난달 출석을 이번 달에 세지 않아요).");
+  }
   await db.doc("users/me").set({
     nickname: D.me.nickname, profileImg: D.me.profileImg, unlockedProfileLevel: 6,
     unlockedProfileLevels: {cactus1: 2}, ownedPotTypes: ["cactus1"],
@@ -140,7 +154,8 @@ async function writeAll() {
     await db.doc(`posts/${p.id}`).set({
       author: {id: a.uid, nickname: a.nickname, profileImg: a.profileImg},
       title: p.title, content: p.content, tag: tagOf(p.tag),
-      // 댓글 문서를 만든 글은 함수 에뮬레이터가 켜져 있으면 트리거가 실제 개수로 다시 센다
+      // comments가 있는 글은 screenshot_data.json의 comment를 그 개수와 같게 둔다.
+      // 댓글 수 트리거(syncCommentCountOnCreate)는 댓글 문서가 처음 생길 때만 다시 센다
       commentCount: p.comment, likeCount: p.like, likedBy: [], bookmarkCount: p.bookmark, bookmarkedBy: [],
       createdAt: ts(new Date(now - p.minAgo * 60000)), activityId: `act_${p.id}`,
       isShared: p.shared, updatedAt: null, reportCount: 0, isHidden: false,

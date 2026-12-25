@@ -39,7 +39,7 @@
   {"uid": "u1", "min": 161}, {"uid": "u2", "min": 112}, {"uid": "u3", "min": 58}, {"uid": "u4", "min": 34}, {"uid": "u5", "min": 12}
  ],
  "posts": [
-  {"id": "p1", "by": "u2", "tag": "category_language", "shared": true, "minAgo": 25, "title": "토익 RC 3일 공부 기록 공유해요", "content": "RC가 늘 시간이 모자라서 3일 동안 Part 7만 집중해서 풀어 봤어요. 시간을 재면서 푸니까 확실히 속도가 붙네요. 같이 준비하시는 분들 힘내세요!", "like": 12, "bookmark": 5, "comment": 0,
+  {"id": "p1", "by": "u2", "tag": "category_language", "shared": true, "minAgo": 25, "title": "토익 RC 3일 공부 기록 공유해요", "content": "RC가 늘 시간이 모자라서 3일 동안 Part 7만 집중해서 풀어 봤어요. 시간을 재면서 푸니까 확실히 속도가 붙네요. 같이 준비하시는 분들 힘내세요!", "like": 12, "bookmark": 5, "comment": 2,
    "logs": [
     {"title": "Part 7 독해 연습", "min": 95, "daysAgo": 2, "goals": [["이중 지문 5세트", true], ["시간 재며 풀기", true]]},
     {"title": "RC 실전 모의고사", "min": 80, "daysAgo": 1, "goals": [["모의고사 1회", true], ["오답 노트 정리", true], ["모르는 단어 정리", false]]},
