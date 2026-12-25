@@ -49,7 +49,7 @@ Play Console > 스토어 등록정보 > **기본 스토어 등록정보**(한국
 | 프로필 이미지 (화분 레벨이 오를수록 고를 수 있는 이미지가 늘어남) | "프로필 이미지" | `GetProfileImageLevelListUseCase.kt` (`unlockedProfileLevel`) |
 | 다크모드 (마이페이지에서 직접 켜고 끔, 기본은 라이트) | "다크 모드" | `MypageScreen.kt`, `UserRepositoryImpl.observeDarkMode` |
 | 버그 제보·개선사항 제안 | "버그 제보", "개선 사항 제안" | `presentation/feedback/ui/` |
-| 자주 쓰는 목표 (화분마다 최대 20개, 학습 목표 입력 창에서 불러오기, #895) | "자주 쓰는 목표", "불러오기" | `presentation/goalPresets/ui/GoalPresetsScreen.kt`, `StudyingGoalInputDialog.kt`, `domain/util/GoalPresetRule.kt`의 `MAX_COUNT` |
+| 자주 쓰는 목표 (화분마다 최대 20개, 학습 목표 입력 창에서 불러오기, #895) | "자주 쓰는 목표", "불러오기" | `presentation/goalPresets/ui/GoalPresetsScreen.kt`, `StudyingGoalInputDialog.kt`, `StudyingGoalPresetDialog.kt`("불러오기" 창), `domain/util/GoalPresetRule.kt`의 `MAX_COUNT` |
 | 다시 키우기 (학습을 마친 화분을 다시 "공부 중"으로, #887) | "다시 키우기" | `StudyPlanDetailScreen.kt` |
 | 상점 (골드로 성장 아이템 5종과 화분 종류를 삼, 보유 골드 표시, #890) | "상점", "구매" | `presentation/shop/ui/ShopScreen.kt`, `domain/model/Shop.kt` |
 | 골드를 얻는 곳: 출석 보상, 보너스 박스, 상점의 매일 골드(하루 한 번 100골드) | "오늘의 무료 골드", "하루에 한 번 100골드를 받을 수 있어요!" | `AttendanceRewardTable.kt`의 `AttendanceReward.Coin`, `domain/type/ItemType.kt`의 `GOLD_300`·`GOLD_500`·`GOLD_1000`, `Shop.kt`의 `DAILY_GOLD_AMOUNT` |
@@ -148,8 +148,8 @@ Plant는 공부한 시간으로 화분을 키우며 공부 습관을 만드는 �
 | "출석 일수에 따라 보상" | `AttendanceRewardTable.kt`: 2·4·7…28일째에만 보상. 매일 받는 게 아니라 "출석 일수에 따라"로 씀 |
 | "한 번에 1시간 이상 공부하면 학습 보상" | `functions/calculations.js`의 `computeStudyReward`: 기록 하나의 학습 시간이 1시간 미만이면 보상 없음 |
 | "다른 기기에서 로그인하면 이전 기기는 로그아웃" | `docs/PLAY_CONSOLE.md` 4절 앱 액세스 권한 행, 처리방침 1절 다(로그인 세션 식별값) |
-| "알림에서 바로 일시정지하거나 다시 시작" | `StudyingNotifications.kt`의 알림 버튼 "일시정지"(공부 중 알림)·"학습 다시 시작"(일시정지 알림) (#883) |
-| "선인장, 해바라기, 대나무 같은 화분 종류" | `PotType.kt`에서 판매 기간이 없는(`saleEndsAtMillis = null`) 세 종류 |
+| "알림에서 바로 일시정지하거나 다시 시작" | `StudyingNotifications.kt`의 알림 아이콘 버튼. 버튼에 글자는 없고, 화면 읽기용 설명 문구(contentDescription)가 "일시정지"(공부 중 알림)·"학습 다시 시작"(일시정지 알림) (#883) |
+| "선인장, 해바라기, 대나무 같은 화분 종류" | `PotType.kt`에서 파는 종류(`price`가 있는 것) 중 판매 기간이 없는(`saleEndsAtMillis = null`) 세 종류. 기본 화분도 판매 기간이 없지만 `price`가 없어 팔지 않음 |
 | "상점에서 하루 한 번 골드" | `Shop.kt`의 `DAILY_GOLD_AMOUNT`(100), `ShopScreen.kt` "오늘의 무료 골드". 받는 날짜 판단은 서버 `claimDailyGold` |
 
 ## 3. 그래픽 이미지 (1024×500)
@@ -205,6 +205,8 @@ Plant는 공부한 시간으로 화분을 키우며 공부 습관을 만드는 �
   - `node docs/store/screenshot_seed.js`로 계정 하나·화분 5개·학습 기록·게시글 8개·같은 분류로 공부 중인 샘플 계정 5개를 넣음. 내용은 `docs/store/screenshot_data.json`
   - 함수 에뮬레이터도 켜야 출석(`checkAttendance`)과 학습 보상(`grantStudyReward`)이 동작한다. 2026-12-25 촬영에서 출석하기와 결과 화면의 보상이 에뮬레이터에서 동작함
   - **매달 1일에는 7번(출석판)이 다르게 나온다.** 시드는 어제까지 10번 출석한 상태를 넣는데, 앱은 마지막 출석일이 지난달이면 이번 달 출석을 0으로 본다 (`domain/model/User.kt`). 1일에 실행하면 스크립트가 경고를 낸다
+  - **시드를 넣은 날(한국 시간) 자정 전에 8장을 모두 찍는다.** 시드는 실행한 날을 "오늘"로 잡아 기록을 만든다. 홈의 오늘 학습 시간은 오늘 0시 이후에 시작한 기록만 더하고(`GetTodayTotalStudyTimeUseCase.kt`) 리포트는 오늘 날짜를 먼저 보여 주므로(`ReportViewModel.kt`), 자정을 넘기면 1·5번이 파일 표와 달라진다 (자정을 넘긴 화면은 확인하지 않음)
+  - 월초에는 5번 달력에서 기록이 있는 날 표시가 적게 보인다. 달력은 보고 있는 달의 기록만 표시하고(`ReportContent.kt`의 `recordDates`) 시드는 지난 24일의 기록을 넣기 때문이다 (월초 화면은 확인하지 않음)
 - 빌드: develop `336a1baa`의 앱 코드를 **레포 밖 임시 폴더에 복사**해 아래만 바꾼 debug 빌드. 작업 폴더의 코드는 바꾸지 않았고 커밋한 것도 없다
   - `app/build.gradle.kts`: debug의 `applicationIdSuffix`를 `.storeshot`으로 (기기에 있는 debug 앱·Play 설치본과 따로 설치됨)
   - `app/src/debug/google-services.json`: 프로젝트 ID `plant-dev-9df02`를 모두 `demo-plant`로(`project_id`, `storage_bucket`), `package_name`을 `com.a32b.plant.storeshot`으로. 앱 ID(`mobilesdk_app_id`)와 API 키는 개발 프로젝트 값 그대로 두었다. 그래서 에뮬레이터로 돌리지 않은 Analytics·App Check 요청은 개발 프로젝트로 나갔을 수 있다 (실제로 갔는지는 확인하지 않음. App Check 코드는 바꾸지 않았고, 함수 에뮬레이터는 App Check 토큰의 서명을 검증하지 않는다는 `functions/index.js` 주석대로 출석 호출이 통과함)
@@ -213,7 +215,7 @@ Plant는 공부한 시간으로 화분을 키우며 공부 습관을 만드는 �
   - `StudyingViewModel.kt`: 타이머를 시작할 때 `addDebugTime`으로 1시간 23분 14초를 한 번 더함 (학습 화면에 1시간이 넘는 타이머가, 결과 화면에 보상이 보이게)
 - 기기 연결: `adb reverse`로 8080·9099·5001을 PC에 연결. 첫 실행에서는 로그인 요청만 보내고, 한 번 종료했다가 다시 켜서 찍음 (첫 실행 때의 화면은 확인하지 않음)
 - 찍은 순서: 앱을 켜면 뜨는 출석 창(7번) → 닫고 홈(1번) → 내 화분(4번) → 리포트(5번) → 커뮤니티(6번) → 첫 글 상세(8번) → `node docs/store/screenshot_seed.js studying`으로 공부 중인 샘플 계정을 갱신 → 홈 "공부 시작", 자주 쓰는 목표 3개를 칸마다 불러와 완료(2번) → "학습 종료"에서 목표 2개를 체크하고 종료(3번)
-  - **2·3번은 한국 시간 17:09 이후에 "공부 시작"을 눌러야 한다.** 시드가 넣는 오늘 기록이 15:45에 끝나고, 촬영용 앱은 타이머에 더한 1시간 23분 14초만큼 시작 시각을 앞당긴다. 보안 규칙(`firestore.rules`의 `userStudySaved`)은 마지막 기록이 끝난 시각보다 먼저 시작한 기록을 거부하므로, 그보다 이르면 학습 종료 때 저장이 거부된다 (거부됐을 때의 화면은 확인하지 않음. 2026-12-25에는 17:19에 눌러 시작 시각이 15:56이었음). 시드를 이 시각보다 일찍 실행하면 스크립트가 경고를 낸다. `screenshot_data.json`의 `today`나 더하는 시간을 바꾸면 이 시각도 달라진다
+  - **2·3번은 시드를 넣은 날의 한국 시간 17:09 이후(자정 전)에 "공부 시작"을 눌러야 한다.** 시드가 넣는 오늘 기록이 15:45에 끝나고, 촬영용 앱은 타이머에 더한 1시간 23분 14초만큼 시작 시각을 앞당긴다. 보안 규칙(`firestore.rules`의 `userStudySaved`)은 마지막 기록이 끝난 시각보다 먼저 시작한 기록을 거부하므로, 그보다 이르면 학습 종료 때 저장이 거부된다 (거부됐을 때의 화면은 확인하지 않음. 2026-12-25에는 17:19에 눌러 시작 시각이 15:56이었음). 시드를 이 시각보다 일찍 실행하면 스크립트가 경고를 낸다. `screenshot_data.json`의 `today`나 더하는 시간을 바꾸면 이 시각도 달라진다
 - 캡처: `adb -s <시리얼> exec-out screencap -d <메인 디스플레이 ID> -p > 01_home.png`. 플립3는 덮개 화면까지 디스플레이가 2개라 `-d`가 없으면 경고 문장이 PNG 앞에 섞여 파일이 깨짐
 - 후처리: 상태 표시줄 94px·내비게이션 바 144px를 잘라 1080×2402(긴 변이 짧은 변의 2.22배)로 맞추고 RGB(알파 없음) PNG로 저장. 그 밖에 고친 곳은 없음
 - 찍은 뒤: 기기에서 `com.a32b.plant.storeshot`을 지우고 `adb reverse`를 풀고 에뮬레이터를 끔
