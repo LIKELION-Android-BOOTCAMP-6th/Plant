@@ -121,7 +121,8 @@ kotlin {
 aboutLibraries {
     collect {
         // 의존성으로 잡히지 않는 항목(폰트, Material Icons, IconaMoon, Public Suffix List)은 이 폴더의 libraries/ JSON으로 직접 추가한다
-        // licenses/ JSON에는 그 라이선스와, 자동으로 받은 전문의 저작권자가 빈칸인 라이선스(BSD·MIT 등)를 둔다. hash가 같으면 전문을 덮어쓴다 (#1047)
+        // licenses/ JSON에는 그 라이선스와, 자동으로 받은 전문이 없거나 저작권자가 빈칸인 라이선스(BSD·MIT 등)를 둔다. hash가 같으면 전문을 덮어쓴다 (#1047)
+        // BSD-3-Clause·MIT·MIT-0 라이브러리를 새로 추가하면 해당 JSON의 저작권자와 전문도 고친다. 그대로 두면 지금 적힌 저작권자로 나온다
         configPath = file("aboutlibraries")
         // BOM은 버전만 정하는 파일이라 앱에 들어가는 코드가 없어 뺀다 (#1047)
         includePlatform = false
