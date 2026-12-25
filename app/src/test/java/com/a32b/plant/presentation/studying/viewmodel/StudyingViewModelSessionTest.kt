@@ -29,10 +29,11 @@ import com.a32b.plant.presentation.core.type.StudyingGoalCheckMode
 import com.a32b.plant.presentation.studying.session.StudySessionController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -103,15 +104,17 @@ class StudyingViewModelSessionTest {
                 mapOf("potId" to "pot-1", "tagId" to "tag-1", "tagName" to "토익", "title" to "영어", "level" to "1")
             )
         )
-        // 마지막 tick 뒤에 시간이 더 흘러, 일시정지할 때 시간 반영이 먼저 전달되는 상태로 만든다
-        clock.advance(5_000L)
-        controller.tick()
-        clock.advance(100L)
-        assertTrue(viewModel.uiState.value.isStudying)
         try {
+            // 마지막 tick 뒤에 시간이 더 흘러, 일시정지할 때 시간 반영이 먼저 전달되는 상태로 만든다
+            clock.advance(5_000L)
+            controller.tick()
+            clock.advance(100L)
+            assertTrue(viewModel.uiState.value.isStudying)
             block()
         } finally {
-            viewModel.viewModelScope.cancel()
+            // 취소만 하면 다른 스레드에서 돌던 코루틴이 Main을 되돌린 뒤에 끝날 수 있고, 그때 Main을 찾다 난 예외가
+            // 뒤이어 도는 테스트의 실패로 잡힐 수 있다 → 모두 끝날 때까지 기다린다
+            viewModel.viewModelScope.coroutineContext.job.cancelAndJoin()
         }
     }
 
