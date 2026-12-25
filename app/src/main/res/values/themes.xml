@@ -5,6 +5,8 @@
         <!-- 스플래시 테마에서 켠 두 값(바 아이콘 어둡게)이 스플래시 뒤 테마에 남지 않게 끔 (#675) -->
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+        <!-- 스플래시 테마의 값이 바텀시트 창에 남아 하단 버튼 영역에 띠가 생기지 않게 끔 (#1044) -->
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="q">false</item>
     </style>
 
     <!-- 스플래시 테마 (Android 8~11: 배경색 + 정적 로고). Android 12+는 values-v31/themes.xml -->
